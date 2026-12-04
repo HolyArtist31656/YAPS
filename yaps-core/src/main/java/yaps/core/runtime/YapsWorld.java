@@ -20,12 +20,12 @@ import yaps.core.electrical.MotorElectricalState;
 import yaps.core.field.SeasonFieldRegistry;
 import yaps.core.nativebridge.NativePhysicsBridge;
 import yaps.core.nativebridge.RigidBodySnapshot;
-import yaps.core.nativebridge.SimulationWorldConfig;
 import yaps.core.sensors.AdvantageScopePoseBridge;
 import yaps.core.sensors.BodyFrameImuModel;
 import yaps.spi.HardwareSimulationAdapter;
 import yaps.spi.SeasonFieldManifest;
 import yaps.spi.SeasonFieldProvider;
+import yaps.spi.SimulationWorldConfig;
 
 /**
  * Unified YAPS simulation runtime wiring MuJoCo 4.1.0 FFM, multi-rate scheduling, 4-module swerve
@@ -78,7 +78,9 @@ public final class YapsWorld implements AutoCloseable {
     this.fieldProvider = fieldProvider;
     this.nativeBridge = nativeBridge;
     this.scheduler = new SubstepSimulationScheduler();
-    this.canBus = new DeterministicCanBus(config.vendorProfile().defaultCanBus());
+    this.canBus =
+        new DeterministicCanBus(
+            config.vendorProfile().defaultCanBus(), config.deterministicSeed());
     this.battery =
         new LeadAcidBatteryModel(0.015, 0.008, 2.5, 0.012, 45.0, 1.0, AMBIENT_TEMP_CELSIUS);
     this.driveMotors = new BrushlessMotorThermalModel[4];
