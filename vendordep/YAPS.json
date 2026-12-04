@@ -18,6 +18,11 @@
       "groupId": "yaps",
       "artifactId": "yaps-core",
       "version": "0.1.0-SNAPSHOT"
+    },
+    {
+      "groupId": "yaps",
+      "artifactId": "yaps-adapters",
+      "version": "0.1.0-SNAPSHOT"
     }
   ],
   "jniDependencies": [

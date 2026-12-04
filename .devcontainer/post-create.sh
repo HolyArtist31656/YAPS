@@ -5,7 +5,7 @@ MUJOCO_VERSION="4.1.0"
 MUJOCO_ROOT="$HOME/.local/mujoco-${MUJOCO_VERSION}"
 
 sudo apt-get update
-sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build curl tar
+sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build curl tar clang-tidy cppcheck
 
 if [ ! -d "$MUJOCO_ROOT" ]; then
   mkdir -p "$HOME/.local"
@@ -18,7 +18,9 @@ fi
 
 cmake -S yaps-native -B yaps-native/build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
-  -DMUJOCO_ROOT="$MUJOCO_ROOT"
+  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  -DYAPS_ENABLE_MUJOCO=ON \
+  -DYAPS_MUJOCO_DIR="$MUJOCO_ROOT"
 cmake --build yaps-native/build
 ctest --test-dir yaps-native/build --output-on-failure
 

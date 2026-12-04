@@ -6,4 +6,5 @@ rootProject.name = "yaps"
 include(
     "yaps-spi",
     "yaps-core",
+    "yaps-adapters",
 )
