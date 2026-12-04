@@ -1,4 +1,4 @@
-// Copyright (c) 2026 YAPS Contributors.
+// Copyright (c) 2026 Yet Another Software Suite
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 package yaps.core.aerodynamics;
@@ -35,8 +35,7 @@ public final class ProjectileAerodynamicsModel {
     public ProjectileFlightState {
       Objects.requireNonNull(positionMeters, "positionMeters must not be null");
       Objects.requireNonNull(velocityMetersPerSecond, "velocityMetersPerSecond must not be null");
-      Objects.requireNonNull(
-          angularVelocityRadPerSec, "angularVelocityRadPerSec must not be null");
+      Objects.requireNonNull(angularVelocityRadPerSec, "angularVelocityRadPerSec must not be null");
     }
   }
 
@@ -59,8 +58,7 @@ public final class ProjectileAerodynamicsModel {
       ProjectileAerodynamicsPreset preset, double gravityMetersPerSecondSquared) {
     this.preset = Objects.requireNonNull(preset, "preset must not be null");
     if (!Double.isFinite(gravityMetersPerSecondSquared) || gravityMetersPerSecondSquared < 0.0) {
-      throw new IllegalArgumentException(
-          "gravityMetersPerSecondSquared must be finite and >= 0");
+      throw new IllegalArgumentException("gravityMetersPerSecondSquared must be finite and >= 0");
     }
     this.gravityMetersPerSecondSquared = gravityMetersPerSecondSquared;
   }
@@ -84,8 +82,7 @@ public final class ProjectileAerodynamicsModel {
   public AerodynamicForceResult evaluate(
       AerodynamicVector3 velocityMetersPerSecond, AerodynamicVector3 angularVelocityRadPerSec) {
     Objects.requireNonNull(velocityMetersPerSecond, "velocityMetersPerSecond must not be null");
-    Objects.requireNonNull(
-        angularVelocityRadPerSec, "angularVelocityRadPerSec must not be null");
+    Objects.requireNonNull(angularVelocityRadPerSec, "angularVelocityRadPerSec must not be null");
 
     double speed = velocityMetersPerSecond.magnitude();
     double omegaMag = angularVelocityRadPerSec.magnitude();
