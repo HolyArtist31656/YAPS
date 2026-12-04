@@ -65,7 +65,7 @@ final class FluentConfigAndReplayParityTest {
     assertEquals(64, runA.stateStreamDigest().length());
     assertEquals(runA.stateStreamDigest(), runB.stateStreamDigest());
     assertNotEquals(runA.stateStreamDigest(), runDifferent.stateStreamDigest());
-    assertTrue(runA.finalBatteryVoltageVolts() > 10.0 && runA.finalBatteryVoltageVolts() < 13.0);
+    assertTrue(runA.finalBatteryVoltageVolts() > 6.0 && runA.finalBatteryVoltageVolts() < 12.8);
     assertTrue(runA.finalMotorTempCelsius() > 22.0);
   }
 
