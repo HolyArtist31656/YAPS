@@ -4,8 +4,8 @@
 package yaps.spi;
 
 /**
- * Service Provider Interface discovered via {@link java.util.ServiceLoader} to load data-driven
- * FRC Season Field Packages without coupling {@code yaps-core} to any specific season.
+ * Service Provider Interface discovered via {@link java.util.ServiceLoader} to load data-driven FRC
+ * Season Field Packages without coupling {@code yaps-core} to any specific season.
  */
 public interface SeasonFieldProvider {
 
