@@ -63,12 +63,9 @@ public final class MatchReplayVerifier {
     }
 
     SeasonFieldRegistry registry = SeasonFieldRegistry.discover();
-    registry
-        .findByIdentifier(config.seasonFieldIdentifier())
-        .orElseThrow(
-            () ->
-                new IllegalArgumentException(
-                    "Unknown season field: " + config.seasonFieldIdentifier()));
+    if (registry.findByIdentifier(config.seasonFieldIdentifier()).isEmpty()) {
+      throw new IllegalArgumentException("Unknown season field: " + config.seasonFieldIdentifier());
+    }
 
     LeadAcidBatteryModel battery =
         new LeadAcidBatteryModel(0.015, 0.008, 2.5, 0.012, 45.0, 1.0, AMBIENT_TEMP_CELSIUS);
