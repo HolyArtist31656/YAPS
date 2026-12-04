@@ -9,19 +9,19 @@ import yaps.core.bus.CanBusProfile;
 public enum DrivetrainVendorProfile {
 
   /** Yet Another Software Suite (YAGSL/YAMS) swerve configuration on standard CAN bus. */
-  YASS_SWERVE(CanBusProfile.CAN_CLASSIC, 250.0),
+  YASS_SWERVE(false, 250.0),
 
   /** CTRE Phoenix swerve configuration on CAN FD bus. */
-  PHOENIX_SWERVE(CanBusProfile.CAN_FD_SYSTEMCORE, 250.0),
+  PHOENIX_SWERVE(true, 250.0),
 
   /** REV Robotics SPARK swerve configuration on standard CAN bus. */
-  REV_SWERVE(CanBusProfile.CAN_CLASSIC, 100.0);
+  REV_SWERVE(false, 100.0);
 
-  private final CanBusProfile defaultCanBus;
+  private final boolean usesCanFd;
   private final double defaultOdometryHz;
 
-  DrivetrainVendorProfile(final CanBusProfile defaultCanBus, final double defaultOdometryHz) {
-    this.defaultCanBus = defaultCanBus;
+  DrivetrainVendorProfile(final boolean usesCanFd, final double defaultOdometryHz) {
+    this.usesCanFd = usesCanFd;
     this.defaultOdometryHz = defaultOdometryHz;
   }
 
@@ -31,7 +31,7 @@ public enum DrivetrainVendorProfile {
    * @return default CAN bus profile
    */
   public CanBusProfile defaultCanBus() {
-    return defaultCanBus;
+    return usesCanFd ? CanBusProfile.CAN_FD_SYSTEMCORE : CanBusProfile.CAN_CLASSIC;
   }
 
   /**
