@@ -112,8 +112,7 @@ public final class YapsWorld implements AutoCloseable {
    *     .dylib}
    * @return initialized live {@link YapsWorld} instance
    */
-  public static YapsWorld create(
-      final RobotSimulationConfig config, final Path nativeLibraryPath) {
+  public static YapsWorld create(final RobotSimulationConfig config, final Path nativeLibraryPath) {
     Objects.requireNonNull(config, "config must not be null");
     Objects.requireNonNull(nativeLibraryPath, "nativeLibraryPath must not be null");
     SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
