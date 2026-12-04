@@ -4,6 +4,10 @@ Complete build and verification record across Phases 0 through 6 on `HolyArtist3
 
 ## Post-Roadmap Runtime, Adapters & Docs
 
+* **PR #24 (`v0.2.0`)**: Added GitHub Pages Maven publishing (`https://holyartist31656.github.io/YAPS/maven/releases/`).
+* **PR #23**: Added 4 FRC perimeter walls to `YapsWorld` and traction-limited `setHolonomicDriveTarget(vx, vy, omega)`.
+* **PR #22**: Added Gradle `maven-publish` plugin across `yaps-spi`, `yaps-core`, and `yaps-adapters`.
+* **PR #21 (`v0.1.1`)**: Added `yaps_world_set_body_wrench` (C99 ABI + MuJoCo `xfrc_applied`) and closed-loop swerve drive coupling verified at 134.9x realtime with bit-exact 150s SHA-256 determinism.
 * **PR #20**: Documented `YapsWorld`, `YapsWorldSnapshot`, `yaps-adapters`, and `vendordep/YAPS.json` across GitBook Documentation, API Reference, and Changelog.
 * **PR #19**: Added the `yaps-adapters` Gradle module (`WpilibMotorControllerAdapter`, `WpilibSwerveSimBridge`, `YapsNativeLoader`), registered `yaps-adapters` in `vendordep/YAPS.json`, and enabled MuJoCo 4.1.0 + `clang-tidy`/`cppcheck` in `.devcontainer/post-create.sh`.
 * **PR #18**: Added unified `yaps.core.runtime.YapsWorld` and `YapsWorldSnapshot` facade wiring live MuJoCo 4.1.0 FFM, electrical, aerodynamics, and sensor telemetry (41/41 tests, 6/6 CI green).

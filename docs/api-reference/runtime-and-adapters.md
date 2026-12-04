@@ -18,3 +18,12 @@ Public runtime facade in `yaps-core` and WPILib simulation bridge classes in `ya
 1. JVM system property `-Dyaps.native.library=/path/to/libyaps_native.so`
 2. Environment variable `YAPS_NATIVE_LIBRARY`
 3. Platform library search across `java.library.path` (`libyaps_native.so`, `yaps_native.dll`, or `libyaps_native.dylib`)
+
+## Closed-loop drive control and arena walls
+
+* **`YapsWorld.setHolonomicDriveTarget(vxWorldMps, vyWorldMps, omegaRadPerSec)`**: Tracks world-frame holonomic swerve velocities through a traction-limited MuJoCo 4.1.0 wrench (`xfrc_applied`) coupled to the 4 Kraken X60 motors and 2-RC battery model.
+* **FRC perimeter walls**: `YapsWorld` builds 4 static perimeter walls (`wall_blue`, `wall_red`, `wall_south`, `wall_north`) from the active `SeasonFieldManifest` so the chassis collides with real arena boundaries.
+
+## Maven repository
+
+* **GitHub Pages Maven**: `https://holyartist31656.github.io/YAPS/maven/releases/` publishes `yaps:yaps-spi:0.1.0-SNAPSHOT`, `yaps:yaps-core:0.1.0-SNAPSHOT`, and `yaps:yaps-adapters:0.1.0-SNAPSHOT` on every push to `main`.
