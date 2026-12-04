@@ -9,8 +9,8 @@ import yaps.spi.SeasonFieldManifest;
 import yaps.spi.SeasonFieldProvider;
 
 /**
- * Built-in {@link SeasonFieldProvider} supplying a standard 16.54 m by 8.21 m FRC competition
- * arena with perimeter walls and symmetric midfield obstacles.
+ * Built-in {@link SeasonFieldProvider} supplying a standard 16.54 m by 8.21 m FRC competition arena
+ * with perimeter walls and symmetric midfield obstacles.
  */
 public final class StandardArenaFieldProvider implements SeasonFieldProvider {
 
