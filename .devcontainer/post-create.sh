@@ -22,9 +22,5 @@ cmake -S yaps-native -B yaps-native/build -G Ninja \
 cmake --build yaps-native/build
 ctest --test-dir yaps-native/build --output-on-failure
 
-gradle spotlessCheck checkstyleMain checkstyleTest test javadoc \
-  -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so" \
-  --no-configuration-cache
-
 echo "YAPS Codespace ready! Run fast checks anytime with:"
-echo "  gradle spotlessApply checkstyleMain checkstyleTest test -Dyaps.native.library=\"\$YAPS_NATIVE_LIBRARY\""
+echo "  gradle spotlessApply checkstyleMain checkstyleTest test javadoc -Dyaps.native.library=\"\$YAPS_NATIVE_LIBRARY\""
