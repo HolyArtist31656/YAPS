@@ -25,13 +25,7 @@ public final class AdvantageScopePoseBridge {
    * @param qz quaternion Z component
    */
   public record TelemetryPose(
-      double xMeters,
-      double yMeters,
-      double zMeters,
-      double qw,
-      double qx,
-      double qy,
-      double qz) {
+      double xMeters, double yMeters, double zMeters, double qw, double qx, double qy, double qz) {
 
     /**
      * Serializes this pose into the 7-element AdvantageScope double array layout.
