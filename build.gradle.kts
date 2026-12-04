@@ -80,5 +80,9 @@ subprojects {
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
         jvmArgs("--enable-native-access=ALL-UNNAMED")
+        val nativeLib = System.getProperty("yaps.native.library")
+        if (!nativeLib.isNullOrBlank()) {
+            systemProperty("yaps.native.library", nativeLib)
+        }
     }
 }

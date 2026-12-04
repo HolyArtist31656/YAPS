@@ -1,0 +1,282 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package yaps.core.nativebridge;
+
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemoryLayout;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.StructLayout;
+import java.lang.foreign.SymbolLookup;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
+import java.nio.file.Path;
+import java.util.Objects;
+import yaps.core.config.SimulationWorldConfig;
+import yaps.spi.PhysicsKernelBackend;
+
+/**
+ * Zero-allocation Java 25 Foreign Function and Memory (FFM) bridge to the flat C99 YAPS physics
+ * kernel ABI ({@code yaps_physics_abi.h}).
+ *
+ * <p>Command and state snapshot buffers are pre-allocated once in a confined off-heap {@link Arena}
+ * so hot-loop {@link #step(double)} invocations perform zero heap allocations and never use {@code
+ * Linker.Option.critical} on multi-substep solves.
+ */
+public final class NativePhysicsBridge implements PhysicsKernelBackend {
+
+  private static final int STATUS_OK = 0;
+  private static final int STATUS_NON_FINITE_INPUT = 2;
+
+  private static final StructLayout WORLD_CONFIG_LAYOUT =
+      MemoryLayout.structLayout(
+          ValueLayout.JAVA_DOUBLE.withName("gravity_z_meters_per_sec_sq"),
+          ValueLayout.JAVA_DOUBLE.withName("substep_seconds"),
+          ValueLayout.JAVA_LONG.withName("deterministic_seed"),
+          ValueLayout.JAVA_INT.withName("max_bodies"),
+          ValueLayout.JAVA_INT.withName("max_actuators"));
+
+  private static final StructLayout ACTUATOR_COMMAND_LAYOUT =
+      MemoryLayout.structLayout(
+          ValueLayout.JAVA_INT.withName("actuator_id"),
+          ValueLayout.JAVA_INT.withName("control_mode"),
+          ValueLayout.JAVA_DOUBLE.withName("command_value"),
+          ValueLayout.JAVA_DOUBLE.withName("bus_voltage_volts"));
+
+  private static final StructLayout BODY_STATE_LAYOUT =
+      MemoryLayout.structLayout(
+          ValueLayout.JAVA_INT.withName("body_id"),
+          ValueLayout.JAVA_INT.withName("contact_flags"),
+          ValueLayout.JAVA_DOUBLE.withName("position_x_meters"),
+          ValueLayout.JAVA_DOUBLE.withName("position_y_meters"),
+          ValueLayout.JAVA_DOUBLE.withName("position_z_meters"),
+          ValueLayout.JAVA_DOUBLE.withName("quaternion_w"),
+          ValueLayout.JAVA_DOUBLE.withName("quaternion_x"),
+          ValueLayout.JAVA_DOUBLE.withName("quaternion_y"),
+          ValueLayout.JAVA_DOUBLE.withName("quaternion_z"),
+          ValueLayout.JAVA_DOUBLE.withName("linear_velocity_x_mps"),
+          ValueLayout.JAVA_DOUBLE.withName("linear_velocity_y_mps"),
+          ValueLayout.JAVA_DOUBLE.withName("linear_velocity_z_mps"),
+          ValueLayout.JAVA_DOUBLE.withName("angular_velocity_x_rps"),
+          ValueLayout.JAVA_DOUBLE.withName("angular_velocity_y_rps"),
+          ValueLayout.JAVA_DOUBLE.withName("angular_velocity_z_rps"));
+
+  private static final StructLayout STEP_STATS_LAYOUT =
+      MemoryLayout.structLayout(
+          ValueLayout.JAVA_LONG.withName("total_substeps_executed"),
+          ValueLayout.JAVA_DOUBLE.withName("simulated_time_seconds"),
+          ValueLayout.JAVA_INT.withName("active_contact_count"),
+          ValueLayout.JAVA_INT.withName("solver_iterations_used"));
+
+  private static final long ACTUATOR_STRIDE = ACTUATOR_COMMAND_LAYOUT.byteSize();
+
+  private final Arena arena;
+  private final MethodHandle worldDestroyHandle;
+  private final MethodHandle worldStepHandle;
+  private final MemorySegment worldHandle;
+  private final MemorySegment commandBuffer;
+  private final MemorySegment bodyStateBuffer;
+  private final MemorySegment bodyCountSegment;
+  private final MemorySegment stepStatsSegment;
+  private final int maxBodies;
+  private final int maxActuators;
+
+  private int pendingCommandCount;
+  private long totalSubstepsExecuted;
+  private double simulatedTimeSeconds;
+  private boolean closed;
+
+  private NativePhysicsBridge(
+      final Arena arena,
+      final MethodHandle worldDestroyHandle,
+      final MethodHandle worldStepHandle,
+      final MemorySegment worldHandle,
+      final SimulationWorldConfig config) {
+    this.arena = arena;
+    this.worldDestroyHandle = worldDestroyHandle;
+    this.worldStepHandle = worldStepHandle;
+    this.worldHandle = worldHandle;
+    this.maxBodies = config.maxBodies();
+    this.maxActuators = config.maxActuators();
+    this.commandBuffer =
+        arena.allocate(ACTUATOR_COMMAND_LAYOUT, Math.max(1, config.maxActuators()));
+    this.bodyStateBuffer = arena.allocate(BODY_STATE_LAYOUT, config.maxBodies());
+    this.bodyCountSegment = arena.allocate(ValueLayout.JAVA_INT);
+    this.stepStatsSegment = arena.allocate(STEP_STATS_LAYOUT);
+  }
+
+  /**
+   * Loads the YAPS native shared library and creates an isolated deterministic physics world.
+   *
+   * @param libraryPath filesystem path to {@code libyaps_native.so}, {@code .dylib}, or {@code
+   *     .dll}
+   * @param config validated immutable world configuration
+   * @return open {@link NativePhysicsBridge} instance owning its confined native arena
+   * @throws IllegalStateException if native library lookup or world initialization fails
+   */
+  public static NativePhysicsBridge open(
+      final Path libraryPath, final SimulationWorldConfig config) {
+    Objects.requireNonNull(libraryPath, "libraryPath");
+    Objects.requireNonNull(config, "config");
+
+    final Arena arena = Arena.ofConfined();
+    try {
+      final SymbolLookup lookup = SymbolLookup.libraryLookup(libraryPath, arena);
+      final Linker linker = Linker.nativeLinker();
+
+      final MethodHandle createHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_create"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+
+      final MethodHandle destroyHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_destroy"),
+              FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+
+      // Never pass Linker.Option.critical() on yaps_world_step so JVM safepoints remain responsive.
+      final MethodHandle stepHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_step"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.ADDRESS));
+
+      final MemorySegment configSegment = arena.allocate(WORLD_CONFIG_LAYOUT);
+      configSegment.set(ValueLayout.JAVA_DOUBLE, 0L, config.gravityMetersPerSecondSquared());
+      configSegment.set(ValueLayout.JAVA_DOUBLE, 8L, config.substepSeconds());
+      configSegment.set(ValueLayout.JAVA_LONG, 16L, config.deterministicSeed());
+      configSegment.set(ValueLayout.JAVA_INT, 24L, config.maxBodies());
+      configSegment.set(ValueLayout.JAVA_INT, 28L, config.maxActuators());
+
+      final MemorySegment outWorldPtr = arena.allocate(ValueLayout.ADDRESS);
+      final int status = (int) createHandle.invokeExact(configSegment, outWorldPtr);
+      if (status != STATUS_OK) {
+        throw new IllegalStateException("yaps_world_create failed with status code " + status);
+      }
+
+      final MemorySegment worldHandle = outWorldPtr.get(ValueLayout.ADDRESS, 0L);
+      return new NativePhysicsBridge(arena, destroyHandle, stepHandle, worldHandle, config);
+    } catch (final Throwable t) {
+      arena.close();
+      if (t instanceof RuntimeException runtimeException) {
+        throw runtimeException;
+      }
+      throw new IllegalStateException("Failed to initialize YAPS native physics bridge", t);
+    }
+  }
+
+  /**
+   * Queues an actuator command in the pre-allocated off-heap command buffer for the next step.
+   *
+   * @param actuatorId stable actuator identifier
+   * @param controlMode actuator control mode code
+   * @param commandValue mode-specific SI setpoint
+   * @param busVoltageVolts local ESC bus voltage in volts
+   * @throws IllegalStateException if the bridge is closed or actuator capacity is exceeded
+   */
+  public void queueActuatorCommand(
+      final int actuatorId,
+      final int controlMode,
+      final double commandValue,
+      final double busVoltageVolts) {
+    ensureOpen();
+    if (pendingCommandCount >= maxActuators) {
+      throw new IllegalStateException("Actuator command capacity exceeded: " + maxActuators);
+    }
+    final long offset = pendingCommandCount * ACTUATOR_STRIDE;
+    commandBuffer.set(ValueLayout.JAVA_INT, offset, actuatorId);
+    commandBuffer.set(ValueLayout.JAVA_INT, offset + 4L, controlMode);
+    commandBuffer.set(ValueLayout.JAVA_DOUBLE, offset + 8L, commandValue);
+    commandBuffer.set(ValueLayout.JAVA_DOUBLE, offset + 16L, busVoltageVolts);
+    pendingCommandCount++;
+  }
+
+  /**
+   * Returns the cumulative simulated time in seconds reported by the native physics kernel.
+   *
+   * @return simulated time in seconds
+   */
+  public double simulatedTimeSeconds() {
+    return simulatedTimeSeconds;
+  }
+
+  @Override
+  public String backendName() {
+    return "mujoco";
+  }
+
+  @Override
+  public void step(final double stepSeconds) {
+    ensureOpen();
+    if (!Double.isFinite(stepSeconds) || stepSeconds <= 0.0) {
+      throw new IllegalArgumentException("stepSeconds must be finite and positive");
+    }
+    final int commandCount = pendingCommandCount;
+    pendingCommandCount = 0;
+
+    final int status;
+    try {
+      status =
+          (int)
+              worldStepHandle.invokeExact(
+                  worldHandle,
+                  stepSeconds,
+                  commandBuffer,
+                  commandCount,
+                  bodyStateBuffer,
+                  maxBodies,
+                  bodyCountSegment,
+                  stepStatsSegment);
+    } catch (final Throwable t) {
+      throw new IllegalStateException("Unexpected error invoking yaps_world_step", t);
+    }
+
+    if (status == STATUS_NON_FINITE_INPUT) {
+      throw new IllegalArgumentException(
+          "Native physics kernel rejected non-finite input (status " + status + ")");
+    }
+    if (status != STATUS_OK) {
+      throw new IllegalStateException("yaps_world_step failed with status code " + status);
+    }
+
+    totalSubstepsExecuted = stepStatsSegment.get(ValueLayout.JAVA_LONG, 0L);
+    simulatedTimeSeconds = stepStatsSegment.get(ValueLayout.JAVA_DOUBLE, 8L);
+  }
+
+  @Override
+  public long totalSubstepsExecuted() {
+    return totalSubstepsExecuted;
+  }
+
+  @Override
+  public void close() {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    try {
+      worldDestroyHandle.invokeExact(worldHandle);
+    } catch (final Throwable t) {
+      throw new IllegalStateException("Unexpected error invoking yaps_world_destroy", t);
+    } finally {
+      arena.close();
+    }
+  }
+
+  private void ensureOpen() {
+    if (closed) {
+      throw new IllegalStateException("NativePhysicsBridge has been closed");
+    }
+  }
+}
