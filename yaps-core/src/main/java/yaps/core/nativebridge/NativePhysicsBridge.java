@@ -116,6 +116,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    * @return open {@link NativePhysicsBridge} instance owning its confined native arena
    * @throws IllegalStateException if native library lookup or world initialization fails
    */
+  @SuppressWarnings("restricted")
   public static NativePhysicsBridge open(
       final Path libraryPath, final SimulationWorldConfig config) {
     Objects.requireNonNull(libraryPath, "libraryPath");
