@@ -1,0 +1,21 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package first.robot;
+
+import yaps.core.aerodynamics.AerodynamicVector;
+import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
+import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
+
+/** Starter 3D projectile aerodynamics example with backspin Magnus lift and RK4 stepping. */
+public final class ProjectileLaunchExample {
+  private ProjectileLaunchExample() {}
+
+  public static ProjectileAerodynamicsModel.ProjectileFlightState stepFlight(
+      final ProjectileAerodynamicsModel.ProjectileFlightState initialState,
+      final double dtSeconds) {
+    ProjectileAerodynamicsModel model =
+        new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FOAM_SPHERE);
+    return model.stepRk4(initialState, dtSeconds);
+  }
+}

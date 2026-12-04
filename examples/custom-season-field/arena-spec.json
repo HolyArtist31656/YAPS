@@ -1,0 +1,29 @@
+{
+  "season_identifier": "kickoff-dry-run-arena",
+  "display_name": "Kickoff Dry-Run Competition Arena",
+  "field_length_meters": 16.54,
+  "field_width_meters": 8.21,
+  "carpet_friction": 1.1,
+  "april_tag_count": 22,
+  "coacd_seed": 1337,
+  "obstacles": [
+    {
+      "name": "blue_stage_post",
+      "center_x": 4.85,
+      "center_y": 4.105,
+      "center_z": 0.6,
+      "half_x": 0.25,
+      "half_y": 0.25,
+      "half_z": 0.6
+    },
+    {
+      "name": "red_stage_post",
+      "center_x": 11.69,
+      "center_y": 4.105,
+      "center_z": 0.6,
+      "half_x": 0.25,
+      "half_y": 0.25,
+      "half_z": 0.6
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package first.robot;
+
+import yaps.core.config.RobotSimulationConfig;
+import yaps.core.drivetrain.SwerveWheelPreset;
+import yaps.core.electrical.BrushlessMotorPreset;
+import yaps.core.sensors.BodyFrameImuPreset;
+
+/** Starter YAPS configuration for a REV Robotics SPARK swerve drivetrain. */
+public final class RobotSimulationSetup {
+  private RobotSimulationSetup() {}
+
+  public static RobotSimulationConfig createConfig() {
+    return RobotSimulationConfig.builder()
+        .withRevSwerve(SwerveWheelPreset.ANDYMARK_HIGRIP, 52.0, 0.56)
+        .withDriveMotor(BrushlessMotorPreset.NEO_VORTEX)
+        .withImu(BodyFrameImuPreset.NAVX_MXP)
+        .withDeterministicSeed(4096L)
+        .build();
+  }
+}
