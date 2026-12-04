@@ -77,6 +77,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MethodHandle loadMjcfHandle;
   private final MethodHandle worldDestroyHandle;
   private final MethodHandle worldStepHandle;
+  private final MethodHandle setBodyWrenchHandle;
   private final MemorySegment worldHandle;
   private final MemorySegment commandBuffer;
   private final MemorySegment bodyStateBuffer;
@@ -98,6 +99,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MethodHandle loadMjcfHandle,
       final MethodHandle worldDestroyHandle,
       final MethodHandle worldStepHandle,
+      final MethodHandle setBodyWrenchHandle,
       final MemorySegment worldHandle,
       final boolean mujocoEnabled,
       final SimulationWorldConfig config) {
@@ -105,6 +107,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     this.loadMjcfHandle = loadMjcfHandle;
     this.worldDestroyHandle = worldDestroyHandle;
     this.worldStepHandle = worldStepHandle;
+    this.setBodyWrenchHandle = setBodyWrenchHandle;
     this.worldHandle = worldHandle;
     this.mujocoEnabled = mujocoEnabled;
     this.maxBodies = config.maxBodies();
@@ -159,6 +162,20 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
               FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
 
       // Never pass Linker.Option.critical() on yaps_world_step so JVM safepoints remain responsive.
+      final MethodHandle setBodyWrenchHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_set_body_wrench"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE));
+
       final MethodHandle stepHandle =
           linker.downcallHandle(
               lookup.findOrThrow("yaps_world_step"),
@@ -190,7 +207,14 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
 
       final MemorySegment worldHandle = outWorldPtr.get(ValueLayout.ADDRESS, 0L);
       return new NativePhysicsBridge(
-          arena, loadMjcfHandle, destroyHandle, stepHandle, worldHandle, mujocoEnabled, config);
+          arena,
+          loadMjcfHandle,
+          destroyHandle,
+          stepHandle,
+          setBodyWrenchHandle,
+          worldHandle,
+          mujocoEnabled,
+          config);
     } catch (final Throwable t) {
       arena.close();
       if (t instanceof RuntimeException runtimeException) {
@@ -328,6 +352,49 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   @Override
   public String backendName() {
     return "mujoco";
+  }
+
+  /**
+   * Applies an external world-frame spatial wrench to a dynamic MuJoCo body before the next step.
+   *
+   * @param bodyIndex 0-based dynamic body index
+   * @param forceXN world-frame force along +X in newtons
+   * @param forceYN world-frame force along +Y in newtons
+   * @param forceZN world-frame force along +Z in newtons
+   * @param torqueXNm world-frame torque about +X in newton-meters
+   * @param torqueYNm world-frame torque about +Y in newton-meters
+   * @param torqueZNm world-frame torque about +Z in newton-meters
+   */
+  public void setBodyWrench(
+      final int bodyIndex,
+      final double forceXN,
+      final double forceYN,
+      final double forceZN,
+      final double torqueXNm,
+      final double torqueYNm,
+      final double torqueZNm) {
+    ensureOpen();
+    if (bodyIndex < 0) {
+      throw new IllegalArgumentException("bodyIndex must be >= 0");
+    }
+    try {
+      int status =
+          (int)
+              setBodyWrenchHandle.invokeExact(
+                  worldHandle,
+                  bodyIndex,
+                  forceXN,
+                  forceYN,
+                  forceZN,
+                  torqueXNm,
+                  torqueYNm,
+                  torqueZNm);
+      if (status != 0) {
+        throw new IllegalStateException("yaps_world_set_body_wrench failed with status " + status);
+      }
+    } catch (Throwable ex) {
+      throw new IllegalStateException("Failed to invoke yaps_world_set_body_wrench", ex);
+    }
   }
 
   @Override

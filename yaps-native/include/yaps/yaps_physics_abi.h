@@ -126,6 +126,30 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
 YAPS_API void yaps_world_destroy(YapsWorld* world);
 
 /**
+ * Applies an external spatial wrench (world-frame force in N and torque in N*m) to a dynamic
+ * body before the next step. Pass zeros to clear applied external forces.
+ *
+ * @param world       Valid world handle.
+ * @param body_index  0-based dynamic body index (mapped to MuJoCo body_id = body_index + 1).
+ * @param force_x_n   World-frame force along +X in newtons.
+ * @param force_y_n   World-frame force along +Y in newtons.
+ * @param force_z_n   World-frame force along +Z in newtons.
+ * @param torque_x_nm World-frame torque about +X in newton-meters.
+ * @param torque_y_nm World-frame torque about +Y in newton-meters.
+ * @param torque_z_nm World-frame torque about +Z in newton-meters.
+ * @return YAPS_STATUS_OK on success, or an error status code.
+ */
+YAPS_API YapsStatusCode yaps_world_set_body_wrench(
+    YapsWorld* world,
+    uint32_t body_index,
+    double force_x_n,
+    double force_y_n,
+    double force_z_n,
+    double torque_x_nm,
+    double torque_y_nm,
+    double torque_z_nm);
+
+/**
  * Advances the physics world synchronously by step_seconds using fixed internal substeps.
  *
  * IMPORTANT FOR JAVA 25 FFM: Do NOT bind this function with Linker.Option.critical().
