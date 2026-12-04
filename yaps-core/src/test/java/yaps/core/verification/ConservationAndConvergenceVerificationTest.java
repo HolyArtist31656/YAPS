@@ -84,8 +84,7 @@ public final class ConservationAndConvergenceVerificationTest {
     final String mjcf =
         MjcfSceneBuilder.named("convergence_arm")
             .withIntegrator("Euler")
-            .withArticulatedArm(
-                new ArticulatedArmSpec("arm", 0.0, 0.0, 2.0, 2.0, 0.8, 0.0, 0.0))
+            .withArticulatedArm(new ArticulatedArmSpec("arm", 0.0, 0.0, 2.0, 2.0, 0.8, 0.0, 0.0))
             .build();
 
     final double referenceOmega = runArmAndReadOmegaY(libraryPath, mjcf, 0.00025);
@@ -93,8 +92,7 @@ public final class ConservationAndConvergenceVerificationTest {
         Math.abs(runArmAndReadOmegaY(libraryPath, mjcf, 0.004) - referenceOmega);
     final double errMedium =
         Math.abs(runArmAndReadOmegaY(libraryPath, mjcf, 0.002) - referenceOmega);
-    final double errFine =
-        Math.abs(runArmAndReadOmegaY(libraryPath, mjcf, 0.001) - referenceOmega);
+    final double errFine = Math.abs(runArmAndReadOmegaY(libraryPath, mjcf, 0.001) - referenceOmega);
 
     assertTrue(errCoarse > 1e-4, "Coarse Euler error should be observable");
     assertTrue(errMedium < errCoarse * 0.6, "Halving dt (4ms -> 2ms) must cut Euler error ~2x");
