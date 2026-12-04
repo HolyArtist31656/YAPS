@@ -1,14 +1,14 @@
 # Bake a season field pack in 48 hours
 
-Use `tools/field-baker` and the `SeasonFieldProvider` SPI to ship a new FRC season field without modifying `yaps-core`.
+Use `tools/field-baker` and the `SeasonFieldProvider` SPI to ship a new competition field without changing `yaps-core`.
 
 {% stepper %}
 {% step %}
 ### Write the season field spec JSON
 
-Create a JSON spec with the official field length, width, carpet friction, AprilTag count, and static obstacle boxes. See `examples/custom-season-field/arena-spec.json` for a complete starting file.
+Start from `examples/custom-season-field/arena-spec.json`. Enter the official field length, width, carpet friction, AprilTag count, and static obstacle boxes in Blue-origin NWU meters.
 
-**Check it:** Every obstacle has finite positive half-extents in Blue-origin NWU meters.
+**Check it:** Every obstacle has positive finite `half_x`, `half_y`, and `half_z` values.
 {% endstep %}
 
 {% step %}
@@ -28,7 +28,7 @@ PYTHONPATH=tools/field-baker python3 -m field_baker.cli \
 {% step %}
 ### Register your SeasonFieldProvider
 
-Implement `yaps.spi.SeasonFieldProvider` and list your class name in `META-INF/services/yaps.spi.SeasonFieldProvider`.
+Implement `yaps.spi.SeasonFieldProvider` and put its full class name in `META-INF/services/yaps.spi.SeasonFieldProvider`.
 
 **Check it:** `SeasonFieldRegistry.discover().availableIdentifiers()` includes your season identifier.
 {% endstep %}

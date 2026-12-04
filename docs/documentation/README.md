@@ -1,16 +1,20 @@
-# Welcome to YAPS
+# Documentation overview
 
-YAPS (Yet Another Physics Simulator) is an open-source, deterministic 3D physics engine built for FIRST Robotics Competition teams on SystemCore and Java 25.
+Pick the guide that matches what you need right now.
 
-## What YAPS simulates
+## Tutorials (learn start to finish)
 
-* **Drivetrain and carpet grip**: 2D LuGre tire dynamics, anisotropic friction circles, and 3D center-of-gravity weight transfer.
-* **Electrical and thermal loads**: 2-RC Peukert lead-acid battery sag, wire voltage drop, SAE J553 breakers, and FOC brushless motor heating.
-* **Game pieces and flight**: Hunt-Crossley compliant contact, intake roller traction, unilateral climber cables, Morrison sphere drag, and Nathan Magnus lift.
-* **Sensors and visualization**: 3D body-frame IMU gravity projection, Brown-Conrady AprilTag cameras, raycast time-of-flight sensors, VIO drift, and AdvantageScope pose bridges.
+* [Getting started](tutorials/getting-started.md): Build `yaps-native`, configure a robot with `RobotSimulationConfig`, and run your first 150-second match check.
+* [Drivetrain, battery, and thermal motors](tutorials/drivetrain-and-electrical.md): Model swerve tire slip on carpet, 2-RC battery sag, and brushless motor winding heat.
+* [Game pieces and 3D shooting](tutorials/gamepieces-and-shooting.md): Simulate Hunt-Crossley foam contact, compliant intake rollers, and 3D backspin flight arcs.
+* [3D sensors and AdvantageScope](tutorials/sensors-and-advantagescope.md): Add 3D tilted IMU gravity, AprilTag blur rejection, raycast time-of-flight, and AdvantageScope poses.
 
-## Pick your starting point
+## How-to guides (solve one task fast)
 
-* **New to YAPS**: Start with [Getting started](tutorials/getting-started.md) to run your first deterministic match simulation.
-* **Preparing for Kickoff**: Follow [Bake a season field pack in 48 hours](how-to/kickoff-field-pack.md) to turn official field specs into a YAPS field pack.
-* **Curiosity about the engine**: Read [Physics architecture and verification](understanding/physics-architecture.md).
+* [Bake a season field pack in 48 hours](how-to/kickoff-field-pack.md): Turn a field JSON spec into a deterministic `.colbin` and `ServiceLoader` field pack.
+* [Check sim-to-real parity](how-to/sim-to-real-parity.md): Score simulated channels against logged hardware telemetry using RMSE and peak-error thresholds.
+* [Troubleshooting](how-to/troubleshooting.md): Fix native library paths, Java 25 FFM flags, Spotless wraps, and mirrored AdvantageScope poses.
+
+## Understanding (how the engine works)
+
+* [Physics architecture and verification](understanding/physics-architecture.md): See how MuJoCo 4.1.0, Java 25 FFM, and the 5-Tier Verification Pyramid fit together.
