@@ -1,0 +1,49 @@
+# Copyright (c) 2026 Yet Another Software Suite
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+name: YAPS Continuous Integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  native-physics-kernel:
+    name: Native Kernel (${{ matrix.classifier }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            classifier: linuxx86-64
+          - os: ubuntu-24.04-arm
+            classifier: linuxarm64
+          - os: windows-latest
+            classifier: windowsx86-64
+          - os: macos-15
+            classifier: osxuniversal
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Native Build
+        run: |
+          cmake -S yaps-native -B yaps-native/build -DCMAKE_BUILD_TYPE=Release
+      - name: Build Native Kernel
+        run: |
+          cmake --build yaps-native/build --config Release
+      - name: Run Native C99 ABI & Determinism Smoke Tests
+        run: |
+          ctest --test-dir yaps-native/build -C Release --output-on-failure
+
+  java-governance-and-verification:
+    name: Java 25 Governance, Naming & Unit Verification
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Run Spotless, Checkstyle, ArchUnit, JUnit 5 & Javadoc
+        run: ./gradlew spotlessCheck checkstyleMain checkstyleTest test javadoc

@@ -1,0 +1,52 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package yaps.core.architecture;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.junit.AnalyzeClasses;
+import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchRule;
+
+/**
+ * Compile-time and bytecode-level architecture governance tests enforcing YAPS naming hygiene,
+ * deterministic simulation boundaries, and core-to-season package isolation.
+ */
+@AnalyzeClasses(packages = "yaps", importOptions = ImportOption.DoNotIncludeTests.class)
+public final class ArchitectureGovernanceTest {
+
+  private ArchitectureGovernanceTest() {}
+
+  /** Permanent library types must never embed version, draft, year, or temporary suffixes. */
+  @ArchTest
+  static final ArchRule PERMANENT_TYPES_MUST_NOT_HAVE_VERSION_OR_DRAFT_SUFFIXES =
+      classes()
+          .should()
+          .haveSimpleNameNotMatching(".*(V[0-9]+|Draft[0-9]*|20[2-9][0-9]|Temp|Legacy|New)$");
+
+  /** Core engine packages must never depend on any season-specific field pack. */
+  @ArchTest
+  static final ArchRule CORE_MUST_NOT_DEPEND_ON_SEASON_FIELD_PACKS =
+      noClasses()
+          .that()
+          .resideInAPackage("yaps.core..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("yaps.fieldpack..");
+
+  /** Deterministic physics packages must not read wall-clock nanoTime or unseeded Math.random. */
+  @ArchTest
+  static final ArchRule PHYSICS_CORE_MUST_NOT_CALL_WALL_CLOCK_OR_UNSEEDED_RANDOM =
+      noClasses()
+          .that()
+          .resideInAPackage("yaps.core..")
+          .should()
+          .callMethod(System.class, "nanoTime")
+          .orShould()
+          .callMethod(System.class, "currentTimeMillis")
+          .orShould()
+          .callMethod(Math.class, "random");
+}

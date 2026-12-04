@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+    "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+    "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!-- Copyright (c) 2026 Yet Another Software Suite -->
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<module name="Checker">
+    <property name="charset" value="UTF-8"/>
+    <property name="severity" value="error"/>
+
+    <!-- Ban System.out / System.err in library code -->
+    <module name="RegexpSingleline">
+        <property name="format" value="System\.(out|err)\."/>
+        <property name="message" value="Do not use System.out/System.err; use structured telemetry or logging."/>
+    </module>
+
+    <!-- Ban unseeded Math.random() for strict simulation determinism -->
+    <module name="RegexpSingleline">
+        <property name="format" value="Math\.random\(\)"/>
+        <property name="message" value="Math.random() breaks simulation determinism; use a seeded deterministic PRNG."/>
+    </module>
+
+    <module name="TreeWalker">
+        <!-- Reject version numbers, draft suffixes, year numbers, and ephemeral names in permanent types -->
+        <module name="TypeName">
+            <property name="format" value="^[A-Z][a-zA-Z]*(?&lt;!V[0-9])(?&lt;!Draft)(?&lt;!Temp)(?&lt;!Legacy)(?&lt;!New)(?&lt;!20[2-9][0-9])$"/>
+            <message key="name.invalidPattern"
+                     value="Type name ''{0}'' must be descriptive and permanent with no version, draft, year, or temporary suffixes."/>
+        </module>
+
+        <!-- Reject version/draft/year suffixes in permanent method names -->
+        <module name="MethodName">
+            <property name="format" value="^[a-z][a-zA-Z0-9]*(?&lt;!V[0-9])(?&lt;!Draft)(?&lt;!Temp)(?&lt;!Legacy)(?&lt;!New)(?&lt;!20[2-9][0-9])$"/>
+            <message key="name.invalidPattern"
+                     value="Method name ''{0}'' must be descriptive and permanent with no version, draft, year, or temporary suffixes."/>
+        </module>
+
+        <module name="MissingJavadocType"/>
+        <module name="MissingJavadocMethod">
+            <property name="scope" value="public"/>
+        </module>
+        <module name="AvoidStarImport"/>
+        <module name="UnusedImports"/>
+        <module name="FinalParameters"/>
+    </module>
+</module>

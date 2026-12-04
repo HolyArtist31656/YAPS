@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Yet Another Software Suite
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+.gradle/
+build/
+**/build/
+yaps-native/build/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+*.tmp
