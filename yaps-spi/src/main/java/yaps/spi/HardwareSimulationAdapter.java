@@ -5,8 +5,7 @@ package yaps.spi;
 
 /**
  * Vendor-neutral hardware simulation adapter contract decoupling {@code yaps-core} from CTRE
- * Phoenix 6 ({@code TalonFXSimState}), REVLib ({@code SparkSim}), YAMS, and AdvantageKit IO
- * layers.
+ * Phoenix 6 ({@code TalonFXSimState}), REVLib ({@code SparkSim}), YAMS, and AdvantageKit IO layers.
  */
 public interface HardwareSimulationAdapter {
 
