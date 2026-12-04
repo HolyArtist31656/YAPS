@@ -56,8 +56,7 @@ public record BrushlessMotorPreset(
 
   /** REV Robotics NEO Vortex brushless motor (12 V). */
   public static final BrushlessMotorPreset NEO_VORTEX =
-      new BrushlessMotorPreset(
-          "neo_vortex", 12.0, 6784.0, 3.6, 3.60, 211.0, 42.0, 210.0, 1.1, 3.5);
+      new BrushlessMotorPreset("neo_vortex", 12.0, 6784.0, 3.6, 3.60, 211.0, 42.0, 210.0, 1.1, 3.5);
 
   /** REV Robotics NEO 1.1 brushless motor (12 V). */
   public static final BrushlessMotorPreset NEO =
