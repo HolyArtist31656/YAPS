@@ -14,6 +14,7 @@ import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
 import yaps.core.bus.DeterministicCanBus;
 import yaps.core.bus.SubstepSimulationScheduler;
 import yaps.core.config.RobotSimulationConfig;
+import yaps.core.config.SimulationWorldConfig;
 import yaps.core.electrical.BrushlessMotorThermalModel;
 import yaps.core.electrical.LeadAcidBatteryModel;
 import yaps.core.electrical.MotorElectricalState;
@@ -25,7 +26,6 @@ import yaps.core.sensors.BodyFrameImuModel;
 import yaps.spi.HardwareSimulationAdapter;
 import yaps.spi.SeasonFieldManifest;
 import yaps.spi.SeasonFieldProvider;
-import yaps.spi.SimulationWorldConfig;
 
 /**
  * Unified YAPS simulation runtime wiring MuJoCo 4.1.0 FFM, multi-rate scheduling, 4-module swerve
