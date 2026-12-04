@@ -34,7 +34,7 @@ public final class HuntCrossleyContactModel {
    *
    * @param preset validated viscoelastic and friction preset
    */
-  public HuntCrossleyContactModel(GamePieceContactPreset preset) {
+  public HuntCrossleyContactModel(final GamePieceContactPreset preset) {
     this.preset = Objects.requireNonNull(preset, "preset must not be null");
   }
 
@@ -56,9 +56,9 @@ public final class HuntCrossleyContactModel {
    * @return decomposed normal and tangential contact forces
    */
   public ContactForce computeContactForce(
-      double penetrationMeters,
-      double approachRateMetersPerSecond,
-      double tangentialSlipSpeedMetersPerSecond) {
+      final double penetrationMeters,
+      final double approachRateMetersPerSecond,
+      final double tangentialSlipSpeedMetersPerSecond) {
     requireFinite(penetrationMeters, "penetrationMeters");
     requireFinite(approachRateMetersPerSecond, "approachRateMetersPerSecond");
     requireFinite(tangentialSlipSpeedMetersPerSecond, "tangentialSlipSpeedMetersPerSecond");
@@ -91,7 +91,7 @@ public final class HuntCrossleyContactModel {
     return new ContactForce(normalForce, tangentialForce, elasticForce, dampingForce);
   }
 
-  private static void requireFinite(double value, String fieldName) {
+  private static void requireFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value)) {
       throw new IllegalArgumentException(fieldName + " must be finite");
     }

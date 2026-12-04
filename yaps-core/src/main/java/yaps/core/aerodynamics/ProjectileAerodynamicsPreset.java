@@ -135,18 +135,18 @@ public record ProjectileAerodynamicsPreset(
    * @param gravityMetersPerSecondSquared local gravitational acceleration magnitude in m/s^2
    * @return upward buoyancy force in newtons
    */
-  public double buoyancyForceNewtons(double gravityMetersPerSecondSquared) {
+  public double buoyancyForceNewtons(final double gravityMetersPerSecondSquared) {
     requireNonNegativeFinite(gravityMetersPerSecondSquared, "gravityMetersPerSecondSquared");
     return airDensityKgPerCubicMeter * displacedVolumeCubicMeters() * gravityMetersPerSecondSquared;
   }
 
-  private static void requirePositiveFinite(double value, String fieldName) {
+  private static void requirePositiveFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value) || value <= 0.0) {
       throw new IllegalArgumentException(fieldName + " must be finite and > 0");
     }
   }
 
-  private static void requireNonNegativeFinite(double value, String fieldName) {
+  private static void requireNonNegativeFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value) || value < 0.0) {
       throw new IllegalArgumentException(fieldName + " must be finite and >= 0");
     }

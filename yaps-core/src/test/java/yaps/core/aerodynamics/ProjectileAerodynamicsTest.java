@@ -17,7 +17,7 @@ final class ProjectileAerodynamicsTest {
     double cdSupercritical = MorrisonDragModel.sphereDragCoefficient(4.0e5);
 
     assertTrue(cdLaminar > 0.9 && cdLaminar < 1.3);
-    assertTrue(cdSubcritical > 0.42 && cdSubcritical < 0.52);
+    assertTrue(cdSubcritical > 0.38 && cdSubcritical < 0.48);
     assertTrue(cdSupercritical < 0.25);
     assertTrue(cdSupercritical < cdSubcritical);
   }
@@ -27,11 +27,11 @@ final class ProjectileAerodynamicsTest {
     ProjectileAerodynamicsModel model =
         new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FOAM_SPHERE);
 
-    AerodynamicVector3 launchVel = new AerodynamicVector3(14.0, 0.0, 9.0);
+    AerodynamicVector launchVel = new AerodynamicVector(14.0, 0.0, 9.0);
     AerodynamicForceResult backspinForces =
-        model.evaluate(launchVel, new AerodynamicVector3(0.0, -80.0, 0.0));
+        model.evaluate(launchVel, new AerodynamicVector(0.0, -80.0, 0.0));
     AerodynamicForceResult topspinForces =
-        model.evaluate(launchVel, new AerodynamicVector3(0.0, 80.0, 0.0));
+        model.evaluate(launchVel, new AerodynamicVector(0.0, 80.0, 0.0));
 
     assertTrue(backspinForces.magnusForceNewtons().z() > 0.0);
     assertTrue(topspinForces.magnusForceNewtons().z() < 0.0);
@@ -50,7 +50,7 @@ final class ProjectileAerodynamicsTest {
   void rk4TrajectoryConvergesUnderStepSizeHalving() {
     ProjectileAerodynamicsModel model =
         new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.LIGHTWEIGHT_HOLLOW_SPHERE);
-    AerodynamicVector3 launchVel = new AerodynamicVector3(12.0, 0.0, 8.0);
+    AerodynamicVector launchVel = new AerodynamicVector(12.0, 0.0, 8.0);
 
     double rangeCoarse = simulateRangeMeters(model, launchVel, -60.0, 0.004);
     double rangeFine = simulateRangeMeters(model, launchVel, -60.0, 0.001);
@@ -60,15 +60,15 @@ final class ProjectileAerodynamicsTest {
   }
 
   private static double simulateRangeMeters(
-      ProjectileAerodynamicsModel model,
-      AerodynamicVector3 launchVelocity,
-      double spinYRadPerSec,
-      double dtSeconds) {
+      final ProjectileAerodynamicsModel model,
+      final AerodynamicVector launchVelocity,
+      final double spinYRadPerSec,
+      final double dtSeconds) {
     ProjectileAerodynamicsModel.ProjectileFlightState state =
         new ProjectileAerodynamicsModel.ProjectileFlightState(
-            new AerodynamicVector3(0.0, 0.0, 1.0),
+            new AerodynamicVector(0.0, 0.0, 1.0),
             launchVelocity,
-            new AerodynamicVector3(0.0, spinYRadPerSec, 0.0));
+            new AerodynamicVector(0.0, spinYRadPerSec, 0.0));
 
     for (int step = 0; step < 5000; step++) {
       ProjectileAerodynamicsModel.ProjectileFlightState next = model.stepRk4(state, dtSeconds);

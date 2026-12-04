@@ -23,10 +23,10 @@ public final class MorrisonDragModel {
    * @return dimensionless Reynolds number
    */
   public static double reynoldsNumber(
-      double speedMetersPerSecond,
-      double diameterMeters,
-      double airDensityKgPerCubicMeter,
-      double dynamicViscosityPascalSeconds) {
+      final double speedMetersPerSecond,
+      final double diameterMeters,
+      final double airDensityKgPerCubicMeter,
+      final double dynamicViscosityPascalSeconds) {
     if (!Double.isFinite(speedMetersPerSecond) || speedMetersPerSecond < 0.0) {
       throw new IllegalArgumentException("speedMetersPerSecond must be finite and >= 0");
     }
@@ -49,7 +49,7 @@ public final class MorrisonDragModel {
    * @param reynoldsNumber dimensionless Reynolds number (clamped below at {@code 1e-3})
    * @return sphere drag coefficient
    */
-  public static double sphereDragCoefficient(double reynoldsNumber) {
+  public static double sphereDragCoefficient(final double reynoldsNumber) {
     if (!Double.isFinite(reynoldsNumber) || reynoldsNumber < 0.0) {
       throw new IllegalArgumentException("reynoldsNumber must be finite and >= 0");
     }

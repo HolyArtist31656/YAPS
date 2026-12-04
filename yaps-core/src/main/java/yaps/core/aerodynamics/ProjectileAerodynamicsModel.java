@@ -27,9 +27,9 @@ public final class ProjectileAerodynamicsModel {
    * @param angularVelocityRadPerSec spin vector in radians per second
    */
   public record ProjectileFlightState(
-      AerodynamicVector3 positionMeters,
-      AerodynamicVector3 velocityMetersPerSecond,
-      AerodynamicVector3 angularVelocityRadPerSec) {
+      AerodynamicVector positionMeters,
+      AerodynamicVector velocityMetersPerSecond,
+      AerodynamicVector angularVelocityRadPerSec) {
 
     /** Validates that all state vectors are non-null. */
     public ProjectileFlightState {
@@ -44,7 +44,7 @@ public final class ProjectileAerodynamicsModel {
    *
    * @param preset validated projectile aerodynamics preset
    */
-  public ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset preset) {
+  public ProjectileAerodynamicsModel(final ProjectileAerodynamicsPreset preset) {
     this(preset, STANDARD_GRAVITY_MPS2);
   }
 
@@ -55,7 +55,7 @@ public final class ProjectileAerodynamicsModel {
    * @param gravityMetersPerSecondSquared local gravitational acceleration magnitude in m/s^2
    */
   public ProjectileAerodynamicsModel(
-      ProjectileAerodynamicsPreset preset, double gravityMetersPerSecondSquared) {
+      final ProjectileAerodynamicsPreset preset, final double gravityMetersPerSecondSquared) {
     this.preset = Objects.requireNonNull(preset, "preset must not be null");
     if (!Double.isFinite(gravityMetersPerSecondSquared) || gravityMetersPerSecondSquared < 0.0) {
       throw new IllegalArgumentException("gravityMetersPerSecondSquared must be finite and >= 0");
@@ -80,7 +80,8 @@ public final class ProjectileAerodynamicsModel {
    * @return full 3D aerodynamic force and diagnostic result
    */
   public AerodynamicForceResult evaluate(
-      AerodynamicVector3 velocityMetersPerSecond, AerodynamicVector3 angularVelocityRadPerSec) {
+      final AerodynamicVector velocityMetersPerSecond,
+      final AerodynamicVector angularVelocityRadPerSec) {
     Objects.requireNonNull(velocityMetersPerSecond, "velocityMetersPerSecond must not be null");
     Objects.requireNonNull(angularVelocityRadPerSec, "angularVelocityRadPerSec must not be null");
 
@@ -91,17 +92,17 @@ public final class ProjectileAerodynamicsModel {
     double rho = preset.airDensityKgPerCubicMeter();
     double buoyancyZ = preset.buoyancyForceNewtons(gravityMetersPerSecondSquared);
 
-    AerodynamicVector3 spinTorque =
+    AerodynamicVector spinTorque =
         omegaMag > MIN_SPEED_EPSILON
             ? angularVelocityRadPerSec.scale(
                 -preset.spinDecayCoefficient() * rho * area * radius * radius * radius * omegaMag)
-            : AerodynamicVector3.ZERO;
+            : AerodynamicVector.ZERO;
 
     if (speed <= MIN_SPEED_EPSILON) {
-      AerodynamicVector3 net = new AerodynamicVector3(0.0, 0.0, buoyancyZ);
+      AerodynamicVector net = new AerodynamicVector(0.0, 0.0, buoyancyZ);
       return new AerodynamicForceResult(
-          AerodynamicVector3.ZERO,
-          AerodynamicVector3.ZERO,
+          AerodynamicVector.ZERO,
+          AerodynamicVector.ZERO,
           buoyancyZ,
           net,
           spinTorque,
@@ -116,23 +117,23 @@ public final class ProjectileAerodynamicsModel {
             speed, preset.diameterMeters(), rho, preset.dynamicViscosityPascalSeconds());
     double cd = preset.dragScale() * MorrisonDragModel.sphereDragCoefficient(reynolds);
     double dynamicPressureArea = 0.5 * rho * area * speed * speed;
-    AerodynamicVector3 dragForce = velocityMetersPerSecond.scale(-dynamicPressureArea * cd / speed);
+    AerodynamicVector dragForce = velocityMetersPerSecond.scale(-dynamicPressureArea * cd / speed);
 
     double spinParam = (omegaMag * radius) / speed;
     double cl =
         preset.maxLiftCoefficient() * (1.0 - Math.exp(-preset.liftSaturationSlope() * spinParam));
 
-    AerodynamicVector3 omegaCrossV = angularVelocityRadPerSec.cross(velocityMetersPerSecond);
+    AerodynamicVector omegaCrossV = angularVelocityRadPerSec.cross(velocityMetersPerSecond);
     double crossMag = omegaCrossV.magnitude();
-    AerodynamicVector3 magnusForce = AerodynamicVector3.ZERO;
+    AerodynamicVector magnusForce = AerodynamicVector.ZERO;
     if (crossMag > MIN_SPEED_EPSILON && omegaMag > MIN_SPEED_EPSILON) {
       double sinAngle = crossMag / (omegaMag * speed);
       double magnusMag = dynamicPressureArea * cl * sinAngle;
       magnusForce = omegaCrossV.scale(magnusMag / crossMag);
     }
 
-    AerodynamicVector3 netForce =
-        dragForce.add(magnusForce).add(new AerodynamicVector3(0.0, 0.0, buoyancyZ));
+    AerodynamicVector netForce =
+        dragForce.add(magnusForce).add(new AerodynamicVector(0.0, 0.0, buoyancyZ));
 
     return new AerodynamicForceResult(
         dragForce, magnusForce, buoyancyZ, netForce, spinTorque, reynolds, cd, cl, spinParam);
@@ -145,7 +146,7 @@ public final class ProjectileAerodynamicsModel {
    * @param dtSeconds positive integration time step in seconds
    * @return updated projectile flight state after {@code dtSeconds}
    */
-  public ProjectileFlightState stepRk4(ProjectileFlightState state, double dtSeconds) {
+  public ProjectileFlightState stepRk4(final ProjectileFlightState state, final double dtSeconds) {
     Objects.requireNonNull(state, "state must not be null");
     if (!Double.isFinite(dtSeconds) || dtSeconds <= 0.0) {
       throw new IllegalArgumentException("dtSeconds must be finite and > 0");
@@ -156,48 +157,47 @@ public final class ProjectileAerodynamicsModel {
     StateDerivative k3 = derivative(advance(state, k2, 0.5 * dtSeconds));
     StateDerivative k4 = derivative(advance(state, k3, dtSeconds));
 
-    AerodynamicVector3 nextPos =
+    AerodynamicVector nextPos =
         combineRk4(state.positionMeters(), k1.dp, k2.dp, k3.dp, k4.dp, dtSeconds);
-    AerodynamicVector3 nextVel =
+    AerodynamicVector nextVel =
         combineRk4(state.velocityMetersPerSecond(), k1.dv, k2.dv, k3.dv, k4.dv, dtSeconds);
-    AerodynamicVector3 nextOmega =
+    AerodynamicVector nextOmega =
         combineRk4(state.angularVelocityRadPerSec(), k1.dw, k2.dw, k3.dw, k4.dw, dtSeconds);
 
     return new ProjectileFlightState(nextPos, nextVel, nextOmega);
   }
 
-  private StateDerivative derivative(ProjectileFlightState state) {
+  private StateDerivative derivative(final ProjectileFlightState state) {
     AerodynamicForceResult forces =
         evaluate(state.velocityMetersPerSecond(), state.angularVelocityRadPerSec());
     double effMass = preset.effectiveTranslationalMassKilograms();
-    AerodynamicVector3 gravityForce =
-        new AerodynamicVector3(0.0, 0.0, -preset.massKilograms() * gravityMetersPerSecondSquared);
-    AerodynamicVector3 linearAccel =
-        forces.netForceNewtons().add(gravityForce).scale(1.0 / effMass);
-    AerodynamicVector3 angularAccel =
+    AerodynamicVector gravityForce =
+        new AerodynamicVector(0.0, 0.0, -preset.massKilograms() * gravityMetersPerSecondSquared);
+    AerodynamicVector linearAccel = forces.netForceNewtons().add(gravityForce).scale(1.0 / effMass);
+    AerodynamicVector angularAccel =
         forces.spinDecayTorqueNewtonMeters().scale(1.0 / preset.momentOfInertiaKgMetersSquared());
     return new StateDerivative(state.velocityMetersPerSecond(), linearAccel, angularAccel);
   }
 
   private static ProjectileFlightState advance(
-      ProjectileFlightState base, StateDerivative deriv, double dt) {
+      final ProjectileFlightState base, final StateDerivative deriv, final double dt) {
     return new ProjectileFlightState(
         base.positionMeters().add(deriv.dp.scale(dt)),
         base.velocityMetersPerSecond().add(deriv.dv.scale(dt)),
         base.angularVelocityRadPerSec().add(deriv.dw.scale(dt)));
   }
 
-  private static AerodynamicVector3 combineRk4(
-      AerodynamicVector3 base,
-      AerodynamicVector3 k1,
-      AerodynamicVector3 k2,
-      AerodynamicVector3 k3,
-      AerodynamicVector3 k4,
-      double dt) {
-    AerodynamicVector3 weighted = k1.add(k2.scale(2.0)).add(k3.scale(2.0)).add(k4);
+  private static AerodynamicVector combineRk4(
+      final AerodynamicVector base,
+      final AerodynamicVector k1,
+      final AerodynamicVector k2,
+      final AerodynamicVector k3,
+      final AerodynamicVector k4,
+      final double dt) {
+    AerodynamicVector weighted = k1.add(k2.scale(2.0)).add(k3.scale(2.0)).add(k4);
     return base.add(weighted.scale(dt / 6.0));
   }
 
   private record StateDerivative(
-      AerodynamicVector3 dp, AerodynamicVector3 dv, AerodynamicVector3 dw) {}
+      AerodynamicVector dp, AerodynamicVector dv, AerodynamicVector dw) {}
 }

@@ -19,11 +19,11 @@ import java.util.Objects;
  * @param spinParameter dimensionless spin ratio {@code (|omega| * r) / |v|}
  */
 public record AerodynamicForceResult(
-    AerodynamicVector3 dragForceNewtons,
-    AerodynamicVector3 magnusForceNewtons,
+    AerodynamicVector dragForceNewtons,
+    AerodynamicVector magnusForceNewtons,
     double buoyancyForceZNewtons,
-    AerodynamicVector3 netForceNewtons,
-    AerodynamicVector3 spinDecayTorqueNewtonMeters,
+    AerodynamicVector netForceNewtons,
+    AerodynamicVector spinDecayTorqueNewtonMeters,
     double reynoldsNumber,
     double dragCoefficient,
     double liftCoefficient,

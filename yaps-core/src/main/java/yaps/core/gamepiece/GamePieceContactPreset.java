@@ -70,13 +70,13 @@ public record GamePieceContactPreset(
     return 1.5 * (1.0 - restitutionCoefficient) / nominalImpactSpeedMetersPerSecond;
   }
 
-  private static void requirePositiveFinite(double value, String fieldName) {
+  private static void requirePositiveFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value) || value <= 0.0) {
       throw new IllegalArgumentException(fieldName + " must be finite and > 0");
     }
   }
 
-  private static void requireNonNegativeFinite(double value, String fieldName) {
+  private static void requireNonNegativeFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value) || value < 0.0) {
       throw new IllegalArgumentException(fieldName + " must be finite and >= 0");
     }

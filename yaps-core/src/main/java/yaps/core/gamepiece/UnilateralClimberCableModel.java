@@ -31,10 +31,10 @@ public final class UnilateralClimberCableModel {
    * @param maxBreakingTensionNewtons maximum allowable tensile load in newtons
    */
   public UnilateralClimberCableModel(
-      double axialStiffnessNewtonsPerMeter,
-      double axialDampingNewtonsPerMeterPerSecond,
-      double drumRadiusMeters,
-      double maxBreakingTensionNewtons) {
+      final double axialStiffnessNewtonsPerMeter,
+      final double axialDampingNewtonsPerMeterPerSecond,
+      final double drumRadiusMeters,
+      final double maxBreakingTensionNewtons) {
     requirePositiveFinite(axialStiffnessNewtonsPerMeter, "axialStiffnessNewtonsPerMeter");
     requireNonNegativeFinite(
         axialDampingNewtonsPerMeterPerSecond, "axialDampingNewtonsPerMeterPerSecond");
@@ -55,7 +55,9 @@ public final class UnilateralClimberCableModel {
    * @return unilateral cable tension and drum torque result
    */
   public CableTensionResult evaluate(
-      double freeLengthMeters, double currentSpanMeters, double spanRateMetersPerSecond) {
+      final double freeLengthMeters,
+      final double currentSpanMeters,
+      final double spanRateMetersPerSecond) {
     requireNonNegativeFinite(freeLengthMeters, "freeLengthMeters");
     requireNonNegativeFinite(currentSpanMeters, "currentSpanMeters");
     requireFinite(spanRateMetersPerSecond, "spanRateMetersPerSecond");
@@ -73,19 +75,19 @@ public final class UnilateralClimberCableModel {
     return new CableTensionResult(tension, extension, drumTorque, tension > 0.0);
   }
 
-  private static void requireFinite(double value, String fieldName) {
+  private static void requireFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value)) {
       throw new IllegalArgumentException(fieldName + " must be finite");
     }
   }
 
-  private static void requirePositiveFinite(double value, String fieldName) {
+  private static void requirePositiveFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value) || value <= 0.0) {
       throw new IllegalArgumentException(fieldName + " must be finite and > 0");
     }
   }
 
-  private static void requireNonNegativeFinite(double value, String fieldName) {
+  private static void requireNonNegativeFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value) || value < 0.0) {
       throw new IllegalArgumentException(fieldName + " must be finite and >= 0");
     }

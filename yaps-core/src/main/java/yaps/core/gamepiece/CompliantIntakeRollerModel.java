@@ -43,11 +43,11 @@ public final class CompliantIntakeRollerModel {
    * @param viscousTractionNewtonsPerMeterPerSecond linear slip traction slope before saturation
    */
   public CompliantIntakeRollerModel(
-      double rollerRadiusMeters,
-      double gapClearanceMeters,
-      double radialComplianceNewtonsPerMeter,
-      double rollerFrictionCoefficient,
-      double viscousTractionNewtonsPerMeterPerSecond) {
+      final double rollerRadiusMeters,
+      final double gapClearanceMeters,
+      final double radialComplianceNewtonsPerMeter,
+      final double rollerFrictionCoefficient,
+      final double viscousTractionNewtonsPerMeterPerSecond) {
     requirePositiveFinite(rollerRadiusMeters, "rollerRadiusMeters");
     requireNonNegativeFinite(gapClearanceMeters, "gapClearanceMeters");
     requirePositiveFinite(radialComplianceNewtonsPerMeter, "radialComplianceNewtonsPerMeter");
@@ -70,9 +70,9 @@ public final class CompliantIntakeRollerModel {
    * @return roller contact force, slip, and reaction torque result
    */
   public RollerContactResult evaluate(
-      double pieceDiameterMeters,
-      double rollerAngularVelocityRadPerSec,
-      double pieceParallelVelocityMetersPerSecond) {
+      final double pieceDiameterMeters,
+      final double rollerAngularVelocityRadPerSec,
+      final double pieceParallelVelocityMetersPerSecond) {
     requireNonNegativeFinite(pieceDiameterMeters, "pieceDiameterMeters");
     requireFinite(rollerAngularVelocityRadPerSec, "rollerAngularVelocityRadPerSec");
     requireFinite(pieceParallelVelocityMetersPerSecond, "pieceParallelVelocityMetersPerSecond");
@@ -95,19 +95,19 @@ public final class CompliantIntakeRollerModel {
         normalForce, driveForce, surfaceSpeed, slipSpeed, reactionTorque, true);
   }
 
-  private static void requireFinite(double value, String fieldName) {
+  private static void requireFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value)) {
       throw new IllegalArgumentException(fieldName + " must be finite");
     }
   }
 
-  private static void requirePositiveFinite(double value, String fieldName) {
+  private static void requirePositiveFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value) || value <= 0.0) {
       throw new IllegalArgumentException(fieldName + " must be finite and > 0");
     }
   }
 
-  private static void requireNonNegativeFinite(double value, String fieldName) {
+  private static void requireNonNegativeFinite(final double value, final String fieldName) {
     if (!Double.isFinite(value) || value < 0.0) {
       throw new IllegalArgumentException(fieldName + " must be finite and >= 0");
     }

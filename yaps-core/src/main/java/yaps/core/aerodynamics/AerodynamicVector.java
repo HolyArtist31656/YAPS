@@ -10,13 +10,13 @@ package yaps.core.aerodynamics;
  * @param y y component
  * @param z z component
  */
-public record AerodynamicVector3(double x, double y, double z) {
+public record AerodynamicVector(double x, double y, double z) {
 
   /** Zero vector constant. */
-  public static final AerodynamicVector3 ZERO = new AerodynamicVector3(0.0, 0.0, 0.0);
+  public static final AerodynamicVector ZERO = new AerodynamicVector(0.0, 0.0, 0.0);
 
   /** Validates that all vector components are finite. */
-  public AerodynamicVector3 {
+  public AerodynamicVector {
     if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
       throw new IllegalArgumentException("Vector components must be finite");
     }
@@ -28,8 +28,8 @@ public record AerodynamicVector3(double x, double y, double z) {
    * @param other vector to add
    * @return component-wise sum
    */
-  public AerodynamicVector3 add(AerodynamicVector3 other) {
-    return new AerodynamicVector3(x + other.x, y + other.y, z + other.z);
+  public AerodynamicVector add(final AerodynamicVector other) {
+    return new AerodynamicVector(x + other.x, y + other.y, z + other.z);
   }
 
   /**
@@ -38,8 +38,8 @@ public record AerodynamicVector3(double x, double y, double z) {
    * @param factor scalar multiplier
    * @return scaled vector
    */
-  public AerodynamicVector3 scale(double factor) {
-    return new AerodynamicVector3(x * factor, y * factor, z * factor);
+  public AerodynamicVector scale(final double factor) {
+    return new AerodynamicVector(x * factor, y * factor, z * factor);
   }
 
   /**
@@ -48,8 +48,8 @@ public record AerodynamicVector3(double x, double y, double z) {
    * @param other right-hand operand
    * @return cross-product vector
    */
-  public AerodynamicVector3 cross(AerodynamicVector3 other) {
-    return new AerodynamicVector3(
+  public AerodynamicVector cross(final AerodynamicVector other) {
+    return new AerodynamicVector(
         y * other.z - z * other.y, z * other.x - x * other.z, x * other.y - y * other.x);
   }
 
