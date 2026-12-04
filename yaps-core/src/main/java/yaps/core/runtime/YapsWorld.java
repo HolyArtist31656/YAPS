@@ -60,6 +60,8 @@ public final class YapsWorld implements AutoCloseable {
   private double robotYMeters;
   private double robotZMeters;
   private double robotVxMps;
+  private double robotVyMps;
+  private double robotWzRps;
   private double robotQw = 1.0;
   private double robotQx;
   private double robotQy;
@@ -255,7 +257,7 @@ public final class YapsWorld implements AutoCloseable {
 
   private void stepInnerSubstep(final double simTimeSeconds) {
     double totalSupplyCurrent = 6.0;
-    double totalForwardForceNewtons = 0.0;
+    double[] moduleForcesNewtons = new double[4];
     double peakTemp = AMBIENT_TEMP_CELSIUS;
 
     for (int i = 0; i < 4; i++) {
@@ -268,27 +270,80 @@ public final class YapsWorld implements AutoCloseable {
       totalSupplyCurrent += Math.abs(motorStates[i].supplyCurrentAmps());
       peakTemp = Math.max(peakTemp, motorStates[i].windingTemperatureCelsius());
       double wheelTorqueNm = motorStates[i].shaftTorqueNm() * GEAR_RATIO;
-      totalForwardForceNewtons += wheelTorqueNm / WHEEL_RADIUS_METERS;
+      moduleForcesNewtons[i] = wheelTorqueNm / WHEEL_RADIUS_METERS;
     }
 
     lastTotalCurrentAmps = totalSupplyCurrent;
     lastPeakMotorTempCelsius = peakTemp;
     lastBusVoltageVolts = battery.step(totalSupplyCurrent, SUBSTEP_SECONDS);
 
-    double dragForce = 18.0 * robotVxMps;
-    double accelX = (totalForwardForceNewtons - dragForce) / config.chassisMassKilograms();
-    robotVxMps += accelX * SUBSTEP_SECONDS;
-    robotXMeters += robotVxMps * SUBSTEP_SECONDS;
+    double maxTraction = 1.15 * config.chassisMassKilograms() * 9.80665;
+    double rawForwardForce =
+        moduleForcesNewtons[0]
+            + moduleForcesNewtons[1]
+            + moduleForcesNewtons[2]
+            + moduleForcesNewtons[3];
+    double fxBody = Math.max(-maxTraction, Math.min(maxTraction, rawForwardForce));
+    double tzWorld =
+        ((moduleForcesNewtons[1] + moduleForcesNewtons[3])
+                - (moduleForcesNewtons[0] + moduleForcesNewtons[2]))
+            * (0.5 * config.trackWidthMeters());
 
-    double wheelOmega = robotVxMps / WHEEL_RADIUS_METERS;
-    double rotorOmega = wheelOmega * GEAR_RATIO;
-    for (int i = 0; i < 4; i++) {
-      rotorVelocitiesRadPerSec[i] = rotorOmega;
-      rotorPositionsRad[i] += rotorOmega * SUBSTEP_SECONDS;
-    }
+    double yawRad =
+        Math.atan2(
+            2.0 * (robotQw * robotQz + robotQx * robotQy),
+            1.0 - 2.0 * (robotQy * robotQy + robotQz * robotQz));
+    double cosYaw = Math.cos(yawRad);
+    double sinYaw = Math.sin(yawRad);
+    double accelX;
 
-    if (nativeBridge != null) {
+    if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
+      double fxWorld = fxBody * cosYaw - 18.0 * robotVxMps;
+      double fyWorld = fxBody * sinYaw - 18.0 * robotVyMps;
+      double tzNet = tzWorld - 12.0 * robotWzRps;
+      accelX = fxBody / config.chassisMassKilograms();
+      nativeBridge.setBodyWrench(0, fxWorld, fyWorld, 0.0, 0.0, 0.0, tzNet);
       nativeBridge.step(SUBSTEP_SECONDS);
+      if (nativeBridge.bodyCount() > 0) {
+        RigidBodySnapshot chassis = nativeBridge.readBodySnapshot(0);
+        robotXMeters = chassis.positionXMeters();
+        robotYMeters = chassis.positionYMeters();
+        robotZMeters = chassis.positionZMeters();
+        robotQw = chassis.quaternionW();
+        robotQx = chassis.quaternionX();
+        robotQy = chassis.quaternionY();
+        robotQz = chassis.quaternionZ();
+        robotVxMps = chassis.linearVelocityXMps();
+        robotVyMps = chassis.linearVelocityYMps();
+        robotWzRps = chassis.angularVelocityZRps();
+      }
+      double vForwardBody = robotVxMps * cosYaw + robotVyMps * sinYaw;
+      double halfTrack = 0.5 * config.trackWidthMeters();
+      double vLeft = vForwardBody - robotWzRps * halfTrack;
+      double vRight = vForwardBody + robotWzRps * halfTrack;
+      double leftRotorOmega = (vLeft / WHEEL_RADIUS_METERS) * GEAR_RATIO;
+      double rightRotorOmega = (vRight / WHEEL_RADIUS_METERS) * GEAR_RATIO;
+      rotorVelocitiesRadPerSec[0] = leftRotorOmega;
+      rotorVelocitiesRadPerSec[1] = rightRotorOmega;
+      rotorVelocitiesRadPerSec[2] = leftRotorOmega;
+      rotorVelocitiesRadPerSec[3] = rightRotorOmega;
+      for (int i = 0; i < 4; i++) {
+        rotorPositionsRad[i] += rotorVelocitiesRadPerSec[i] * SUBSTEP_SECONDS;
+      }
+    } else {
+      double dragForce = 18.0 * robotVxMps;
+      accelX = (fxBody - dragForce) / config.chassisMassKilograms();
+      robotVxMps += accelX * SUBSTEP_SECONDS;
+      robotXMeters += robotVxMps * SUBSTEP_SECONDS;
+      double wheelOmega = robotVxMps / WHEEL_RADIUS_METERS;
+      double rotorOmega = wheelOmega * GEAR_RATIO;
+      for (int i = 0; i < 4; i++) {
+        rotorVelocitiesRadPerSec[i] = rotorOmega;
+        rotorPositionsRad[i] += rotorOmega * SUBSTEP_SECONDS;
+      }
+      if (nativeBridge != null) {
+        nativeBridge.step(SUBSTEP_SECONDS);
+      }
     }
 
     lastImuSample =
@@ -348,7 +403,7 @@ public final class YapsWorld implements AutoCloseable {
             + " friction=\"%.2f 0.005 0.0001\"/>"
             + "<body name=\"robot_chassis\" pos=\"2.0 %.3f 0.25\">"
             + "<freejoint/>"
-            + "<geom type=\"box\" size=\"0.35 0.35 0.15\" mass=\"%.2f\"/>"
+            + "<geom type=\"box\" size=\"0.35 0.35 0.15\" mass=\"%.2f\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
             + "</body>"
             + "</worldbody>"
             + "</mujoco>",

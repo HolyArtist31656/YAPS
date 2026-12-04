@@ -119,6 +119,7 @@ final class YapsWorldRuntimeTest {
       assertTrue(snap.mujocoNativeActive());
       assertEquals(0.2, snap.simulatedTimeSeconds(), 1.0e-9);
       assertTrue(Double.isFinite(snap.robotPoseBlueOrigin().zMeters()));
+      assertTrue(snap.robotPoseBlueOrigin().xMeters() > 2.05);
     }
   }
 }

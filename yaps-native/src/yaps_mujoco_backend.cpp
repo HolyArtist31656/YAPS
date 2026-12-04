@@ -131,6 +131,43 @@ YAPS_API void yaps_world_destroy(YapsWorld* world) {
   delete world;
 }
 
+YAPS_API YapsStatusCode yaps_world_set_body_wrench(
+    YapsWorld* world,
+    uint32_t body_index,
+    double force_x_n,
+    double force_y_n,
+    double force_z_n,
+    double torque_x_nm,
+    double torque_y_nm,
+    double torque_z_nm) {
+  if (world == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  if (!std::isfinite(force_x_n) || !std::isfinite(force_y_n) || !std::isfinite(force_z_n) ||
+      !std::isfinite(torque_x_nm) || !std::isfinite(torque_y_nm) || !std::isfinite(torque_z_nm)) {
+    return YAPS_STATUS_NON_FINITE_INPUT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model == nullptr || world->data == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const int body_id = static_cast<int>(body_index) + 1;
+  if (body_id < 1 || body_id >= world->model->nbody) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const std::size_t base = static_cast<std::size_t>(body_id) * 6U;
+  world->data->xfrc_applied[base + 0U] = force_x_n;
+  world->data->xfrc_applied[base + 1U] = force_y_n;
+  world->data->xfrc_applied[base + 2U] = force_z_n;
+  world->data->xfrc_applied[base + 3U] = torque_x_nm;
+  world->data->xfrc_applied[base + 4U] = torque_y_nm;
+  world->data->xfrc_applied[base + 5U] = torque_z_nm;
+#else
+  (void)body_index;
+#endif
+  return YAPS_STATUS_OK;
+}
+
 YAPS_API YapsStatusCode yaps_world_step(
     YapsWorld* world,
     double step_seconds,
