@@ -70,7 +70,7 @@ public record RobotSimulationConfig(
 
     private String seasonFieldIdentifier = StandardArenaFieldProvider.SEASON_ID;
     private DrivetrainVendorProfile vendorProfile = DrivetrainVendorProfile.YASS_SWERVE;
-    private SwerveWheelPreset wheelPreset = SwerveWheelPreset.BILLET_NITRILE;
+    private SwerveWheelPreset wheelPreset = SwerveWheelPreset.BILLET_BLUE_NITRILE;
     private double chassisMassKilograms = 56.0;
     private double trackWidthMeters = 0.60;
     private BrushlessMotorPreset driveMotorPreset = BrushlessMotorPreset.KRAKEN_X60_FOC;
@@ -109,7 +109,7 @@ public record RobotSimulationConfig(
     }
 
     /**
-     * Configures a CTRE Phoenix swerve drivetrain profile with CANivore FD timing.
+     * Configures a CTRE Phoenix swerve drivetrain profile with CAN FD timing.
      *
      * @param wheel swerve wheel tire-carpet preset
      * @param massKg total chassis mass in kilograms

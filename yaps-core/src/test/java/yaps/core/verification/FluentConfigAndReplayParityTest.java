@@ -22,7 +22,7 @@ final class FluentConfigAndReplayParityTest {
   void fluentBuilderConfiguresVendorProfilesCleanly() {
     RobotSimulationConfig phoenix =
         RobotSimulationConfig.builder()
-            .withPhoenixSwerve(SwerveWheelPreset.BILLET_NITRILE, 58.0, 0.62)
+            .withPhoenixSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 58.0, 0.62)
             .withDriveMotor(BrushlessMotorPreset.KRAKEN_X60_FOC)
             .withImu(BodyFrameImuPreset.PIGEON_TWO)
             .withDeterministicSeed(9001L)
@@ -37,17 +37,17 @@ final class FluentConfigAndReplayParityTest {
   void fullMatchReplayProducesBitExactIdenticalShaDigest() {
     RobotSimulationConfig configA =
         RobotSimulationConfig.builder()
-            .withYassSwerve(SwerveWheelPreset.BILLET_NITRILE, 55.0, 0.58)
+            .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
             .withDeterministicSeed(1337L)
             .build();
     RobotSimulationConfig configB =
         RobotSimulationConfig.builder()
-            .withYassSwerve(SwerveWheelPreset.BILLET_NITRILE, 55.0, 0.58)
+            .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
             .withDeterministicSeed(1337L)
             .build();
     RobotSimulationConfig differentSeed =
         RobotSimulationConfig.builder()
-            .withYassSwerve(SwerveWheelPreset.BILLET_NITRILE, 55.0, 0.58)
+            .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
             .withDeterministicSeed(7331L)
             .build();
 
@@ -66,7 +66,7 @@ final class FluentConfigAndReplayParityTest {
     assertEquals(runA.stateStreamDigest(), runB.stateStreamDigest());
     assertNotEquals(runA.stateStreamDigest(), runDifferent.stateStreamDigest());
     assertTrue(runA.finalBatteryVoltageVolts() > 10.0 && runA.finalBatteryVoltageVolts() < 13.0);
-    assertTrue(runA.finalMotorTempCelsius() > 25.0);
+    assertTrue(runA.finalMotorTempCelsius() > 22.0);
   }
 
   @Test

@@ -9,13 +9,13 @@ import yaps.core.bus.CanBusProfile;
 public enum DrivetrainVendorProfile {
 
   /** Yet Another Software Suite (YAGSL/YAMS) swerve configuration on standard CAN bus. */
-  YASS_SWERVE(CanBusProfile.ROBORIO_CAN, 250.0),
+  YASS_SWERVE(CanBusProfile.CAN_CLASSIC, 250.0),
 
-  /** CTRE Phoenix swerve configuration on CANivore CAN FD bus. */
-  PHOENIX_SWERVE(CanBusProfile.CANIVORE_FD, 250.0),
+  /** CTRE Phoenix swerve configuration on CAN FD bus. */
+  PHOENIX_SWERVE(CanBusProfile.CAN_FD_SYSTEMCORE, 250.0),
 
   /** REV Robotics SPARK swerve configuration on standard CAN bus. */
-  REV_SWERVE(CanBusProfile.ROBORIO_CAN, 100.0);
+  REV_SWERVE(CanBusProfile.CAN_CLASSIC, 100.0);
 
   private final CanBusProfile defaultCanBus;
   private final double defaultOdometryHz;

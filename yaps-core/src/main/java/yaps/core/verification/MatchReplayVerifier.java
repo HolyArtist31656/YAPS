@@ -29,6 +29,8 @@ public final class MatchReplayVerifier {
   /** Standard WPILib robot loop step duration in seconds (50 Hz). */
   public static final double NOMINAL_LOOP_DT_SECONDS = 0.02;
 
+  private static final double AMBIENT_TEMP_CELSIUS = 22.0;
+
   private MatchReplayVerifier() {}
 
   /**
@@ -68,23 +70,26 @@ public final class MatchReplayVerifier {
                 new IllegalArgumentException(
                     "Unknown season field: " + config.seasonFieldIdentifier()));
 
-    LeadAcidBatteryModel battery = LeadAcidBatteryModel.freshCompetitionBattery();
-    BrushlessMotorThermalModel motor = new BrushlessMotorThermalModel(config.driveMotorPreset());
+    LeadAcidBatteryModel battery =
+        new LeadAcidBatteryModel(0.015, 0.008, 2.5, 0.012, 45.0, 1.0, AMBIENT_TEMP_CELSIUS);
+    BrushlessMotorThermalModel motor =
+        new BrushlessMotorThermalModel(config.driveMotorPreset(), 80.0, 60.0, AMBIENT_TEMP_CELSIUS);
+    MotorElectricalState motorState = new MotorElectricalState();
     BodyFrameImuModel imu = new BodyFrameImuModel(config.imuPreset(), config.deterministicSeed());
 
     MessageDigest digest = newSha256();
     ByteBuffer frame = ByteBuffer.allocate(Double.BYTES * 5).order(ByteOrder.LITTLE_ENDIAN);
 
     int totalTicks = (int) Math.round(durationSeconds / NOMINAL_LOOP_DT_SECONDS);
-    double lastVoltage = battery.terminalVoltageVolts(0.0);
-    double lastTemp = motor.windingTemperatureCelsius();
+    double lastVoltage = battery.terminalVoltageVolts();
+    double lastTemp = AMBIENT_TEMP_CELSIUS;
 
     for (int tick = 0; tick < totalTicks; tick++) {
       double t = tick * NOMINAL_LOOP_DT_SECONDS;
       double dutyCycle = 0.55 + 0.35 * Math.sin(0.25 * t);
       double rotorSpeed = 280.0 * dutyCycle;
-      MotorElectricalState motorState =
-          motor.step(lastVoltage, dutyCycle, rotorSpeed, 80.0, NOMINAL_LOOP_DT_SECONDS);
+      motor.stepVoltage(
+          dutyCycle * lastVoltage, lastVoltage, rotorSpeed, NOMINAL_LOOP_DT_SECONDS, motorState);
       double totalCurrent = 4.0 * Math.abs(motorState.supplyCurrentAmps()) + 8.0;
       lastVoltage = battery.step(totalCurrent, NOMINAL_LOOP_DT_SECONDS);
       lastTemp = motorState.windingTemperatureCelsius();
