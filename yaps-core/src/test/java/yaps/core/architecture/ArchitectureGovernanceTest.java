@@ -25,7 +25,7 @@ public final class ArchitectureGovernanceTest {
   static final ArchRule PERMANENT_TYPES_MUST_NOT_HAVE_VERSION_OR_DRAFT_SUFFIXES =
       classes()
           .should()
-          .haveSimpleNameNotMatching(".*(V[0-9]+|Draft[0-9]*|20[2-9][0-9]|Temp|Legacy|New)$");
+          .haveNameNotMatching(".*(V[0-9]+|Draft[0-9]*|20[2-9][0-9]|Temp|Legacy|New)$");
 
   /** Core engine packages must never depend on any season-specific field pack. */
   @ArchTest

@@ -41,7 +41,10 @@ subprojects {
 
     extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
         java {
-            licenseHeaderFile(rootProject.file("config/license-header.txt"))
+            licenseHeaderFile(
+                rootProject.file("config/license-header.txt"),
+                "(package |import |public |@|/\\*\\*)"
+            )
             googleJavaFormat()
             removeUnusedImports()
             forbidWildcardImports()
@@ -54,6 +57,7 @@ subprojects {
         add("errorprone", rootProject.libs.nullaway)
         add("testImplementation", platform(rootProject.libs.junit.bom))
         add("testImplementation", rootProject.libs.junit.jupiter)
+        add("testRuntimeOnly", rootProject.libs.junit.platform.launcher)
         add("testImplementation", rootProject.libs.archunit.junit5)
     }
 
