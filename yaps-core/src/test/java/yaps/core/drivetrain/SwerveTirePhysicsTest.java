@@ -1,0 +1,132 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package yaps.core.drivetrain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verification tests for FRC swerve tire-carpet friction models, steering scrub torque, 3D CG
+ * normal-load weight transfer, and wheel-slip odometry decoupling.
+ */
+public final class SwerveTirePhysicsTest {
+
+  private static final double GRAVITY = 9.80665;
+
+  @Test
+  void weightTransferConservesTotalNormalLoadAndDetectsTipping() {
+    final WeightTransferModel model = new WeightTransferModel(60.0, 0.35, 0.60, 0.60, GRAVITY);
+    final double[] loads = new double[4];
+
+    // Moderate forward acceleration: front unloads, rear loads, sum equals m * g.
+    final boolean liftedModerate = model.computeNormalForces(4.0, 0.0, loads);
+    assertFalse(liftedModerate);
+    final double sum = loads[0] + loads[1] + loads[2] + loads[3];
+    assertEquals(60.0 * GRAVITY, sum, 1e-9);
+    assertEquals(loads[WeightTransferModel.FRONT_LEFT], loads[WeightTransferModel.FRONT_RIGHT]);
+    assertTrue(loads[WeightTransferModel.BACK_LEFT] > loads[WeightTransferModel.FRONT_LEFT]);
+
+    // Extreme lateral acceleration with raised CG lifts inside wheels cleanly to 0 N.
+    final WeightTransferModel highCgModel =
+        new WeightTransferModel(60.0, 0.90, 0.60, 0.60, GRAVITY);
+    final boolean liftedExtreme = highCgModel.computeNormalForces(0.0, 8.0, loads);
+    assertTrue(liftedExtreme);
+    assertEquals(0.0, loads[WeightTransferModel.FRONT_LEFT], 1e-12);
+    assertEquals(0.0, loads[WeightTransferModel.BACK_LEFT], 1e-12);
+    assertTrue(loads[WeightTransferModel.FRONT_RIGHT] > 0.0);
+  }
+
+  @Test
+  void anisotropicFrictionCircleRespectsEllipseAndAttenuatesScrubWhenRolling() {
+    final SwerveWheelPreset wheel = SwerveWheelPreset.BILLET_BLUE_NITRILE;
+    final AnisotropicFrictionCircleTireModel model = new AnisotropicFrictionCircleTireModel(wheel);
+    final TireForceResult result = new TireForceResult();
+    final double normalLoad = 150.0;
+
+    // Combined diagonal slip must stay inside the static friction ellipse.
+    model.computeContactForce(normalLoad, -2.0, 1.5, 1.0, 3.0, 0.001, result);
+    final double maxFx = wheel.staticFrictionLongitudinal() * normalLoad;
+    final double maxFy = wheel.staticFrictionLateral() * normalLoad;
+    final double ellipse =
+        StrictMath.hypot(
+            result.longitudinalForceNewtons() / maxFx, result.lateralForceNewtons() / maxFy);
+    assertTrue(ellipse <= 1.0 + 1e-12);
+    assertTrue(result.longitudinalForceNewtons() > 0.0);
+    assertTrue(result.lateralForceNewtons() < 0.0);
+
+    // Stationary steering scrub torque must exceed rolling scrub torque.
+    final TireForceResult stationaryScrub = new TireForceResult();
+    final TireForceResult rollingScrub = new TireForceResult();
+    model.computeContactForce(normalLoad, 0.0, 0.0, 0.0, 5.0, 0.001, stationaryScrub);
+    model.computeContactForce(normalLoad, 0.0, 0.0, 3.0, 5.0, 0.001, rollingScrub);
+    assertTrue(
+        StrictMath.abs(stationaryScrub.scrubTorqueNm())
+            > StrictMath.abs(rollingScrub.scrubTorqueNm()) * 3.0);
+
+    // Zero normal load (lifted wheel) produces zero force and zero scrub torque.
+    model.computeContactForce(0.0, -3.0, 2.0, 2.0, 5.0, 0.001, result);
+    assertEquals(0.0, result.longitudinalForceNewtons(), 1e-12);
+    assertEquals(0.0, result.lateralForceNewtons(), 1e-12);
+    assertEquals(0.0, result.scrubTorqueNm(), 1e-12);
+  }
+
+  @Test
+  void lugreBristleModelIsWellPosedAtZeroVelocityAndStableOverTenThousandSteps() {
+    final DynamicLugreTireModel lugre =
+        new DynamicLugreTireModel(SwerveWheelPreset.COLSON_PERFORMA_FRESH);
+    final TireForceResult result = new TireForceResult();
+
+    // Zero velocity must produce finite zero force (no 1/|v| Pacejka singularity).
+    lugre.computeContactForce(150.0, 0.0, 0.0, 0.0, 0.0, 0.001, result);
+    assertTrue(Double.isFinite(result.longitudinalForceNewtons()));
+    assertEquals(0.0, result.longitudinalForceNewtons(), 1e-12);
+
+    // 10,000 substeps (10 s @ 1 kHz) under steady wheelspin must stay finite and bounded.
+    for (int step = 0; step < 10_000; step++) {
+      lugre.computeContactForce(150.0, -1.5, 0.4, 2.0, 0.0, 0.001, result);
+      assertTrue(Double.isFinite(result.longitudinalForceNewtons()));
+      assertTrue(Double.isFinite(result.lateralForceNewtons()));
+    }
+    assertTrue(result.longitudinalForceNewtons() > 50.0);
+    assertTrue(result.isSlipping());
+  }
+
+  @Test
+  void excessiveDriveTorqueCausesWheelSlipAndOdometryDrift() {
+    final SwerveWheelPreset wheel = SwerveWheelPreset.COLSON_PERFORMA_WORN;
+    final AnisotropicFrictionCircleTireModel tire = new AnisotropicFrictionCircleTireModel(wheel);
+    final TireForceResult force = new TireForceResult();
+
+    final double dt = 0.001;
+    final double wheelRadius = wheel.radiusMeters();
+    final double wheelInertia = 0.0025;
+    final double cornerChassisMass = 15.0;
+    final double unloadedNormalForce = 80.0;
+    final double commandedDriveTorque = 12.0; // Exceeds mu * Fz * r_w (~2.6 N*m).
+
+    double wheelOmega = 0.0;
+    double chassisVelocity = 0.0;
+    double encoderDistance = 0.0;
+    double groundTruthDistance = 0.0;
+
+    for (int step = 0; step < 500; step++) {
+      final double relativeSlip = chassisVelocity - wheelOmega * wheelRadius;
+      tire.computeContactForce(
+          unloadedNormalForce, relativeSlip, 0.0, chassisVelocity, 0.0, dt, force);
+      final double tractionForce = force.longitudinalForceNewtons();
+      final double wheelAlpha = (commandedDriveTorque - tractionForce * wheelRadius) / wheelInertia;
+      wheelOmega += wheelAlpha * dt;
+      chassisVelocity += (tractionForce / cornerChassisMass) * dt;
+      encoderDistance += (wheelOmega * wheelRadius) * dt;
+      groundTruthDistance += chassisVelocity * dt;
+    }
+
+    assertTrue(
+        encoderDistance > groundTruthDistance * 1.5,
+        "Wheelspin under excessive torque must decouple encoder odometry from ground truth");
+  }
+}
