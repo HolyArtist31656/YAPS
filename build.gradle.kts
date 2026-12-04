@@ -20,9 +20,19 @@ allprojects {
 
 subprojects {
     apply(plugin = "java-library")
+    apply(plugin = "maven-publish")
     apply(plugin = "checkstyle")
     apply(plugin = "com.diffplug.spotless")
     apply(plugin = "net.ltgt.errorprone")
+
+
+    extensions.configure<org.gradle.api.publish.PublishingExtension> {
+        publications {
+            create<org.gradle.api.publish.maven.MavenPublication>("mavenJava") {
+                from(components["java"])
+            }
+        }
+    }
 
     extensions.configure<JavaPluginExtension> {
         toolchain {
