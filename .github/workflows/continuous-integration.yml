@@ -101,3 +101,34 @@ jobs:
       - name: Run Spotless, Checkstyle, ArchUnit, Live MuJoCo FFM Tests & Javadoc
         run: |
           gradle spotlessCheck checkstyleMain checkstyleTest test javadoc             -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so"             --no-configuration-cache
+
+  native-static-analysis:
+    name: Native C/C++ Static Analysis (clang-tidy & cppcheck)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-tidy, cppcheck & ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-tidy cppcheck ninja-build
+      - name: Download MuJoCo 4.1.0 SDK
+        run: |
+          mkdir -p third_party/mujoco
+          curl -fsSL "https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/mujoco-${MUJOCO_VERSION}-linux-x86_64.tar.gz" -o mujoco.tar.gz
+          tar -xzf mujoco.tar.gz -C third_party/mujoco --strip-components=1
+      - name: Export compile_commands.json & Run clang-tidy + cppcheck
+        run: |
+          cmake -S yaps-native -B yaps-native/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DYAPS_ENABLE_MUJOCO=ON \
+            -DYAPS_MUJOCO_DIR="$PWD/third_party/mujoco"
+          clang-tidy -p yaps-native/build \
+            yaps-native/src/yaps_mujoco_backend.cpp \
+            yaps-native/tests/yaps_abi_smoke_test.c
+          cppcheck --enable=warning,performance,portability \
+            --error-exitcode=1 --inline-suppr \
+            -Iyaps-native/include yaps-native/src yaps-native/tests
+      - name: Run Python field-baker Determinism Tests
+        run: |
+          PYTHONPATH=tools/field-baker python3 -m unittest discover -s tools/field-baker/tests -v

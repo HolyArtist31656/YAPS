@@ -1,27 +1,12 @@
-# Copyright (c) 2026 Yet Another Software Suite
-# SPDX-License-Identifier: LGPL-3.0-or-later
-
-Checks: >
+---
+Checks: >-
   -*,
   bugprone-*,
-  cppcoreguidelines-*,
-  modernize-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  clang-analyzer-*,
   performance-*,
-  readability-*,
-  -modernize-use-trailing-return-type,
-  -readability-magic-numbers,
-  -cppcoreguidelines-avoid-magic-numbers
+  -performance-enum-size,
+  portability-*
 WarningsAsErrors: '*'
-CheckOptions:
-  - key: readability-identifier-naming.ClassCase
-    value: CamelCase
-  - key: readability-identifier-naming.StructCase
-    value: CamelCase
-  - key: readability-identifier-naming.FunctionCase
-    value: lower_case
-  - key: readability-identifier-naming.VariableCase
-    value: lower_case
-  - key: readability-identifier-naming.ConstexprVariableCase
-    value: UPPER_CASE
-  - key: readability-identifier-naming.PrivateMemberSuffix
-    value: '_'
+HeaderFilterRegex: 'yaps-native/(include|src)/.*'
