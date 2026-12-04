@@ -10,6 +10,10 @@
 
 #include "yaps_fpu_guard.hpp"
 
+#if defined(YAPS_WITH_MUJOCO)
+#include <mujoco/mujoco.h>
+#endif
+
 namespace {
 
 constexpr double MIN_SUBSTEP_SECONDS = 1e-5;
@@ -29,9 +33,34 @@ struct YapsWorld {
   YapsWorldConfig config{};
   uint64_t total_substeps{0};
   double simulated_time_seconds{0.0};
+#if defined(YAPS_WITH_MUJOCO)
+  mjModel* model{nullptr};
+  mjData* data{nullptr};
+#endif
+
+  ~YapsWorld() {
+#if defined(YAPS_WITH_MUJOCO)
+    if (data != nullptr) {
+      mj_deleteData(data);
+      data = nullptr;
+    }
+    if (model != nullptr) {
+      mj_deleteModel(model);
+      model = nullptr;
+    }
+#endif
+  }
 };
 
 extern "C" {
+
+YAPS_API int32_t yaps_backend_is_mujoco_enabled(void) {
+#if defined(YAPS_WITH_MUJOCO)
+  return 1;
+#else
+  return 0;
+#endif
+}
 
 YAPS_API YapsStatusCode yaps_world_create(const YapsWorldConfig* config, YapsWorld** out_world) {
   if (config == nullptr || out_world == nullptr) {
@@ -50,6 +79,52 @@ YAPS_API YapsStatusCode yaps_world_create(const YapsWorldConfig* config, YapsWor
   world->config = *config;
   *out_world = world.release();
   return YAPS_STATUS_OK;
+}
+
+YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_xml) {
+  if (world == nullptr || mjcf_xml == nullptr || mjcf_xml[0] == '\0') {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  char error_buffer[1024] = {0};
+  mjSpec* spec = mj_parseXMLString(mjcf_xml, nullptr, error_buffer, sizeof(error_buffer));
+  if (spec == nullptr) {
+    return YAPS_STATUS_BACKEND_FAILURE;
+  }
+
+  mjModel* compiled_model = mj_compile(spec, nullptr);
+  mj_deleteSpec(spec);
+  if (compiled_model == nullptr) {
+    return YAPS_STATUS_BACKEND_FAILURE;
+  }
+
+  compiled_model->opt.timestep = world->config.substep_seconds;
+  compiled_model->opt.gravity[0] = 0.0;
+  compiled_model->opt.gravity[1] = 0.0;
+  compiled_model->opt.gravity[2] = world->config.gravity_z_meters_per_sec_sq;
+
+  mjData* compiled_data = mj_makeData(compiled_model);
+  if (compiled_data == nullptr) {
+    mj_deleteModel(compiled_model);
+    return YAPS_STATUS_OUT_OF_MEMORY;
+  }
+
+  mj_forward(compiled_model, compiled_data);
+
+  if (world->data != nullptr) {
+    mj_deleteData(world->data);
+  }
+  if (world->model != nullptr) {
+    mj_deleteModel(world->model);
+  }
+  world->model = compiled_model;
+  world->data = compiled_data;
+  world->total_substeps = 0;
+  world->simulated_time_seconds = 0.0;
+  return YAPS_STATUS_OK;
+#else
+  return YAPS_STATUS_OK;
+#endif
 }
 
 YAPS_API void yaps_world_destroy(YapsWorld* world) {
@@ -81,7 +156,6 @@ YAPS_API YapsStatusCode yaps_world_step(
     return YAPS_STATUS_INVALID_ARGUMENT;
   }
 
-  // Validate all incoming actuator values fail-closed before touching solver state.
   for (uint32_t i = 0; i < command_count; ++i) {
     if (!std::isfinite(commands[i].command_value) ||
         !std::isfinite(commands[i].bus_voltage_volts)) {
@@ -95,7 +169,59 @@ YAPS_API YapsStatusCode yaps_world_step(
       std::llround(step_seconds / world->config.substep_seconds));
   const uint64_t effective_substeps = substeps > 0 ? substeps : 1;
 
-  // Phase 1 hooks MuJoCo 4.1.0 mj_step() inside this fixed-substep loop.
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model != nullptr && world->data != nullptr) {
+    for (uint32_t i = 0; i < command_count; ++i) {
+      const int actuator_idx = static_cast<int>(commands[i].actuator_id);
+      if (actuator_idx >= 0 && actuator_idx < world->model->nu) {
+        world->data->ctrl[actuator_idx] = commands[i].command_value;
+      }
+    }
+
+    for (uint64_t s = 0; s < effective_substeps; ++s) {
+      mj_step(world->model, world->data);
+      world->total_substeps += 1;
+    }
+    world->simulated_time_seconds = world->data->time;
+
+    const uint32_t dynamic_bodies =
+        world->model->nbody > 1 ? static_cast<uint32_t>(world->model->nbody - 1) : 0U;
+    const uint32_t write_count = dynamic_bodies < body_capacity ? dynamic_bodies : body_capacity;
+
+    for (uint32_t idx = 0; idx < write_count; ++idx) {
+      const int body_id = static_cast<int>(idx + 1U);
+      mjtNum vel6[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+      mj_objectVelocity(world->model, world->data, mjOBJ_BODY, body_id, vel6, 0);
+
+      YapsBodyState& dst = out_body_states[idx];
+      dst.body_id = static_cast<uint32_t>(body_id);
+      dst.contact_flags = world->data->ncon > 0 ? 1U : 0U;
+      dst.position_x_meters = world->data->xpos[3 * body_id + 0];
+      dst.position_y_meters = world->data->xpos[3 * body_id + 1];
+      dst.position_z_meters = world->data->xpos[3 * body_id + 2];
+      dst.quaternion_w = world->data->xquat[4 * body_id + 0];
+      dst.quaternion_x = world->data->xquat[4 * body_id + 1];
+      dst.quaternion_y = world->data->xquat[4 * body_id + 2];
+      dst.quaternion_z = world->data->xquat[4 * body_id + 3];
+      dst.angular_velocity_x_rps = vel6[0];
+      dst.angular_velocity_y_rps = vel6[1];
+      dst.angular_velocity_z_rps = vel6[2];
+      dst.linear_velocity_x_mps = vel6[3];
+      dst.linear_velocity_y_mps = vel6[4];
+      dst.linear_velocity_z_mps = vel6[5];
+    }
+
+    *out_body_count = write_count;
+    if (out_stats != nullptr) {
+      out_stats->total_substeps_executed = world->total_substeps;
+      out_stats->simulated_time_seconds = world->simulated_time_seconds;
+      out_stats->active_contact_count = static_cast<uint32_t>(world->data->ncon);
+      out_stats->solver_iterations_used = static_cast<uint32_t>(world->data->solver_niter[0]);
+    }
+    return YAPS_STATUS_OK;
+  }
+#endif
+
   for (uint64_t s = 0; s < effective_substeps; ++s) {
     world->total_substeps += 1;
     world->simulated_time_seconds += world->config.substep_seconds;

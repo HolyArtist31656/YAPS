@@ -8,9 +8,12 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  MUJOCO_VERSION: 4.1.0
+
 jobs:
   native-physics-kernel:
-    name: Native Kernel (${{ matrix.classifier }})
+    name: Native Kernel + MuJoCo (${{ matrix.classifier }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -30,9 +33,39 @@ jobs:
             artifact_glob: yaps-native/build/libyaps_native.dylib
     steps:
       - uses: actions/checkout@v4
-      - name: Configure Native Build
+      - name: Download MuJoCo 4.1.0 SDK (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
         run: |
-          cmake -S yaps-native -B yaps-native/build -DCMAKE_BUILD_TYPE=Release
+          mkdir -p third_party/mujoco
+          if [ "${{ matrix.classifier }}" = "linuxarm64" ]; then
+            ASSET="mujoco-${MUJOCO_VERSION}-linux-aarch64.tar.gz"
+          else
+            ASSET="mujoco-${MUJOCO_VERSION}-linux-x86_64.tar.gz"
+          fi
+          curl -fsSL "https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/${ASSET}" -o mujoco.tar.gz
+          tar -xzf mujoco.tar.gz -C third_party/mujoco --strip-components=1
+      - name: Download MuJoCo 4.1.0 SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path third_party/mujoco | Out-Null
+          $url = "https://github.com/google-deepmind/mujoco/releases/download/$env:MUJOCO_VERSION/mujoco-$env:MUJOCO_VERSION-windows-x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile mujoco.zip
+          Expand-Archive -Path mujoco.zip -DestinationPath third_party/mujoco -Force
+      - name: Download MuJoCo 4.1.0 SDK (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p third_party/mujoco
+          curl -fsSL "https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/mujoco-${MUJOCO_VERSION}-macos-universal2.dmg" -o mujoco.dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/mujoco_mnt mujoco.dmg
+          cp -R /tmp/mujoco_mnt/mujoco.framework third_party/mujoco/
+          hdiutil detach /tmp/mujoco_mnt
+      - name: Configure Native Build with MuJoCo 4.1.0
+        shell: bash
+        run: |
+          cmake -S yaps-native -B yaps-native/build             -DCMAKE_BUILD_TYPE=Release             -DYAPS_ENABLE_MUJOCO=ON             -DYAPS_MUJOCO_DIR="$PWD/third_party/mujoco"
       - name: Build Native Kernel
         run: |
           cmake --build yaps-native/build --config Release
@@ -47,13 +80,16 @@ jobs:
           if-no-files-found: error
 
   java-governance-and-verification:
-    name: Java 25 Governance, FFM Bridge & Unit Verification
+    name: Java 25 Governance, Live MuJoCo FFM & Tier 1 Verification
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Build Native Shared Library for Live FFM Tests
+      - name: Download MuJoCo 4.1.0 SDK & Build Native Shared Library
         run: |
-          cmake -S yaps-native -B yaps-native/build -DCMAKE_BUILD_TYPE=Release
+          mkdir -p third_party/mujoco
+          curl -fsSL "https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/mujoco-${MUJOCO_VERSION}-linux-x86_64.tar.gz" -o mujoco.tar.gz
+          tar -xzf mujoco.tar.gz -C third_party/mujoco --strip-components=1
+          cmake -S yaps-native -B yaps-native/build             -DCMAKE_BUILD_TYPE=Release             -DYAPS_ENABLE_MUJOCO=ON             -DYAPS_MUJOCO_DIR="$PWD/third_party/mujoco"
           cmake --build yaps-native/build --config Release
       - uses: actions/setup-java@v4
         with:
@@ -62,8 +98,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.4.1
-      - name: Run Spotless, Checkstyle, ArchUnit, Live FFM JUnit 5 & Javadoc
+      - name: Run Spotless, Checkstyle, ArchUnit, Live MuJoCo FFM Tests & Javadoc
         run: |
-          gradle spotlessCheck checkstyleMain checkstyleTest test javadoc \
-            -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so" \
-            --no-configuration-cache
+          gradle spotlessCheck checkstyleMain checkstyleTest test javadoc             -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so"             --no-configuration-cache

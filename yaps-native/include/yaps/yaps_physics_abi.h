@@ -13,9 +13,9 @@
  *
  * Design invariants:
  *   1. All structs use explicit fixed-width types and natural 8-byte alignment for zero-copy
- *      Java 25 MemorySegment access via jextract.
+ *      Java 25 MemorySegment access.
  *   2. yaps_world_step() performs zero dynamic heap allocations and NEVER invokes Java upcalls.
- *   3. All floating-point inputs are validated fail-closed (NaN / Inf rejected with YAPS_STATUS_INVALID_ARGUMENT).
+ *   3. All floating-point inputs are validated fail-closed (NaN / Inf rejected).
  */
 
 #ifndef YAPS_PHYSICS_ABI_H
@@ -70,8 +70,8 @@ typedef struct YapsActuatorCommand {
 
 /** Per-body 6-DoF kinematic snapshot written by the native kernel after each step. */
 typedef struct YapsBodyState {
-  uint32_t body_id;            /**< Stable body index. */
-  uint32_t contact_flags;      /**< Bitmask of active contact surfaces (carpet, bumper, game piece). */
+  uint32_t body_id;            /**< Stable body index (1-based MuJoCo dynamic body index). */
+  uint32_t contact_flags;      /**< Bitmask of active contact surfaces. */
   double position_x_meters;
   double position_y_meters;
   double position_z_meters;
@@ -96,6 +96,12 @@ typedef struct YapsStepStats {
 } YapsStepStats;
 
 /**
+ * Returns 1 if this native library was compiled and linked with the MuJoCo physics kernel, or 0
+ * if built in standalone ABI-stub mode.
+ */
+YAPS_API int32_t yaps_backend_is_mujoco_enabled(void);
+
+/**
  * Creates a new isolated physics world.
  *
  * @param config    Non-null world configuration; all doubles must be finite and positive where required.
@@ -105,6 +111,16 @@ typedef struct YapsStepStats {
 YAPS_API YapsStatusCode yaps_world_create(const YapsWorldConfig* config, YapsWorld** out_world);
 
 /**
+ * Loads an MJCF XML scene description into an existing physics world, compiling the MuJoCo model
+ * and applying the world's configured gravity and fixed substep duration.
+ *
+ * @param world    Valid world handle.
+ * @param mjcf_xml Null-terminated UTF-8 MJCF XML string.
+ * @return YAPS_STATUS_OK on success, or an error status code.
+ */
+YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_xml);
+
+/**
  * Destroys a physics world and releases all associated native memory. Safe to call with NULL.
  */
 YAPS_API void yaps_world_destroy(YapsWorld* world);
@@ -112,17 +128,7 @@ YAPS_API void yaps_world_destroy(YapsWorld* world);
 /**
  * Advances the physics world synchronously by step_seconds using fixed internal substeps.
  *
- * IMPORTANT FOR JAVA 25 FFM: Do NOT bind this function with Linker.Option.critical(), as
- * multi-substep solves may take hundreds of microseconds and must allow JVM GC safepoints.
- *
- * @param world            Valid world handle.
- * @param step_seconds     Total duration to advance (must be finite and > 0).
- * @param commands         Pointer to actuator command array (may be NULL iff command_count == 0).
- * @param command_count    Number of entries in commands.
- * @param out_body_states  Pre-allocated output buffer receiving body snapshots.
- * @param body_capacity    Capacity of out_body_states.
- * @param out_body_count   Receives the number of body states written.
- * @param out_stats        Optional pointer receiving step diagnostics (may be NULL).
+ * IMPORTANT FOR JAVA 25 FFM: Do NOT bind this function with Linker.Option.critical().
  */
 YAPS_API YapsStatusCode yaps_world_step(
     YapsWorld* world,
