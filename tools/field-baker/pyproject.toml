@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yaps-field-baker"
+version = "0.1.0"
+description = "Deterministic FRC STEP/Onshape field CAD to YAPS collision and manifest baker"
+license = {text = "LGPL-3.0-or-later"}
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+cad = ["cadquery-ocp", "trimesh>=4.0", "coacd>=1.0"]
+
+[project.scripts]
+yaps-field-baker = "field_baker.cli:main"
