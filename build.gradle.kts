@@ -32,6 +32,12 @@ subprojects {
                 from(components["java"])
             }
         }
+        repositories {
+            maven {
+                name = "pages"
+                url = uri(rootProject.layout.buildDirectory.dir("pages-repo/maven/releases"))
+            }
+        }
     }
 
     extensions.configure<JavaPluginExtension> {
