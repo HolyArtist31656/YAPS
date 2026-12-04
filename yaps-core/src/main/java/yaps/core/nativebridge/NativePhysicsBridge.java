@@ -71,8 +71,10 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           ValueLayout.JAVA_INT.withName("solver_iterations_used"));
 
   private static final long ACTUATOR_STRIDE = ACTUATOR_COMMAND_LAYOUT.byteSize();
+  private static final long BODY_STATE_STRIDE = BODY_STATE_LAYOUT.byteSize();
 
   private final Arena arena;
+  private final MethodHandle loadMjcfHandle;
   private final MethodHandle worldDestroyHandle;
   private final MethodHandle worldStepHandle;
   private final MemorySegment worldHandle;
@@ -80,24 +82,31 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MemorySegment bodyStateBuffer;
   private final MemorySegment bodyCountSegment;
   private final MemorySegment stepStatsSegment;
+  private final boolean mujocoEnabled;
   private final int maxBodies;
   private final int maxActuators;
 
   private int pendingCommandCount;
+  private int lastBodyCount;
+  private int lastActiveContactCount;
   private long totalSubstepsExecuted;
   private double simulatedTimeSeconds;
   private boolean closed;
 
   private NativePhysicsBridge(
       final Arena arena,
+      final MethodHandle loadMjcfHandle,
       final MethodHandle worldDestroyHandle,
       final MethodHandle worldStepHandle,
       final MemorySegment worldHandle,
+      final boolean mujocoEnabled,
       final SimulationWorldConfig config) {
     this.arena = arena;
+    this.loadMjcfHandle = loadMjcfHandle;
     this.worldDestroyHandle = worldDestroyHandle;
     this.worldStepHandle = worldStepHandle;
     this.worldHandle = worldHandle;
+    this.mujocoEnabled = mujocoEnabled;
     this.maxBodies = config.maxBodies();
     this.maxActuators = config.maxActuators();
     this.commandBuffer =
@@ -127,9 +136,20 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final SymbolLookup lookup = SymbolLookup.libraryLookup(libraryPath, arena);
       final Linker linker = Linker.nativeLinker();
 
+      final MethodHandle isMujocoHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_backend_is_mujoco_enabled"),
+              FunctionDescriptor.of(ValueLayout.JAVA_INT));
+
       final MethodHandle createHandle =
           linker.downcallHandle(
               lookup.findOrThrow("yaps_world_create"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+
+      final MethodHandle loadMjcfHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_load_mjcf"),
               FunctionDescriptor.of(
                   ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
 
@@ -153,6 +173,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.ADDRESS,
                   ValueLayout.ADDRESS));
 
+      final boolean mujocoEnabled = ((int) isMujocoHandle.invokeExact()) != 0;
+
       final MemorySegment configSegment = arena.allocate(WORLD_CONFIG_LAYOUT);
       configSegment.set(ValueLayout.JAVA_DOUBLE, 0L, config.gravityMetersPerSecondSquared());
       configSegment.set(ValueLayout.JAVA_DOUBLE, 8L, config.substepSeconds());
@@ -167,13 +189,54 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       }
 
       final MemorySegment worldHandle = outWorldPtr.get(ValueLayout.ADDRESS, 0L);
-      return new NativePhysicsBridge(arena, destroyHandle, stepHandle, worldHandle, config);
+      return new NativePhysicsBridge(
+          arena, loadMjcfHandle, destroyHandle, stepHandle, worldHandle, mujocoEnabled, config);
     } catch (final Throwable t) {
       arena.close();
       if (t instanceof RuntimeException runtimeException) {
         throw runtimeException;
       }
       throw new IllegalStateException("Failed to initialize YAPS native physics bridge", t);
+    }
+  }
+
+  /**
+   * Returns whether the loaded native library is linked against the live MuJoCo physics kernel.
+   *
+   * @return {@code true} if MuJoCo is active, {@code false} in standalone stub mode
+   */
+  public boolean isMujocoEnabled() {
+    return mujocoEnabled;
+  }
+
+  /**
+   * Loads an MJCF XML scene description into the native MuJoCo world.
+   *
+   * @param mjcfXml non-blank MJCF XML string
+   * @throws IllegalArgumentException if {@code mjcfXml} is blank
+   * @throws IllegalStateException if compilation fails or the bridge is closed
+   */
+  public void loadMjcf(final String mjcfXml) {
+    ensureOpen();
+    Objects.requireNonNull(mjcfXml, "mjcfXml");
+    if (mjcfXml.isBlank()) {
+      throw new IllegalArgumentException("mjcfXml must not be blank");
+    }
+    try (Arena callArena = Arena.ofConfined()) {
+      final MemorySegment xmlSegment = callArena.allocateFrom(mjcfXml);
+      final int status = (int) loadMjcfHandle.invokeExact(worldHandle, xmlSegment);
+      if (status != STATUS_OK) {
+        throw new IllegalStateException("yaps_world_load_mjcf failed with status code " + status);
+      }
+      lastBodyCount = 0;
+      lastActiveContactCount = 0;
+      totalSubstepsExecuted = 0;
+      simulatedTimeSeconds = 0.0;
+    } catch (final Throwable t) {
+      if (t instanceof RuntimeException runtimeException) {
+        throw runtimeException;
+      }
+      throw new IllegalStateException("Unexpected error invoking yaps_world_load_mjcf", t);
     }
   }
 
@@ -210,6 +273,56 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    */
   public double simulatedTimeSeconds() {
     return simulatedTimeSeconds;
+  }
+
+  /**
+   * Returns the number of dynamic body snapshots written during the most recent step.
+   *
+   * @return snapshot count
+   */
+  public int bodyCount() {
+    return lastBodyCount;
+  }
+
+  /**
+   * Returns the active contact count reported by the solver during the most recent step.
+   *
+   * @return active contact count
+   */
+  public int activeContactCount() {
+    return lastActiveContactCount;
+  }
+
+  /**
+   * Reads an immutable 6-DoF rigid-body snapshot from the off-heap state buffer.
+   *
+   * @param index zero-based snapshot index in {@code [0, bodyCount())}
+   * @return immutable rigid-body kinematic snapshot
+   * @throws IndexOutOfBoundsException if {@code index} is out of range
+   */
+  public RigidBodySnapshot readBodySnapshot(final int index) {
+    ensureOpen();
+    if (index < 0 || index >= lastBodyCount) {
+      throw new IndexOutOfBoundsException(
+          "Body snapshot index " + index + " out of bounds for count " + lastBodyCount);
+    }
+    final long offset = index * BODY_STATE_STRIDE;
+    return new RigidBodySnapshot(
+        bodyStateBuffer.get(ValueLayout.JAVA_INT, offset),
+        bodyStateBuffer.get(ValueLayout.JAVA_INT, offset + 4L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 8L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 16L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 24L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 32L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 40L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 48L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 56L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 64L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 72L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 80L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 88L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 96L),
+        bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 104L));
   }
 
   @Override
@@ -251,8 +364,10 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       throw new IllegalStateException("yaps_world_step failed with status code " + status);
     }
 
+    lastBodyCount = bodyCountSegment.get(ValueLayout.JAVA_INT, 0L);
     totalSubstepsExecuted = stepStatsSegment.get(ValueLayout.JAVA_LONG, 0L);
     simulatedTimeSeconds = stepStatsSegment.get(ValueLayout.JAVA_DOUBLE, 8L);
+    lastActiveContactCount = stepStatsSegment.get(ValueLayout.JAVA_INT, 16L);
   }
 
   @Override
