@@ -1,0 +1,207 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package yaps.core.config;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import yaps.core.drivetrain.SwerveWheelPreset;
+import yaps.core.electrical.BrushlessMotorPreset;
+import yaps.core.field.StandardArenaFieldProvider;
+import yaps.core.sensors.BodyFrameImuPreset;
+import yaps.spi.HardwareSimulationAdapter;
+
+/**
+ * Immutable robot simulation configuration built via a YAMS-style fluent {@link Builder}.
+ *
+ * @param seasonFieldIdentifier permanent season field package slug
+ * @param vendorProfile drivetrain vendor stack profile
+ * @param wheelPreset swerve tire-to-carpet preset
+ * @param chassisMassKilograms total competition robot mass in kilograms
+ * @param trackWidthMeters left-to-right swerve module spacing in meters
+ * @param driveMotorPreset brushless drive motor thermal/electrical preset
+ * @param imuPreset 6-axis IMU noise and bias preset
+ * @param deterministicSeed fixed PRNG seed for bit-exact replay
+ * @param adapters immutable list of registered hardware simulation adapters
+ */
+public record RobotSimulationConfig(
+    String seasonFieldIdentifier,
+    DrivetrainVendorProfile vendorProfile,
+    SwerveWheelPreset wheelPreset,
+    double chassisMassKilograms,
+    double trackWidthMeters,
+    BrushlessMotorPreset driveMotorPreset,
+    BodyFrameImuPreset imuPreset,
+    long deterministicSeed,
+    List<HardwareSimulationAdapter> adapters) {
+
+  /** Validates all physical bounds and defensively copies registered adapters. */
+  public RobotSimulationConfig {
+    Objects.requireNonNull(seasonFieldIdentifier, "seasonFieldIdentifier must not be null");
+    Objects.requireNonNull(vendorProfile, "vendorProfile must not be null");
+    Objects.requireNonNull(wheelPreset, "wheelPreset must not be null");
+    Objects.requireNonNull(driveMotorPreset, "driveMotorPreset must not be null");
+    Objects.requireNonNull(imuPreset, "imuPreset must not be null");
+    Objects.requireNonNull(adapters, "adapters must not be null");
+    if (seasonFieldIdentifier.isBlank()) {
+      throw new IllegalArgumentException("seasonFieldIdentifier must not be blank");
+    }
+    if (!Double.isFinite(chassisMassKilograms) || chassisMassKilograms <= 0.0) {
+      throw new IllegalArgumentException("chassisMassKilograms must be finite and > 0");
+    }
+    if (!Double.isFinite(trackWidthMeters) || trackWidthMeters <= 0.0) {
+      throw new IllegalArgumentException("trackWidthMeters must be finite and > 0");
+    }
+    adapters = List.copyOf(adapters);
+  }
+
+  /**
+   * Starts a fluent YAMS-style simulation configuration builder with competition defaults.
+   *
+   * @return new mutable builder instance
+   */
+  public static Builder builder() {
+    return new Builder();
+  }
+
+  /** Fluent builder for {@link RobotSimulationConfig}. */
+  public static final class Builder {
+
+    private String seasonFieldIdentifier = StandardArenaFieldProvider.SEASON_ID;
+    private DrivetrainVendorProfile vendorProfile = DrivetrainVendorProfile.YASS_SWERVE;
+    private SwerveWheelPreset wheelPreset = SwerveWheelPreset.BILLET_BLUE_NITRILE;
+    private double chassisMassKilograms = 56.0;
+    private double trackWidthMeters = 0.60;
+    private BrushlessMotorPreset driveMotorPreset = BrushlessMotorPreset.KRAKEN_X60_FOC;
+    private BodyFrameImuPreset imuPreset = BodyFrameImuPreset.PIGEON_TWO;
+    private long deterministicSeed = 2026L;
+    private final List<HardwareSimulationAdapter> adapters = new ArrayList<>();
+
+    private Builder() {}
+
+    /**
+     * Selects the season field package by its permanent {@code ServiceLoader} identifier.
+     *
+     * @param fieldIdentifier lowercase field package slug
+     * @return this builder
+     */
+    public Builder withSeasonField(final String fieldIdentifier) {
+      this.seasonFieldIdentifier = Objects.requireNonNull(fieldIdentifier, "fieldIdentifier");
+      return this;
+    }
+
+    /**
+     * Configures a YASS (YAGSL/YAMS) swerve drivetrain profile.
+     *
+     * @param wheel swerve wheel tire-carpet preset
+     * @param massKg total chassis mass in kilograms
+     * @param trackMeters swerve track width in meters
+     * @return this builder
+     */
+    public Builder withYassSwerve(
+        final SwerveWheelPreset wheel, final double massKg, final double trackMeters) {
+      this.vendorProfile = DrivetrainVendorProfile.YASS_SWERVE;
+      this.wheelPreset = Objects.requireNonNull(wheel, "wheel");
+      this.chassisMassKilograms = massKg;
+      this.trackWidthMeters = trackMeters;
+      return this;
+    }
+
+    /**
+     * Configures a CTRE Phoenix swerve drivetrain profile with CAN FD timing.
+     *
+     * @param wheel swerve wheel tire-carpet preset
+     * @param massKg total chassis mass in kilograms
+     * @param trackMeters swerve track width in meters
+     * @return this builder
+     */
+    public Builder withPhoenixSwerve(
+        final SwerveWheelPreset wheel, final double massKg, final double trackMeters) {
+      this.vendorProfile = DrivetrainVendorProfile.PHOENIX_SWERVE;
+      this.wheelPreset = Objects.requireNonNull(wheel, "wheel");
+      this.chassisMassKilograms = massKg;
+      this.trackWidthMeters = trackMeters;
+      return this;
+    }
+
+    /**
+     * Configures a REV Robotics SPARK swerve drivetrain profile.
+     *
+     * @param wheel swerve wheel tire-carpet preset
+     * @param massKg total chassis mass in kilograms
+     * @param trackMeters swerve track width in meters
+     * @return this builder
+     */
+    public Builder withRevSwerve(
+        final SwerveWheelPreset wheel, final double massKg, final double trackMeters) {
+      this.vendorProfile = DrivetrainVendorProfile.REV_SWERVE;
+      this.wheelPreset = Objects.requireNonNull(wheel, "wheel");
+      this.chassisMassKilograms = massKg;
+      this.trackWidthMeters = trackMeters;
+      return this;
+    }
+
+    /**
+     * Selects the drive motor electro-thermal preset.
+     *
+     * @param motor brushless motor preset
+     * @return this builder
+     */
+    public Builder withDriveMotor(final BrushlessMotorPreset motor) {
+      this.driveMotorPreset = Objects.requireNonNull(motor, "motor");
+      return this;
+    }
+
+    /**
+     * Selects the 6-axis IMU noise and bias preset.
+     *
+     * @param imu IMU preset
+     * @return this builder
+     */
+    public Builder withImu(final BodyFrameImuPreset imu) {
+      this.imuPreset = Objects.requireNonNull(imu, "imu");
+      return this;
+    }
+
+    /**
+     * Sets the fixed PRNG seed governing all stochastic sensor models for replay determinism.
+     *
+     * @param seed fixed 64-bit seed
+     * @return this builder
+     */
+    public Builder withDeterministicSeed(final long seed) {
+      this.deterministicSeed = seed;
+      return this;
+    }
+
+    /**
+     * Registers a hardware simulation adapter invoked during each physics tick.
+     *
+     * @param adapter hardware simulation adapter
+     * @return this builder
+     */
+    public Builder withHardwareAdapter(final HardwareSimulationAdapter adapter) {
+      this.adapters.add(Objects.requireNonNull(adapter, "adapter"));
+      return this;
+    }
+
+    /**
+     * Builds and validates an immutable {@link RobotSimulationConfig}.
+     *
+     * @return validated simulation configuration
+     */
+    public RobotSimulationConfig build() {
+      return new RobotSimulationConfig(
+          seasonFieldIdentifier,
+          vendorProfile,
+          wheelPreset,
+          chassisMassKilograms,
+          trackWidthMeters,
+          driveMotorPreset,
+          imuPreset,
+          deterministicSeed,
+          adapters);
+    }
+  }
+}
