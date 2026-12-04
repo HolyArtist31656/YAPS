@@ -5,6 +5,7 @@
 ## Tutorials
 
 * [Getting started](tutorials/getting-started.md)
+* [WPILib swerve and YapsWorld runtime](tutorials/wpilib-swerve-and-runtime.md)
 * [Drivetrain, battery, and thermal motors](tutorials/drivetrain-and-electrical.md)
 * [Game pieces and 3D shooting](tutorials/gamepieces-and-shooting.md)
 * [3D sensors and AdvantageScope](tutorials/sensors-and-advantagescope.md)

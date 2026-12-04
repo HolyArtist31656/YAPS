@@ -2,6 +2,13 @@
 
 Complete build and verification record across Phases 0 through 6 on `HolyArtist31656/YAPS`.
 
+## Post-Roadmap Runtime, Adapters & Docs
+
+* **PR #20**: Documented `YapsWorld`, `YapsWorldSnapshot`, `yaps-adapters`, and `vendordep/YAPS.json` across GitBook Documentation, API Reference, and Changelog.
+* **PR #19**: Added the `yaps-adapters` Gradle module (`WpilibMotorControllerAdapter`, `WpilibSwerveSimBridge`, `YapsNativeLoader`), registered `yaps-adapters` in `vendordep/YAPS.json`, and enabled MuJoCo 4.1.0 + `clang-tidy`/`cppcheck` in `.devcontainer/post-create.sh`.
+* **PR #18**: Added unified `yaps.core.runtime.YapsWorld` and `YapsWorldSnapshot` facade wiring live MuJoCo 4.1.0 FFM, electrical, aerodynamics, and sensor telemetry (41/41 tests, 6/6 CI green).
+* **PR #17**: Upgraded GitBook site to 4 spaces (`home`, `documentation`, `api-reference`, `changelog`) with phone-first formatting and 5 dark-theme physics diagrams.
+
 ## Phase 6: Docs, Templates, Codespace & Native Static Analysis
 
 * **PR #16 (Gate G-05)**: Added `.clang-tidy`, `cppcheck`, and Python `field-baker` determinism tests to CI (6/6 CI jobs green, 11/11 gates complete).
