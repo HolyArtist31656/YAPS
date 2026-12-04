@@ -4,24 +4,30 @@
 package yaps.spi;
 
 /**
- * Service Provider Interface discovered via {@link java.util.ServiceLoader} to load data-driven FRC
- * Season Field Packages without coupling {@code yaps-core} to any specific season.
+ * Service-provider interface discovered via {@link java.util.ServiceLoader} to load modular FRC
+ * season field packages without modifying {@code yaps-core}.
  */
 public interface SeasonFieldProvider {
 
   /**
-   * Returns the human-readable game name provided by this field pack (for example, {@code
-   * "Rebuilt"}).
+   * Returns the unique lowercase identifier for this season field package.
    *
-   * @return non-empty game name
+   * @return permanent season field identifier
    */
-  String gameName();
+  String seasonIdentifier();
 
   /**
-   * Returns the classpath resource path to the declarative {@code field-manifest.json} describing
-   * field collision bundles, materials, AprilTag layouts, and trigger volumes.
+   * Returns the validated manifest describing field dimensions, tags, and static obstacles.
    *
-   * @return classpath path to the field manifest JSON
+   * @return immutable season field manifest
    */
-  String manifestResourcePath();
+  SeasonFieldManifest manifest();
+
+  /**
+   * Returns a valid MuJoCo MJCF {@code <geom>} XML fragment representing this field's static
+   * collision geometry.
+   *
+   * @return MJCF geometry fragment string
+   */
+  String mjcfFieldFragment();
 }
