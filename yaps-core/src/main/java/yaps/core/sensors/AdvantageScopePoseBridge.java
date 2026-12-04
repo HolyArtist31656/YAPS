@@ -1,0 +1,93 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package yaps.core.sensors;
+
+import java.util.Objects;
+
+/**
+ * Coordinate-frame converter and flat double-array serializer for AdvantageScope 3D pose telemetry.
+ */
+public final class AdvantageScopePoseBridge {
+
+  private final double fieldLengthMeters;
+  private final double fieldWidthMeters;
+
+  /**
+   * 3D rigid-body pose represented by translation and unit quaternion {@code (w, x, y, z)}.
+   *
+   * @param xMeters X position in meters
+   * @param yMeters Y position in meters
+   * @param zMeters Z position in meters
+   * @param qw quaternion W component
+   * @param qx quaternion X component
+   * @param qy quaternion Y component
+   * @param qz quaternion Z component
+   */
+  public record TelemetryPose(
+      double xMeters, double yMeters, double zMeters, double qw, double qx, double qy, double qz) {
+
+    /**
+     * Serializes this pose into the 7-element AdvantageScope double array layout.
+     *
+     * @return {@code [x, y, z, qw, qx, qy, qz]} array
+     */
+    public double[] toDoubleArray() {
+      return new double[] {xMeters, yMeters, zMeters, qw, qx, qy, qz};
+    }
+  }
+
+  /**
+   * Creates an AdvantageScope pose bridge for a field of the specified dimensions.
+   *
+   * @param fieldLengthMeters total field length along X in meters
+   * @param fieldWidthMeters total field width along Y in meters
+   */
+  public AdvantageScopePoseBridge(final double fieldLengthMeters, final double fieldWidthMeters) {
+    if (!Double.isFinite(fieldLengthMeters) || fieldLengthMeters <= 0.0) {
+      throw new IllegalArgumentException("fieldLengthMeters must be finite and > 0");
+    }
+    if (!Double.isFinite(fieldWidthMeters) || fieldWidthMeters <= 0.0) {
+      throw new IllegalArgumentException("fieldWidthMeters must be finite and > 0");
+    }
+    this.fieldLengthMeters = fieldLengthMeters;
+    this.fieldWidthMeters = fieldWidthMeters;
+  }
+
+  /**
+   * Converts a Blue-origin NWU pose into AdvantageScope's Center-origin coordinate frame.
+   *
+   * @param blueOriginPose pose in standard Blue-origin NWU field coordinates
+   * @return pose relative to field center
+   */
+  public TelemetryPose toCenterOrigin(final TelemetryPose blueOriginPose) {
+    Objects.requireNonNull(blueOriginPose, "blueOriginPose must not be null");
+    return new TelemetryPose(
+        blueOriginPose.xMeters() - 0.5 * fieldLengthMeters,
+        blueOriginPose.yMeters() - 0.5 * fieldWidthMeters,
+        blueOriginPose.zMeters(),
+        blueOriginPose.qw(),
+        blueOriginPose.qx(),
+        blueOriginPose.qy(),
+        blueOriginPose.qz());
+  }
+
+  /**
+   * Rotates a Blue-origin NWU pose by 180 degrees into Red-alliance field coordinates.
+   *
+   * @param blueOriginPose pose in standard Blue-origin NWU field coordinates
+   * @return equivalent pose in rotated Red-alliance coordinates
+   */
+  public TelemetryPose toRedAllianceFrame(final TelemetryPose blueOriginPose) {
+    Objects.requireNonNull(blueOriginPose, "blueOriginPose must not be null");
+    // Left-multiply quaternion by q_z(pi) = (0, 0, 0, 1): (0,0,0,1)*(w,x,y,z) = (-z, -y, x, w).
+    return new TelemetryPose(
+        fieldLengthMeters - blueOriginPose.xMeters(),
+        fieldWidthMeters - blueOriginPose.yMeters(),
+        blueOriginPose.zMeters(),
+        -blueOriginPose.qz(),
+        -blueOriginPose.qy(),
+        blueOriginPose.qx(),
+        blueOriginPose.qw());
+  }
+}
