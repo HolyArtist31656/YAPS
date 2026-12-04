@@ -68,8 +68,7 @@ public final class HuntCrossleyContactModel {
     }
 
     double elasticForce =
-        preset.stiffnessNewtonsPerMeterPowN()
-            * Math.pow(penetrationMeters, preset.hertzExponent());
+        preset.stiffnessNewtonsPerMeterPowN() * Math.pow(penetrationMeters, preset.hertzExponent());
     double dampingForce =
         elasticForce * preset.dampingFactorSecondsPerMeter() * approachRateMetersPerSecond;
     double normalForce = Math.max(0.0, elasticForce + dampingForce);

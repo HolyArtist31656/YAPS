@@ -74,8 +74,7 @@ final class ProjectileAerodynamicsTest {
       ProjectileAerodynamicsModel.ProjectileFlightState next = model.stepRk4(state, dtSeconds);
       if (next.positionMeters().z() <= 0.0) {
         double frac =
-            state.positionMeters().z()
-                / (state.positionMeters().z() - next.positionMeters().z());
+            state.positionMeters().z() / (state.positionMeters().z() - next.positionMeters().z());
         return state.positionMeters().x()
             + frac * (next.positionMeters().x() - state.positionMeters().x());
       }

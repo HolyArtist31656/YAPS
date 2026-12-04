@@ -137,9 +137,7 @@ public record ProjectileAerodynamicsPreset(
    */
   public double buoyancyForceNewtons(double gravityMetersPerSecondSquared) {
     requireNonNegativeFinite(gravityMetersPerSecondSquared, "gravityMetersPerSecondSquared");
-    return airDensityKgPerCubicMeter
-        * displacedVolumeCubicMeters()
-        * gravityMetersPerSecondSquared;
+    return airDensityKgPerCubicMeter * displacedVolumeCubicMeters() * gravityMetersPerSecondSquared;
   }
 
   private static void requirePositiveFinite(double value, String fieldName) {

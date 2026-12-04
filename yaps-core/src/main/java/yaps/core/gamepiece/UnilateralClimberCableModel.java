@@ -3,9 +3,7 @@
 
 package yaps.core.gamepiece;
 
-/**
- * Unilateral tension-only climber cable and winch drum model with zero compressive resistance.
- */
+/** Unilateral tension-only climber cable and winch drum model with zero compressive resistance. */
 public final class UnilateralClimberCableModel {
 
   private final double axialStiffnessNewtonsPerMeter;
@@ -22,10 +20,7 @@ public final class UnilateralClimberCableModel {
    * @param taut whether the cable is carrying positive tensile load
    */
   public record CableTensionResult(
-      double tensionNewtons,
-      double extensionMeters,
-      double drumTorqueNewtonMeters,
-      boolean taut) {}
+      double tensionNewtons, double extensionMeters, double drumTorqueNewtonMeters, boolean taut) {}
 
   /**
    * Creates a unilateral climber cable model.
