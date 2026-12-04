@@ -79,8 +79,7 @@ public final class YapsWorld implements AutoCloseable {
     this.nativeBridge = nativeBridge;
     this.scheduler = new SubstepSimulationScheduler();
     this.canBus =
-        new DeterministicCanBus(
-            config.vendorProfile().defaultCanBus(), config.deterministicSeed());
+        new DeterministicCanBus(config.vendorProfile().defaultCanBus(), config.deterministicSeed());
     this.battery =
         new LeadAcidBatteryModel(0.015, 0.008, 2.5, 0.012, 45.0, 1.0, AMBIENT_TEMP_CELSIUS);
     this.driveMotors = new BrushlessMotorThermalModel[4];
