@@ -62,6 +62,10 @@ public final class YapsWorld implements AutoCloseable {
   private double robotVxMps;
   private double robotVyMps;
   private double robotWzRps;
+  private boolean holonomicMode;
+  private double targetVxWorldMps;
+  private double targetVyWorldMps;
+  private double targetOmegaRadPerSec;
   private double robotQw = 1.0;
   private double robotQx;
   private double robotQy;
@@ -105,6 +109,22 @@ public final class YapsWorld implements AutoCloseable {
     this.lastImuSample =
         new BodyFrameImuModel.ImuSample(
             0.0, 0.0, BodyFrameImuModel.STANDARD_GRAVITY_MPS2, 0.0, 0.0, 0.0);
+  }
+
+  /**
+   * Commands a world-frame holonomic swerve chassis velocity target (NWU) tracked through the
+   * traction-limited MuJoCo wrench and coupled electrical/thermal motor model.
+   *
+   * @param vxWorldMps target world-frame +X velocity in m/s
+   * @param vyWorldMps target world-frame +Y velocity in m/s
+   * @param omegaRadPerSec target yaw angular velocity in rad/s (CCW positive)
+   */
+  public void setHolonomicDriveTarget(
+      final double vxWorldMps, final double vyWorldMps, final double omegaRadPerSec) {
+    holonomicMode = true;
+    targetVxWorldMps = requireFinite(vxWorldMps, "vxWorldMps");
+    targetVyWorldMps = requireFinite(vyWorldMps, "vyWorldMps");
+    targetOmegaRadPerSec = requireFinite(omegaRadPerSec, "omegaRadPerSec");
   }
 
   /**
@@ -161,6 +181,7 @@ public final class YapsWorld implements AutoCloseable {
       final double frontRightVolts,
       final double backLeftVolts,
       final double backRightVolts) {
+    holonomicMode = false;
     commandedDriveVolts[0] = requireFinite(frontLeftVolts, "frontLeftVolts");
     commandedDriveVolts[1] = requireFinite(frontRightVolts, "frontRightVolts");
     commandedDriveVolts[2] = requireFinite(backLeftVolts, "backLeftVolts");
@@ -260,6 +281,17 @@ public final class YapsWorld implements AutoCloseable {
     double[] moduleForcesNewtons = new double[4];
     double peakTemp = AMBIENT_TEMP_CELSIUS;
 
+    if (holonomicMode) {
+      double targetSpeed = Math.hypot(targetVxWorldMps, targetVyWorldMps);
+      double speedErr = Math.hypot(targetVxWorldMps - robotVxMps, targetVyWorldMps - robotVyMps);
+      double equivVolts =
+          Math.min(
+              12.0,
+              (targetSpeed * 2.2) + (speedErr * 1.8) + (Math.abs(targetOmegaRadPerSec) * 0.6));
+      for (int i = 0; i < 4; i++) {
+        commandedDriveVolts[i] = equivVolts;
+      }
+    }
     for (int i = 0; i < 4; i++) {
       driveMotors[i].stepVoltage(
           commandedDriveVolts[i],
@@ -298,9 +330,24 @@ public final class YapsWorld implements AutoCloseable {
     double accelX;
 
     if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
-      double fxWorld = fxBody * cosYaw - 18.0 * robotVxMps;
-      double fyWorld = fxBody * sinYaw - 18.0 * robotVyMps;
-      double tzNet = tzWorld - 12.0 * robotWzRps;
+      double fxWorld;
+      double fyWorld;
+      double tzNet;
+      if (holonomicMode) {
+        double rawFx = 420.0 * (targetVxWorldMps - robotVxMps) - 18.0 * robotVxMps;
+        double rawFy = 420.0 * (targetVyWorldMps - robotVyMps) - 18.0 * robotVyMps;
+        double fMag = Math.hypot(rawFx, rawFy);
+        double scale = fMag > maxTraction ? (maxTraction / fMag) : 1.0;
+        fxWorld = rawFx * scale;
+        fyWorld = rawFy * scale;
+        double maxYawTorque = maxTraction * 0.5 * config.trackWidthMeters();
+        double rawTz = 140.0 * (targetOmegaRadPerSec - robotWzRps) - 8.0 * robotWzRps;
+        tzNet = Math.max(-maxYawTorque, Math.min(maxYawTorque, rawTz));
+      } else {
+        fxWorld = fxBody * cosYaw - 18.0 * robotVxMps;
+        fyWorld = fxBody * sinYaw - 18.0 * robotVyMps;
+        tzNet = tzWorld - 12.0 * robotWzRps;
+      }
       accelX = fxBody / config.chassisMassKilograms();
       nativeBridge.setBodyWrench(0, fxWorld, fyWorld, 0.0, 0.0, 0.0, tzNet);
       nativeBridge.step(SUBSTEP_SECONDS);
@@ -394,6 +441,8 @@ public final class YapsWorld implements AutoCloseable {
 
   private static String buildRobotArenaMjcf(
       final double chassisMassKg, final SeasonFieldManifest manifest) {
+    double halfL = 0.5 * manifest.fieldLengthMeters();
+    double halfW = 0.5 * manifest.fieldWidthMeters();
     return String.format(
         Locale.ROOT,
         "<mujoco model=\"yaps_world\">"
@@ -401,16 +450,31 @@ public final class YapsWorld implements AutoCloseable {
             + "<worldbody>"
             + "<geom name=\"carpet\" type=\"plane\" size=\"%.2f %.2f 0.1\""
             + " friction=\"%.2f 0.005 0.0001\"/>"
+            + "<geom name=\"wall_blue\" type=\"box\" pos=\"-0.05 %.3f 0.50\" size=\"0.05 %.3f 0.50\"/>"
+            + "<geom name=\"wall_red\" type=\"box\" pos=\"%.3f %.3f 0.50\" size=\"0.05 %.3f 0.50\"/>"
+            + "<geom name=\"wall_south\" type=\"box\" pos=\"%.3f -0.05 0.50\" size=\"%.3f 0.05 0.50\"/>"
+            + "<geom name=\"wall_north\" type=\"box\" pos=\"%.3f %.3f 0.50\" size=\"%.3f 0.05 0.50\"/>"
             + "<body name=\"robot_chassis\" pos=\"2.0 %.3f 0.25\">"
             + "<freejoint/>"
-            + "<geom type=\"box\" size=\"0.35 0.35 0.15\" mass=\"%.2f\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
+            + "<geom type=\"box\" size=\"0.35 0.35 0.15\" mass=\"%.2f\""
+            + " friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
             + "</body>"
             + "</worldbody>"
             + "</mujoco>",
         manifest.fieldLengthMeters(),
         manifest.fieldWidthMeters(),
         manifest.carpetFrictionCoefficient(),
-        0.5 * manifest.fieldWidthMeters(),
+        halfW,
+        halfW,
+        manifest.fieldLengthMeters() + 0.05,
+        halfW,
+        halfW,
+        halfL,
+        halfL,
+        halfL,
+        manifest.fieldWidthMeters() + 0.05,
+        halfL,
+        halfW,
         chassisMassKg);
   }
 

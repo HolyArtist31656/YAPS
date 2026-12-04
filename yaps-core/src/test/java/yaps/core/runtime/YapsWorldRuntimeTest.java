@@ -122,4 +122,27 @@ final class YapsWorldRuntimeTest {
       assertTrue(snap.robotPoseBlueOrigin().xMeters() > 2.05);
     }
   }
+
+  @Test
+  void holonomicSwerveTracksVelocityAndStopsAtArenaPerimeterWallInLiveMujoco() {
+    String libProp = System.getProperty("yaps.native.library");
+    if (libProp == null || libProp.isBlank() || !Files.exists(Path.of(libProp))) {
+      return;
+    }
+    RobotSimulationConfig config =
+        RobotSimulationConfig.builder()
+            .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
+            .withDeterministicSeed(2027L)
+            .build();
+    try (YapsWorld world = YapsWorld.create(config, Path.of(libProp))) {
+      world.setHolonomicDriveTarget(0.0, 4.0, 0.0);
+      YapsWorldSnapshot snap = world.stepRobotPeriod();
+      for (int i = 1; i < 120; i++) {
+        snap = world.stepRobotPeriod();
+      }
+      assertTrue(snap.mujocoNativeActive());
+      assertTrue(snap.robotPoseBlueOrigin().yMeters() > 6.5);
+      assertTrue(snap.robotPoseBlueOrigin().yMeters() < world.fieldManifest().fieldWidthMeters());
+    }
+  }
 }
