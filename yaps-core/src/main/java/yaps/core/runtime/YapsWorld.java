@@ -21,6 +21,7 @@ import yaps.core.electrical.MotorElectricalState;
 import yaps.core.field.SeasonFieldRegistry;
 import yaps.core.nativebridge.NativePhysicsBridge;
 import yaps.core.nativebridge.RigidBodySnapshot;
+import yaps.core.scene.ArenaFieldSpec;
 import yaps.core.sensors.AdvantageScopePoseBridge;
 import yaps.core.sensors.BodyFrameImuModel;
 import yaps.spi.HardwareSimulationAdapter;
@@ -865,6 +866,31 @@ public final class YapsWorld implements AutoCloseable {
       final double rad,
       final double mass,
       final List<ArenaObstacle> obs) {
+    return createArena(c, lib, r, g, rad, mass, obs, null);
+  }
+
+  /**
+   * Creates a compliant-field arena.
+   *
+   * @param c config
+   * @param lib lib
+   * @param r robots
+   * @param g game pieces
+   * @param rad radius
+   * @param mass mass
+   * @param obs obstacles
+   * @param spec field spec
+   * @return world
+   */
+  public static YapsWorld createArena(
+      final RobotSimulationConfig c,
+      final Path lib,
+      final int r,
+      final int g,
+      final double rad,
+      final double mass,
+      final List<ArenaObstacle> obs,
+      final @Nullable ArenaFieldSpec spec) {
     validateRobotCount(r);
     var prov = resolveFieldProvider(c.seasonFieldIdentifier());
     var nc =
@@ -872,11 +898,12 @@ public final class YapsWorld implements AutoCloseable {
             SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
             SUBSTEP_SECONDS,
             c.deterministicSeed(),
-            Math.max(64, r + g + 16),
+            Math.max(64, r + g + 48),
             32);
     var br = NativePhysicsBridge.open(lib, nc);
     try {
-      br.loadMjcf(buildArenaMjcf(c.chassisMassKilograms(), prov.manifest(), r, g, rad, mass, obs));
+      br.loadMjcf(
+          buildArenaMjcf(c.chassisMassKilograms(), prov.manifest(), r, g, rad, mass, obs, spec));
       return new YapsWorld(c, prov, br, r, g, rad);
     } catch (RuntimeException ex) {
       br.close();
@@ -1053,9 +1080,27 @@ public final class YapsWorld implements AutoCloseable {
       final int gpCount,
       final double gpR,
       final double gpMass,
-      final List<ArenaObstacle> obs) {
+      final List<ArenaObstacle> obs,
+      final @Nullable ArenaFieldSpec spec) {
     String base = buildRobotArenaMjcf(massKg, m, rCount);
     var sb = new StringBuilder(base.length() + gpCount * 140);
+    if (spec != null) {
+      base =
+          base.replace(
+              "gravity=\"0 0 -9.80665\"/>",
+              "gravity=\"0 0 -9.80665\" density=\"1.225\" viscosity=\"1.8e-5\"/>");
+      base =
+          base.replace(
+              "<geom type=\"box\" size=\"0.35 0.35 0.15\"",
+              "<geom type=\"sphere\" pos=\"0.28 0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
+                  + "<geom type=\"sphere\" pos=\"0.28 -0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
+                  + "<geom type=\"sphere\" pos=\"-0.28 0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
+                  + "<geom type=\"sphere\" pos=\"-0.28 -0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
+                  + "<geom type=\"box\" pos=\"0 0 0.03\" size=\"0.35 0.35 0.10\"");
+      if (spec.perimeter() != null) {
+        base = base.replaceAll("<geom name=\"wall_(blue|red|south|north)\"[^/]*/>", "");
+      }
+    }
     sb.append(base, 0, base.length() - "</worldbody></mujoco>".length());
     sb.append(
         "<geom name=\"parking_floor\" type=\"box\" pos=\"-20 -20 -5.0\" size=\"18 18 0.05\"/>");
@@ -1086,6 +1131,44 @@ public final class YapsWorld implements AutoCloseable {
               -12.0 - 0.45 * Math.floorDiv(i, 20),
               gpR,
               gpMass));
+    if (spec != null)
+      ArenaFieldSpec.appendMjcfElements(sb, spec, m.fieldLengthMeters(), m.fieldWidthMeters());
     return sb.append("</worldbody></mujoco>").toString();
+  }
+
+  /**
+   * Parks active balls that dropped through a Hub funnel throat or escaped field bounds.
+   *
+   * @param funnels hub funnels
+   * @param outAlliances receives alliance per captured ball
+   * @return total parked count
+   */
+  public int pollFunnelCaptures(
+      final List<ArenaFieldSpec.HubFunnel> funnels, final List<String> outAlliances) {
+    int count = 0;
+    double fl = fieldProvider.manifest().fieldLengthMeters(),
+        fw = fieldProvider.manifest().fieldWidthMeters();
+    for (int i = 0; i < gamePieceCount; i++) {
+      if (!gpActive[i]) continue;
+      double x = gpX[i], y = gpY[i], z = gpZ[i];
+      boolean hit = false;
+      if (funnels != null)
+        for (var f : funnels) {
+          if (z >= 0.45
+              && z <= f.throatHeightM() + 0.12
+              && Math.hypot(x - f.xCenter(), y - f.yCenter()) <= f.throatRadiusM() + 0.10) {
+            parkGamePiece(i);
+            outAlliances.add(f.alliance());
+            count++;
+            hit = true;
+            break;
+          }
+        }
+      if (!hit && (x < -0.25 || x > fl + 0.25 || y < -0.25 || y > fw + 0.25)) {
+        parkGamePiece(i);
+        count++;
+      }
+    }
+    return count;
   }
 }
