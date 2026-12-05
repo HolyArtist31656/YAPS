@@ -335,6 +335,25 @@ public record ArenaFieldSpec(
                 m.solref(),
                 m.solimp()));
       }
+      var nt = FieldMaterialPreset.NETTING;
+      double nx =
+          f.alliance().equalsIgnoreCase("BLUE")
+              ? f.xCenter() + f.topRadiusM() + 0.04
+              : f.xCenter() - f.topRadiusM() - 0.04;
+      sb.append(
+          String.format(
+              Locale.ROOT,
+              "<body name=\"%s_net\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\" axis=\"0 1 0\""
+                  + " stiffness=\"45.0\" damping=\"8.0\" limited=\"true\" range=\"-0.25 0.25\"/>"
+                  + "<geom type=\"box\" size=\"0.010 0.620 0.520\" mass=\"0.8\""
+                  + " friction=\"%s\" solref=\"%s\" solimp=\"%s\"/></body>",
+              f.name(),
+              nx,
+              f.yCenter(),
+              f.rimHeightM() + 0.52,
+              nt.friction(),
+              nt.solref(),
+              nt.solimp()));
     }
   }
 }

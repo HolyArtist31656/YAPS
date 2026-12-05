@@ -35,6 +35,9 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   private final StructArrayPublisher<Pose3d> robotPosesBluePub;
   private final StructArrayPublisher<Pose3d> gamePiecesCenterPub;
   private final StructArrayPublisher<Pose3d> gamePiecesBluePub;
+  private final StructArrayPublisher<Pose3d> flexPanelsBluePub;
+  private final DoublePublisher maxPerimFlexMmPub;
+  private final DoublePublisher maxFunnelFlexDegPub;
   private final DoublePublisher batteryVoltsPub;
   private final DoublePublisher supplyCurrentPub;
   private final DoublePublisher peakMotorTempPub;
@@ -54,6 +57,10 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     this.gamePiecesCenterPub = table.getStructArrayTopic("GamePieces", Pose3d.struct).publish();
     this.gamePiecesBluePub =
         table.getStructArrayTopic("GamePiecesBlueOrigin", Pose3d.struct).publish();
+    this.flexPanelsBluePub =
+        table.getStructArrayTopic("FlexingFieldPanelsBlueOrigin", Pose3d.struct).publish();
+    this.maxPerimFlexMmPub = table.getDoubleTopic("MaxPerimeterFlexMm").publish();
+    this.maxFunnelFlexDegPub = table.getDoubleTopic("MaxFunnelFlexDeg").publish();
     this.batteryVoltsPub = table.getDoubleTopic("BatteryVoltageVolts").publish();
     this.supplyCurrentPub = table.getDoubleTopic("SupplyCurrentAmps").publish();
     this.peakMotorTempPub = table.getDoubleTopic("PeakMotorTempCelsius").publish();
@@ -169,6 +176,9 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     robotPosesBluePub.set(toPose3dArray(world.allRobotPosesBlueOrigin()));
     gamePiecesCenterPub.set(toPose3dArray(world.activeGamePiecePosesCenterOrigin()));
     gamePiecesBluePub.set(toPose3dArray(world.activeGamePiecePosesBlueOrigin()));
+    flexPanelsBluePub.set(toPose3dArray(world.flexingFieldPanelPosesBlueOrigin()));
+    maxPerimFlexMmPub.set(world.maxPerimeterFlexMeters() * 1000.0);
+    maxFunnelFlexDegPub.set(world.maxFunnelFlexDegrees());
   }
 
   /**
@@ -215,6 +225,9 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     robotPosesBluePub.close();
     gamePiecesCenterPub.close();
     gamePiecesBluePub.close();
+    flexPanelsBluePub.close();
+    maxPerimFlexMmPub.close();
+    maxFunnelFlexDegPub.close();
     batteryVoltsPub.close();
     supplyCurrentPub.close();
     peakMotorTempPub.close();

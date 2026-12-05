@@ -14,7 +14,9 @@ public enum FieldMaterialPreset {
   /** Carpeted plywood driveable ramps and Bumps. */
   PLYWOOD_BUMP("0.72 0.010 0.005", "0.015 0.80", "0.90 0.96 0.003"),
   /** Official FRC arena carpet with rolling resistance. */
-  FRC_CARPET("0.55 0.015 0.035", "0.015 0.72", "0.90 0.95 0.001");
+  FRC_CARPET("0.55 0.015 0.035", "0.015 0.72", "0.90 0.95 0.001"),
+  /** Soft energy-absorbing Hub backstop netting. */
+  NETTING("0.80 0.010 0.010", "0.090 0.95", "0.45 0.75 0.040");
 
   private final String friction;
   private final String solref;
