@@ -26,6 +26,8 @@ import yaps.core.sensors.AdvantageScopePoseBridge;
  * YapsWorldSnapshot}.
  */
 public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
+  private static final double WHEEL_OFFSET_M = 0.150;
+
 
   private final StructPublisher<Pose3d> robotPoseCenterPub;
   private final StructPublisher<Pose3d> robotPoseBluePub;
@@ -101,7 +103,7 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   public void publish(final YapsWorldSnapshot snapshot) {
     Objects.requireNonNull(snapshot, "snapshot must not be null");
     robotPoseCenterPub.set(toCenterOriginPose3d(snapshot));
-    robotPoseBluePub.set(toBlueOriginPose3d(snapshot));
+    robotPoseBluePub.set(toFloorAlignedRobotPose3d(snapshot.robotPoseBlueOrigin()));
     projectilesPub.set(toCenterOriginProjectilePoses3d(snapshot));
     projectilesBluePub.set(toProjectilePoses3d(snapshot));
     batteryVoltsPub.set(snapshot.batteryVoltageVolts());
@@ -172,8 +174,8 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
    */
   public void publishArena(final YapsWorld world, final YapsWorldSnapshot snapshot) {
     publish(snapshot);
-    robotPosesCenterPub.set(toPose3dArray(world.allRobotPosesCenterOrigin()));
-    robotPosesBluePub.set(toPose3dArray(world.allRobotPosesBlueOrigin()));
+    robotPosesCenterPub.set(toFloorAlignedRobotPose3dArray(world.allRobotPosesCenterOrigin()));
+    robotPosesBluePub.set(toFloorAlignedRobotPose3dArray(world.allRobotPosesBlueOrigin()));
     gamePiecesCenterPub.set(toPose3dArray(world.activeGamePiecePosesCenterOrigin()));
     gamePiecesBluePub.set(toPose3dArray(world.activeGamePiecePosesBlueOrigin()));
     flexPanelsBluePub.set(toPose3dArray(world.flexingFieldPanelPosesBlueOrigin()));
@@ -187,6 +189,21 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
    * @param poses poses
    * @return Pose3d array
    */
+  private static Pose3d toFloorAlignedRobotPose3d(
+      final AdvantageScopePoseBridge.TelemetryPose pose) {
+    Pose3d raw = toPose3d(pose);
+    return new Pose3d(raw.getX(), raw.getY(), raw.getZ() - WHEEL_OFFSET_M, raw.getRotation());
+  }
+
+  private static Pose3d[] toFloorAlignedRobotPose3dArray(
+      final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
+    Pose3d[] out = new Pose3d[poses.size()];
+    for (int i = 0; i < poses.size(); i++) {
+      out[i] = toFloorAlignedRobotPose3d(poses.get(i));
+    }
+    return out;
+  }
+
   public static Pose3d[] toPose3dArray(final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
     Pose3d[] out = new Pose3d[poses.size()];
     for (int i = 0; i < poses.size(); i++) out[i] = toPose3d(poses.get(i));
