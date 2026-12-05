@@ -39,12 +39,14 @@ final class ArticulatedMechanismAndTendonSimulationTest {
             SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED, 0.001, 2027L, 32, 16);
     try (NativePhysicsBridge bridge = NativePhysicsBridge.open(NATIVE_LIB, cfg)) {
       bridge.loadMjcf(mjcf);
+      int maxContacts = 0;
       for (int step = 0; step < 1000; step++) {
         bridge.setBodyWrench(0, 900.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         bridge.step(0.001);
+        maxContacts = Math.max(maxContacts, bridge.activeContactCount());
       }
       assertTrue(bridge.bodyCount() >= 5, "Expected chassis + 4 articulated sub-bodies");
-      assertTrue(bridge.activeContactCount() > 0, "Expected elliptic swerve floor contacts");
+      assertTrue(maxContacts >= 4, "Expected all 4 elliptic swerve wheels to contact carpet");
       RigidBodySnapshot chassis = bridge.readBodySnapshot(0);
       assertTrue(Double.isFinite(chassis.positionXMeters()) && chassis.positionXMeters() > 2.2);
       double qNorm =
