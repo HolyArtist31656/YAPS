@@ -24,6 +24,9 @@ import yaps.spi.HardwareSimulationAdapter;
  * @param imuPreset 6-axis IMU noise and bias preset
  * @param deterministicSeed fixed PRNG seed for bit-exact replay
  * @param adapters immutable list of registered hardware simulation adapters
+ * @param driveStatorCurrentLimitAmps per-motor drive stator current limit in amps
+ * @param driveSupplyCurrentLimitAmps per-motor drive supply current limit in amps
+ * @param brownoutVoltageVolts battery brownout cutoff voltage in volts
  */
 public record RobotSimulationConfig(
     String seasonFieldIdentifier,
@@ -34,7 +37,19 @@ public record RobotSimulationConfig(
     BrushlessMotorPreset driveMotorPreset,
     BodyFrameImuPreset imuPreset,
     long deterministicSeed,
-    List<HardwareSimulationAdapter> adapters) {
+    List<HardwareSimulationAdapter> adapters,
+    double driveStatorCurrentLimitAmps,
+    double driveSupplyCurrentLimitAmps,
+    double brownoutVoltageVolts) {
+
+  /** Default per-motor drive stator current limit (amps). */
+  public static final double DEFAULT_DRIVE_STATOR_CURRENT_LIMIT_AMPS = 80.0;
+
+  /** Default per-motor drive supply current limit (amps). */
+  public static final double DEFAULT_DRIVE_SUPPLY_CURRENT_LIMIT_AMPS = 60.0;
+
+  /** Default RoboRIO 2 / SystemCore brownout voltage threshold (volts). */
+  public static final double DEFAULT_BROWNOUT_VOLTAGE_VOLTS = 6.8;
 
   /** Validates all physical bounds and defensively copies registered adapters. */
   public RobotSimulationConfig {
@@ -53,7 +68,54 @@ public record RobotSimulationConfig(
     if (!Double.isFinite(trackWidthMeters) || trackWidthMeters <= 0.0) {
       throw new IllegalArgumentException("trackWidthMeters must be finite and > 0");
     }
+    if (!Double.isFinite(driveStatorCurrentLimitAmps) || driveStatorCurrentLimitAmps <= 0.0) {
+      throw new IllegalArgumentException("driveStatorCurrentLimitAmps must be finite and > 0");
+    }
+    if (!Double.isFinite(driveSupplyCurrentLimitAmps) || driveSupplyCurrentLimitAmps <= 0.0) {
+      throw new IllegalArgumentException("driveSupplyCurrentLimitAmps must be finite and > 0");
+    }
+    if (!Double.isFinite(brownoutVoltageVolts) || brownoutVoltageVolts < 0.0) {
+      throw new IllegalArgumentException("brownoutVoltageVolts must be finite and >= 0");
+    }
     adapters = List.copyOf(adapters);
+  }
+
+  /**
+   * Backward-compatible constructor using default FRC current limits and brownout voltage.
+   *
+   * @param seasonFieldIdentifier permanent season field package slug
+   * @param vendorProfile drivetrain vendor stack profile
+   * @param wheelPreset swerve tire-to-carpet preset
+   * @param chassisMassKilograms total competition robot mass in kilograms
+   * @param trackWidthMeters left-to-right swerve module spacing in meters
+   * @param driveMotorPreset brushless drive motor thermal/electrical preset
+   * @param imuPreset 6-axis IMU noise and bias preset
+   * @param deterministicSeed fixed PRNG seed for bit-exact replay
+   * @param adapters immutable list of registered hardware simulation adapters
+   */
+  public RobotSimulationConfig(
+      final String seasonFieldIdentifier,
+      final DrivetrainVendorProfile vendorProfile,
+      final SwerveWheelPreset wheelPreset,
+      final double chassisMassKilograms,
+      final double trackWidthMeters,
+      final BrushlessMotorPreset driveMotorPreset,
+      final BodyFrameImuPreset imuPreset,
+      final long deterministicSeed,
+      final List<HardwareSimulationAdapter> adapters) {
+    this(
+        seasonFieldIdentifier,
+        vendorProfile,
+        wheelPreset,
+        chassisMassKilograms,
+        trackWidthMeters,
+        driveMotorPreset,
+        imuPreset,
+        deterministicSeed,
+        adapters,
+        DEFAULT_DRIVE_STATOR_CURRENT_LIMIT_AMPS,
+        DEFAULT_DRIVE_SUPPLY_CURRENT_LIMIT_AMPS,
+        DEFAULT_BROWNOUT_VOLTAGE_VOLTS);
   }
 
   /**
@@ -77,6 +139,9 @@ public record RobotSimulationConfig(
     private BodyFrameImuPreset imuPreset = BodyFrameImuPreset.PIGEON_TWO;
     private long deterministicSeed = 2026L;
     private final List<HardwareSimulationAdapter> adapters = new ArrayList<>();
+    private double driveStatorCurrentLimitAmps = DEFAULT_DRIVE_STATOR_CURRENT_LIMIT_AMPS;
+    private double driveSupplyCurrentLimitAmps = DEFAULT_DRIVE_SUPPLY_CURRENT_LIMIT_AMPS;
+    private double brownoutVoltageVolts = DEFAULT_BROWNOUT_VOLTAGE_VOLTS;
 
     private Builder() {}
 
@@ -187,6 +252,31 @@ public record RobotSimulationConfig(
     }
 
     /**
+     * Configures per-motor drive stator and supply current limits.
+     *
+     * @param statorCurrentLimitAmps per-motor stator current limit in amps
+     * @param supplyCurrentLimitAmps per-motor supply current limit in amps
+     * @return this builder
+     */
+    public Builder withDriveCurrentLimits(
+        final double statorCurrentLimitAmps, final double supplyCurrentLimitAmps) {
+      this.driveStatorCurrentLimitAmps = statorCurrentLimitAmps;
+      this.driveSupplyCurrentLimitAmps = supplyCurrentLimitAmps;
+      return this;
+    }
+
+    /**
+     * Configures the battery brownout voltage cutoff threshold.
+     *
+     * @param brownoutVolts brownout cutoff voltage in volts
+     * @return this builder
+     */
+    public Builder withBrownoutVoltageVolts(final double brownoutVolts) {
+      this.brownoutVoltageVolts = brownoutVolts;
+      return this;
+    }
+
+    /**
      * Builds and validates an immutable {@link RobotSimulationConfig}.
      *
      * @return validated simulation configuration
@@ -201,7 +291,10 @@ public record RobotSimulationConfig(
           driveMotorPreset,
           imuPreset,
           deterministicSeed,
-          adapters);
+          adapters,
+          driveStatorCurrentLimitAmps,
+          driveSupplyCurrentLimitAmps,
+          brownoutVoltageVolts);
     }
   }
 }

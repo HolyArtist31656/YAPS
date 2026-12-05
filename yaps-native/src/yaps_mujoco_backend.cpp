@@ -168,6 +168,79 @@ YAPS_API YapsStatusCode yaps_world_set_body_wrench(
   return YAPS_STATUS_OK;
 }
 
+YAPS_API YapsStatusCode yaps_world_set_body_pose(
+    YapsWorld* world,
+    uint32_t body_index,
+    double pos_x_m,
+    double pos_y_m,
+    double pos_z_m,
+    double quat_w,
+    double quat_x,
+    double quat_y,
+    double quat_z,
+    uint8_t zero_velocity) {
+  if (world == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  if (!std::isfinite(pos_x_m) || !std::isfinite(pos_y_m) || !std::isfinite(pos_z_m) ||
+      !std::isfinite(quat_w) || !std::isfinite(quat_x) || !std::isfinite(quat_y) ||
+      !std::isfinite(quat_z)) {
+    return YAPS_STATUS_NON_FINITE_INPUT;
+  }
+  const double qnorm =
+      std::sqrt(quat_w * quat_w + quat_x * quat_x + quat_y * quat_y + quat_z * quat_z);
+  if (!std::isfinite(qnorm) || qnorm <= 1e-9) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const double inv = 1.0 / qnorm;
+  const double qw_n = quat_w * inv;
+  const double qx_n = quat_x * inv;
+  const double qy_n = quat_y * inv;
+  const double qz_n = quat_z * inv;
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model == nullptr || world->data == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const int body_id = static_cast<int>(body_index) + 1;
+  if (body_id < 1 || body_id >= world->model->nbody || world->model->body_jntnum[body_id] < 1) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const int jnt_id = world->model->body_jntadr[body_id];
+  if (jnt_id < 0 || jnt_id >= world->model->njnt ||
+      world->model->jnt_type[jnt_id] != mjJNT_FREE) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const int qadr = world->model->jnt_qposadr[jnt_id];
+  if (qadr < 0 || (qadr + 6) >= world->model->nq) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  world->data->qpos[qadr + 0] = pos_x_m;
+  world->data->qpos[qadr + 1] = pos_y_m;
+  world->data->qpos[qadr + 2] = pos_z_m;
+  world->data->qpos[qadr + 3] = qw_n;
+  world->data->qpos[qadr + 4] = qx_n;
+  world->data->qpos[qadr + 5] = qy_n;
+  world->data->qpos[qadr + 6] = qz_n;
+  if (zero_velocity != 0U) {
+    const int dadr = world->model->jnt_dofadr[jnt_id];
+    if (dadr >= 0 && (dadr + 5) < world->model->nv) {
+      for (int i = 0; i < 6; ++i) {
+        world->data->qvel[dadr + i] = 0.0;
+      }
+    }
+  }
+  mj_forward(world->model, world->data);
+#else
+  (void)body_index;
+  (void)zero_velocity;
+  (void)qw_n;
+  (void)qx_n;
+  (void)qy_n;
+  (void)qz_n;
+#endif
+  return YAPS_STATUS_OK;
+}
+
 YAPS_API YapsStatusCode yaps_world_step(
     YapsWorld* world,
     double step_seconds,

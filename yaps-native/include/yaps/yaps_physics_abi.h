@@ -149,6 +149,19 @@ YAPS_API YapsStatusCode yaps_world_set_body_wrench(
     double torque_y_nm,
     double torque_z_nm);
 
+/** Teleports a free-joint rigid body to a world-frame pose and optionally zeroes its velocity. */
+YAPS_API YapsStatusCode yaps_world_set_body_pose(
+    YapsWorld* world,
+    uint32_t body_index,
+    double pos_x_m,
+    double pos_y_m,
+    double pos_z_m,
+    double quat_w,
+    double quat_x,
+    double quat_y,
+    double quat_z,
+    uint8_t zero_velocity);
+
 /**
  * Advances the physics world synchronously by step_seconds using fixed internal substeps.
  *

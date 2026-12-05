@@ -93,7 +93,10 @@ public final class YapsWorld implements AutoCloseable {
     for (int i = 0; i < 4; i++) {
       this.driveMotors[i] =
           new BrushlessMotorThermalModel(
-              config.driveMotorPreset(), 80.0, 60.0, AMBIENT_TEMP_CELSIUS);
+              config.driveMotorPreset(),
+              config.driveStatorCurrentLimitAmps(),
+              config.driveSupplyCurrentLimitAmps(),
+              AMBIENT_TEMP_CELSIUS);
       this.motorStates[i] = new MotorElectricalState();
     }
     this.imuModel = new BodyFrameImuModel(config.imuPreset(), config.deterministicSeed());
@@ -125,6 +128,71 @@ public final class YapsWorld implements AutoCloseable {
     targetVxWorldMps = requireFinite(vxWorldMps, "vxWorldMps");
     targetVyWorldMps = requireFinite(vyWorldMps, "vyWorldMps");
     targetOmegaRadPerSec = requireFinite(omegaRadPerSec, "omegaRadPerSec");
+  }
+
+  /**
+   * Synchronizes the 2D robot chassis pose across JVM state and native MuJoCo.
+   *
+   * @param xMeters world-frame X position in meters
+   * @param yMeters world-frame Y position in meters
+   * @param yawRad world-frame yaw angle in radians (CCW positive)
+   */
+  public void setRobotPose(final double xMeters, final double yMeters, final double yawRad) {
+    setRobotPose(xMeters, yMeters, robotZMeters, yawRad, false);
+  }
+
+  /**
+   * Synchronizes the 3D robot chassis pose across JVM state and native MuJoCo.
+   *
+   * @param xMeters world-frame X position in meters
+   * @param yMeters world-frame Y position in meters
+   * @param zMeters world-frame Z position in meters
+   * @param yawRad world-frame yaw angle in radians (CCW positive)
+   * @param zeroVelocity whether to zero linear and angular chassis velocities
+   */
+  public void setRobotPose(
+      final double xMeters,
+      final double yMeters,
+      final double zMeters,
+      final double yawRad,
+      final boolean zeroVelocity) {
+    robotXMeters = requireFinite(xMeters, "xMeters");
+    robotYMeters = requireFinite(yMeters, "yMeters");
+    robotZMeters = requireFinite(zMeters, "zMeters");
+    double halfYaw = 0.5 * requireFinite(yawRad, "yawRad");
+    robotQw = Math.cos(halfYaw);
+    robotQx = 0.0;
+    robotQy = 0.0;
+    robotQz = Math.sin(halfYaw);
+    if (zeroVelocity) {
+      robotVxMps = 0.0;
+      robotVyMps = 0.0;
+      robotWzRps = 0.0;
+      for (int i = 0; i < 4; i++) {
+        rotorVelocitiesRadPerSec[i] = 0.0;
+      }
+    }
+    if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
+      nativeBridge.setBodyPose(
+          0,
+          robotXMeters,
+          robotYMeters,
+          robotZMeters,
+          robotQw,
+          robotQx,
+          robotQy,
+          robotQz,
+          zeroVelocity);
+    }
+  }
+
+  /**
+   * Returns whether the battery bus voltage is currently at or below the brownout threshold.
+   *
+   * @return {@code true} when browned out
+   */
+  public boolean isBrownedOut() {
+    return lastBusVoltageVolts <= config.brownoutVoltageVolts();
   }
 
   /**
@@ -281,25 +349,32 @@ public final class YapsWorld implements AutoCloseable {
     double[] moduleForcesNewtons = new double[4];
     double peakTemp = AMBIENT_TEMP_CELSIUS;
 
+    double brownoutCutoff = config.brownoutVoltageVolts();
+    double brownoutScale =
+        lastBusVoltageVolts <= brownoutCutoff
+            ? 0.0
+            : (lastBusVoltageVolts < brownoutCutoff + 1.0
+                ? (lastBusVoltageVolts - brownoutCutoff)
+                : 1.0);
     if (holonomicMode) {
       double targetSpeed = Math.hypot(targetVxWorldMps, targetVyWorldMps);
       double speedErr = Math.hypot(targetVxWorldMps - robotVxMps, targetVyWorldMps - robotVyMps);
       double equivVolts =
           Math.min(
               12.0,
-              (targetSpeed * 2.2) + (speedErr * 1.8) + (Math.abs(targetOmegaRadPerSec) * 0.6));
+              (targetSpeed * 2.2) + (speedErr * 1.4) + (Math.abs(targetOmegaRadPerSec) * 0.6));
       for (int i = 0; i < 4; i++) {
         commandedDriveVolts[i] = equivVolts;
       }
     }
     for (int i = 0; i < 4; i++) {
       driveMotors[i].stepVoltage(
-          commandedDriveVolts[i],
+          commandedDriveVolts[i] * brownoutScale,
           lastBusVoltageVolts,
           rotorVelocitiesRadPerSec[i],
           SUBSTEP_SECONDS,
           motorStates[i]);
-      totalSupplyCurrent += Math.abs(motorStates[i].supplyCurrentAmps());
+      totalSupplyCurrent += Math.max(0.0, motorStates[i].supplyCurrentAmps());
       peakTemp = Math.max(peakTemp, motorStates[i].windingTemperatureCelsius());
       double wheelTorqueNm = motorStates[i].shaftTorqueNm() * GEAR_RATIO;
       moduleForcesNewtons[i] = wheelTorqueNm / WHEEL_RADIUS_METERS;
@@ -334,14 +409,17 @@ public final class YapsWorld implements AutoCloseable {
       double fyWorld;
       double tzNet;
       if (holonomicMode) {
-        double rawFx = 420.0 * (targetVxWorldMps - robotVxMps) - 18.0 * robotVxMps;
-        double rawFy = 420.0 * (targetVyWorldMps - robotVyMps) - 18.0 * robotVyMps;
+        double rawFx =
+            (420.0 * (targetVxWorldMps - robotVxMps) * brownoutScale) - 18.0 * robotVxMps;
+        double rawFy =
+            (420.0 * (targetVyWorldMps - robotVyMps) * brownoutScale) - 18.0 * robotVyMps;
         double fMag = Math.hypot(rawFx, rawFy);
         double scale = fMag > maxTraction ? (maxTraction / fMag) : 1.0;
         fxWorld = rawFx * scale;
         fyWorld = rawFy * scale;
         double maxYawTorque = maxTraction * 0.5 * config.trackWidthMeters();
-        double rawTz = 140.0 * (targetOmegaRadPerSec - robotWzRps) - 8.0 * robotWzRps;
+        double rawTz =
+            (140.0 * (targetOmegaRadPerSec - robotWzRps) * brownoutScale) - 8.0 * robotWzRps;
         tzNet = Math.max(-maxYawTorque, Math.min(maxYawTorque, rawTz));
       } else {
         fxWorld = fxBody * cosYaw - 18.0 * robotVxMps;
@@ -364,16 +442,26 @@ public final class YapsWorld implements AutoCloseable {
         robotVyMps = chassis.linearVelocityYMps();
         robotWzRps = chassis.angularVelocityZRps();
       }
-      double vForwardBody = robotVxMps * cosYaw + robotVyMps * sinYaw;
       double halfTrack = 0.5 * config.trackWidthMeters();
-      double vLeft = vForwardBody - robotWzRps * halfTrack;
-      double vRight = vForwardBody + robotWzRps * halfTrack;
-      double leftRotorOmega = (vLeft / WHEEL_RADIUS_METERS) * GEAR_RATIO;
-      double rightRotorOmega = (vRight / WHEEL_RADIUS_METERS) * GEAR_RATIO;
-      rotorVelocitiesRadPerSec[0] = leftRotorOmega;
-      rotorVelocitiesRadPerSec[1] = rightRotorOmega;
-      rotorVelocitiesRadPerSec[2] = leftRotorOmega;
-      rotorVelocitiesRadPerSec[3] = rightRotorOmega;
+      if (holonomicMode) {
+        double chassisSpeedMps = Math.hypot(robotVxMps, robotVyMps);
+        double yawTangentialMps = Math.abs(robotWzRps) * halfTrack;
+        double holonomicRotorOmega =
+            ((chassisSpeedMps + yawTangentialMps) / WHEEL_RADIUS_METERS) * GEAR_RATIO;
+        for (int i = 0; i < 4; i++) {
+          rotorVelocitiesRadPerSec[i] = holonomicRotorOmega;
+        }
+      } else {
+        double vForwardBody = robotVxMps * cosYaw + robotVyMps * sinYaw;
+        double vLeft = vForwardBody - robotWzRps * halfTrack;
+        double vRight = vForwardBody + robotWzRps * halfTrack;
+        double leftRotorOmega = (vLeft / WHEEL_RADIUS_METERS) * GEAR_RATIO;
+        double rightRotorOmega = (vRight / WHEEL_RADIUS_METERS) * GEAR_RATIO;
+        rotorVelocitiesRadPerSec[0] = leftRotorOmega;
+        rotorVelocitiesRadPerSec[1] = rightRotorOmega;
+        rotorVelocitiesRadPerSec[2] = leftRotorOmega;
+        rotorVelocitiesRadPerSec[3] = rightRotorOmega;
+      }
       for (int i = 0; i < 4; i++) {
         rotorPositionsRad[i] += rotorVelocitiesRadPerSec[i] * SUBSTEP_SECONDS;
       }
