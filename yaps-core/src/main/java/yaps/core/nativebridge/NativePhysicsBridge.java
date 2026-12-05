@@ -79,6 +79,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MethodHandle worldStepHandle;
   private final MethodHandle setBodyWrenchHandle;
   private final MethodHandle setBodyPoseHandle;
+  private final MethodHandle setBodyVelocityHandle;
   private final MemorySegment worldHandle;
   private final MemorySegment commandBuffer;
   private final MemorySegment bodyStateBuffer;
@@ -102,6 +103,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MethodHandle worldStepHandle,
       final MethodHandle setBodyWrenchHandle,
       final MethodHandle setBodyPoseHandle,
+      final MethodHandle setBodyVelocityHandle,
       final MemorySegment worldHandle,
       final boolean mujocoEnabled,
       final SimulationWorldConfig config) {
@@ -111,6 +113,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     this.worldStepHandle = worldStepHandle;
     this.setBodyWrenchHandle = setBodyWrenchHandle;
     this.setBodyPoseHandle = setBodyPoseHandle;
+    this.setBodyVelocityHandle = setBodyVelocityHandle;
     this.worldHandle = worldHandle;
     this.mujocoEnabled = mujocoEnabled;
     this.maxBodies = config.maxBodies();
@@ -225,6 +228,19 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       }
 
       final MemorySegment worldHandle = outWorldPtr.get(ValueLayout.ADDRESS, 0L);
+      final MethodHandle setBodyVelocityHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_set_body_velocity"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE));
       return new NativePhysicsBridge(
           arena,
           loadMjcfHandle,
@@ -232,6 +248,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           stepHandle,
           setBodyWrenchHandle,
           setBodyPoseHandle,
+          setBodyVelocityHandle,
           worldHandle,
           mujocoEnabled,
           config);
@@ -529,6 +546,26 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private void ensureOpen() {
     if (closed) {
       throw new IllegalStateException("NativePhysicsBridge has been closed");
+    }
+  }
+
+  /** Sets body linear/angular velocity. */
+  public void setBodyVelocity(
+      final int bodyIndex,
+      final double vx,
+      final double vy,
+      final double vz,
+      final double wx,
+      final double wy,
+      final double wz) {
+    ensureOpen();
+    if (bodyIndex < 0) throw new IllegalArgumentException("bodyIndex must be >= 0");
+    try {
+      int st =
+          (int) setBodyVelocityHandle.invokeExact(worldHandle, bodyIndex, vx, vy, vz, wx, wy, wz);
+      if (st != 0) throw new IllegalStateException("yaps_world_set_body_velocity failed: " + st);
+    } catch (Throwable ex) {
+      throw new IllegalStateException("Failed to invoke yaps_world_set_body_velocity", ex);
     }
   }
 }

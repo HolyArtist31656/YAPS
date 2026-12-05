@@ -241,6 +241,31 @@ YAPS_API YapsStatusCode yaps_world_set_body_pose(
   return YAPS_STATUS_OK;
 }
 
+YAPS_API YapsStatusCode yaps_world_set_body_velocity(
+    YapsWorld* world, uint32_t body_index,
+    double vx, double vy, double vz, double wx, double wy, double wz) {
+  if (world == nullptr) return YAPS_STATUS_INVALID_ARGUMENT;
+  if (!std::isfinite(vx) || !std::isfinite(vy) || !std::isfinite(vz) ||
+      !std::isfinite(wx) || !std::isfinite(wy) || !std::isfinite(wz)) {
+    return YAPS_STATUS_NON_FINITE_INPUT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model == nullptr || world->data == nullptr) return YAPS_STATUS_INVALID_ARGUMENT;
+  const int bid = static_cast<int>(body_index) + 1;
+  if (bid < 1 || bid >= world->model->nbody || world->model->body_jntnum[bid] < 1) return YAPS_STATUS_INVALID_ARGUMENT;
+  const int jid = world->model->body_jntadr[bid];
+  if (jid < 0 || jid >= world->model->njnt || world->model->jnt_type[jid] != mjJNT_FREE) return YAPS_STATUS_INVALID_ARGUMENT;
+  const int d = world->model->jnt_dofadr[jid];
+  if (d < 0 || (d + 5) >= world->model->nv) return YAPS_STATUS_INVALID_ARGUMENT;
+  world->data->qvel[d]=vx; world->data->qvel[d+1]=vy; world->data->qvel[d+2]=vz;
+  world->data->qvel[d+3]=wx; world->data->qvel[d+4]=wy; world->data->qvel[d+5]=wz;
+  mj_forward(world->model, world->data);
+#else
+  (void)body_index;
+#endif
+  return YAPS_STATUS_OK;
+}
+
 YAPS_API YapsStatusCode yaps_world_step(
     YapsWorld* world,
     double step_seconds,

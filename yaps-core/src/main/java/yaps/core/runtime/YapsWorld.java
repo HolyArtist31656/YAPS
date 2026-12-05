@@ -89,6 +89,15 @@ public final class YapsWorld implements AutoCloseable {
   private final double[] extraTargetVx;
   private final double[] extraTargetVy;
   private final double[] extraTargetOmega;
+
+  /** Static arena box obstacle. */
+  public record ArenaObstacle(
+      double minX, double minY, double maxX, double maxY, double heightMeters) {}
+
+  private final int gamePieceCount;
+  private final double gamePieceRadiusMeters;
+  private final boolean[] gpActive;
+  private final double[] gpX, gpY, gpZ, gpVx, gpVy, gpVz;
   private boolean closed;
 
   private YapsWorld(
@@ -96,6 +105,25 @@ public final class YapsWorld implements AutoCloseable {
       final SeasonFieldProvider fieldProvider,
       final @Nullable NativePhysicsBridge nativeBridge,
       final int robotCount) {
+    this(config, fieldProvider, nativeBridge, robotCount, 0, 0.075);
+  }
+
+  private YapsWorld(
+      final RobotSimulationConfig config,
+      final SeasonFieldProvider fieldProvider,
+      final @Nullable NativePhysicsBridge nativeBridge,
+      final int robotCount,
+      final int gamePieceCount,
+      final double gamePieceRadiusMeters) {
+    this.gamePieceCount = gamePieceCount;
+    this.gamePieceRadiusMeters = gamePieceRadiusMeters;
+    this.gpActive = new boolean[gamePieceCount];
+    this.gpX = new double[gamePieceCount];
+    this.gpY = new double[gamePieceCount];
+    this.gpZ = new double[gamePieceCount];
+    this.gpVx = new double[gamePieceCount];
+    this.gpVy = new double[gamePieceCount];
+    this.gpVz = new double[gamePieceCount];
     this.config = config;
     this.robotCount = robotCount;
     this.extraX = new double[robotCount];
@@ -477,6 +505,15 @@ public final class YapsWorld implements AutoCloseable {
       robotQx = chassis.quaternionX();
       robotQy = chassis.quaternionY();
       robotQz = chassis.quaternionZ();
+      for (int i = 0; i < gamePieceCount; i++) {
+        int bi = robotCount + i;
+        if (bi < nativeBridge.bodyCount()) {
+          RigidBodySnapshot g = nativeBridge.readBodySnapshot(bi);
+          gpX[i] = g.positionXMeters();
+          gpY[i] = g.positionYMeters();
+          gpZ[i] = g.positionZMeters();
+        }
+      }
     }
 
     AdvantageScopePoseBridge.TelemetryPose bluePose =
@@ -798,5 +835,174 @@ public final class YapsWorld implements AutoCloseable {
       throw new IllegalArgumentException(fieldName + " must be finite");
     }
     return value;
+  }
+
+  /** Creates a multi-robot + game-piece MuJoCo arena. */
+  public static YapsWorld createArena(
+      final RobotSimulationConfig c,
+      final Path lib,
+      final int r,
+      final int g,
+      final double rad,
+      final double mass,
+      final List<ArenaObstacle> obs) {
+    validateRobotCount(r);
+    var prov = resolveFieldProvider(c.seasonFieldIdentifier());
+    var nc =
+        new SimulationWorldConfig(
+            SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
+            SUBSTEP_SECONDS,
+            c.deterministicSeed(),
+            Math.max(64, r + g + 16),
+            32);
+    var br = NativePhysicsBridge.open(lib, nc);
+    try {
+      br.loadMjcf(buildArenaMjcf(c.chassisMassKilograms(), prov.manifest(), r, g, rad, mass, obs));
+      return new YapsWorld(c, prov, br, r, g, rad);
+    } catch (RuntimeException ex) {
+      br.close();
+      throw ex;
+    }
+  }
+
+  /** Creates a headless arena. */
+  public static YapsWorld createHeadlessArena(
+      final RobotSimulationConfig c, final int r, final int g, final double rad) {
+    validateRobotCount(r);
+    return new YapsWorld(c, resolveFieldProvider(c.seasonFieldIdentifier()), null, r, g, rad);
+  }
+
+  /** Returns game piece radius. */
+  public double gamePieceRadiusMeters() {
+    return gamePieceRadiusMeters;
+  }
+
+  /** Returns game piece capacity. */
+  public int gamePieceCount() {
+    return gamePieceCount;
+  }
+
+  /** Returns whether game piece is active. */
+  public boolean isGamePieceActive(final int i) {
+    return i >= 0 && i < gamePieceCount && gpActive[i];
+  }
+
+  /** Places a game piece in play. */
+  public void setGamePiecePose(
+      final int i, final double x, final double y, final double z, final boolean zv) {
+    if (i < 0 || i >= gamePieceCount) throw new IllegalArgumentException("gp: " + i);
+    gpActive[i] = true;
+    gpX[i] = x;
+    gpY[i] = y;
+    gpZ[i] = z;
+    if (zv) {
+      gpVx[i] = 0;
+      gpVy[i] = 0;
+      gpVz[i] = 0;
+    }
+    if (nativeBridge != null) nativeBridge.setBodyPose(robotCount + i, x, y, z, 1, 0, 0, 0, zv);
+  }
+
+  /** Launches a game piece with 3D velocity. */
+  public void launchGamePiece(
+      final int i,
+      final double x,
+      final double y,
+      final double z,
+      final double vx,
+      final double vy,
+      final double vz) {
+    setGamePiecePose(i, x, y, z, false);
+    gpVx[i] = vx;
+    gpVy[i] = vy;
+    gpVz[i] = vz;
+    if (nativeBridge != null) nativeBridge.setBodyVelocity(robotCount + i, vx, vy, vz, 0, 0, 0);
+  }
+
+  /** Parks a held game piece off-field. */
+  public void parkGamePiece(final int i) {
+    if (i < 0 || i >= gamePieceCount) return;
+    gpActive[i] = false;
+    double px = -12.0 - 0.45 * (i % 20), py = -12.0 - 0.45 * Math.floorDiv(i, 20), pz = -4.85;
+    gpX[i] = px;
+    gpY[i] = py;
+    gpZ[i] = pz;
+    gpVx[i] = 0;
+    gpVy[i] = 0;
+    gpVz[i] = 0;
+    if (nativeBridge != null)
+      nativeBridge.setBodyPose(robotCount + i, px, py, pz, 1, 0, 0, 0, true);
+  }
+
+  /** Returns Blue-origin pose of a game piece. */
+  public AdvantageScopePoseBridge.TelemetryPose gamePiecePoseBlueOrigin(final int i) {
+    return new AdvantageScopePoseBridge.TelemetryPose(gpX[i], gpY[i], gpZ[i], 1, 0, 0, 0);
+  }
+
+  /** Returns active Blue-origin game-piece poses. */
+  public List<AdvantageScopePoseBridge.TelemetryPose> activeGamePiecePosesBlueOrigin() {
+    var o = new ArrayList<AdvantageScopePoseBridge.TelemetryPose>();
+    for (int i = 0; i < gamePieceCount; i++) if (gpActive[i]) o.add(gamePiecePoseBlueOrigin(i));
+    return o;
+  }
+
+  /** Returns active Center-origin game-piece poses. */
+  public List<AdvantageScopePoseBridge.TelemetryPose> activeGamePiecePosesCenterOrigin() {
+    return activeGamePiecePosesBlueOrigin().stream().map(poseBridge::toCenterOrigin).toList();
+  }
+
+  /** Returns all robot Blue-origin poses. */
+  public List<AdvantageScopePoseBridge.TelemetryPose> allRobotPosesBlueOrigin() {
+    var o = new ArrayList<AdvantageScopePoseBridge.TelemetryPose>(robotCount);
+    for (int i = 0; i < robotCount; i++) o.add(robotPoseBlueOrigin(i));
+    return o;
+  }
+
+  /** Returns all robot Center-origin poses. */
+  public List<AdvantageScopePoseBridge.TelemetryPose> allRobotPosesCenterOrigin() {
+    return allRobotPosesBlueOrigin().stream().map(poseBridge::toCenterOrigin).toList();
+  }
+
+  private static String buildArenaMjcf(
+      final double massKg,
+      final SeasonFieldManifest m,
+      final int rCount,
+      final int gpCount,
+      final double gpR,
+      final double gpMass,
+      final List<ArenaObstacle> obs) {
+    String base = buildRobotArenaMjcf(massKg, m, rCount);
+    var sb = new StringBuilder(base.length() + gpCount * 140);
+    sb.append(base, 0, base.length() - "</worldbody></mujoco>".length());
+    sb.append(
+        "<geom name=\"parking_floor\" type=\"box\" pos=\"-20 -20 -5.0\" size=\"18 18 0.05\"/>");
+    if (obs != null)
+      for (int k = 0; k < obs.size(); k++) {
+        var o = obs.get(k);
+        sb.append(
+            String.format(
+                Locale.ROOT,
+                "<geom name=\"obs_%d\" type=\"box\" pos=\"%.3f %.3f %.3f\" size=\"%.3f %.3f %.3f\"/>",
+                k,
+                0.5 * (o.minX() + o.maxX()),
+                0.5 * (o.minY() + o.maxY()),
+                0.5 * o.heightMeters(),
+                0.5 * (o.maxX() - o.minX()),
+                0.5 * (o.maxY() - o.minY()),
+                0.5 * o.heightMeters()));
+      }
+    for (int i = 0; i < gpCount; i++)
+      sb.append(
+          String.format(
+              Locale.ROOT,
+              "<body name=\"fuel_%d\" pos=\"%.3f %.3f -4.85\"><freejoint/>"
+                  + "<geom type=\"sphere\" size=\"%.4f\" mass=\"%.4f\""
+                  + " friction=\"0.45 0.005 0.005\" solref=\"0.015 0.72\" solimp=\"0.9 0.95 0.001\"/></body>",
+              i,
+              -12.0 - 0.45 * (i % 20),
+              -12.0 - 0.45 * Math.floorDiv(i, 20),
+              gpR,
+              gpMass));
+    return sb.append("</worldbody></mujoco>").toString();
   }
 }
