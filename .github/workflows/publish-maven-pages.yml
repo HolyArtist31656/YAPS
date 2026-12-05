@@ -14,8 +14,101 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+env:
+  MUJOCO_VERSION: "4.1.0"
+  YAPS_VERSION: "0.1.0-SNAPSHOT"
+
 jobs:
+  build-native-zips:
+    name: Package Native Zip (${{ matrix.classifier }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            classifier: linuxx86-64
+            zip_dir: linux/x86-64/shared
+          - os: ubuntu-24.04-arm
+            classifier: linuxarm64
+            zip_dir: linux/arm64/shared
+          - os: windows-latest
+            classifier: windowsx86-64
+            zip_dir: windows/x86-64/shared
+          - os: macos-15
+            classifier: osxuniversal
+            zip_dir: osx/universal/shared
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download MuJoCo 4.1.0 SDK (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p third_party/mujoco
+          if [ "${{ matrix.classifier }}" = "linuxarm64" ]; then
+            ASSET="mujoco-${MUJOCO_VERSION}-linux-aarch64.tar.gz"
+          else
+            ASSET="mujoco-${MUJOCO_VERSION}-linux-x86_64.tar.gz"
+          fi
+          curl -fsSL "https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/${ASSET}" -o mujoco.tar.gz
+          tar -xzf mujoco.tar.gz -C third_party/mujoco --strip-components=1
+      - name: Download MuJoCo 4.1.0 SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path third_party/mujoco | Out-Null
+          $url = "https://github.com/google-deepmind/mujoco/releases/download/$env:MUJOCO_VERSION/mujoco-$env:MUJOCO_VERSION-windows-x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile mujoco.zip
+          Expand-Archive -Path mujoco.zip -DestinationPath third_party/mujoco -Force
+      - name: Download MuJoCo 4.1.0 SDK (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p third_party/mujoco
+          curl -fsSL "https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/mujoco-${MUJOCO_VERSION}-macos-universal2.dmg" -o mujoco.dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/mujoco_mnt mujoco.dmg
+          cp -R /tmp/mujoco_mnt/mujoco.framework third_party/mujoco/
+          hdiutil detach /tmp/mujoco_mnt
+      - name: Configure and Build Native Kernel
+        shell: bash
+        run: |
+          cmake -S yaps-native -B yaps-native/build             -DCMAKE_BUILD_TYPE=Release             -DYAPS_ENABLE_MUJOCO=ON             -DYAPS_MUJOCO_DIR="$PWD/third_party/mujoco"
+          cmake --build yaps-native/build --config Release
+      - name: Assemble GradleRIO Native Zip (yaps_native + MuJoCo)
+        shell: bash
+        env:
+          CLASSIFIER: ${{ matrix.classifier }}
+        run: |
+          STAGE="native-stage/${{ matrix.zip_dir }}"
+          mkdir -p "$STAGE" dist
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp yaps-native/build/Release/yaps_native.dll "$STAGE/"
+            find third_party/mujoco -name 'mujoco.dll' -exec cp {} "$STAGE/" \;
+          elif [ "${{ runner.os }}" = "macOS" ]; then
+            cp yaps-native/build/libyaps_native.dylib "$STAGE/"
+            cp -R third_party/mujoco/mujoco.framework "$STAGE/"
+          else
+            cp yaps-native/build/libyaps_native.so "$STAGE/"
+            cp -P third_party/mujoco/lib/libmujoco.so* "$STAGE/"
+          fi
+          python3 - <<'PY'
+          import os, zipfile
+          zip_name = f"dist/yaps-native-{os.environ['YAPS_VERSION']}-{os.environ['CLASSIFIER']}.zip"
+          with zipfile.ZipFile(zip_name, "w", zipfile.ZIP_DEFLATED) as zf:
+              for root, _, files in os.walk("native-stage"):
+                  for fn in files:
+                      full = os.path.join(root, fn)
+                      zf.write(full, os.path.relpath(full, "native-stage"))
+          print("Built", zip_name)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yaps-native-zip-${{ matrix.classifier }}
+          path: dist/yaps-native-*.zip
+          if-no-files-found: error
+
   publish-pages:
+    needs: build-native-zips
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
@@ -29,10 +122,40 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.4.1
-      - name: Publish Maven artifacts to build/pages-repo
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: yaps-native-zip-*
+          path: native-zips
+          merge-multiple: true
+      - name: Publish Maven Java & 4-OS Native Artifacts to build/pages-repo
         run: |
           gradle publishAllPublicationsToPagesRepository -x test
-          printf '<!doctype html><title>YAPS Maven</title><h1>YAPS Maven Repository</h1><p>Base URL: <code>maven/releases/</code></p>\n' > build/pages-repo/index.html
+          NATIVE_DIR="build/pages-repo/maven/releases/yaps/yaps-native/${YAPS_VERSION}"
+          mkdir -p "$NATIVE_DIR" build/pages-repo/vendordeps
+          cp native-zips/yaps-native-*.zip "$NATIVE_DIR/"
+          cp vendordep/YAPS.json build/pages-repo/vendordeps/YAPS.json
+          cat <<POM > "${NATIVE_DIR}/yaps-native-${YAPS_VERSION}.pom"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>yaps</groupId>
+            <artifactId>yaps-native</artifactId>
+            <version>${YAPS_VERSION}</version>
+            <packaging>pom</packaging>
+          </project>
+          POM
+          python3 - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          d = Path(f"build/pages-repo/maven/releases/yaps/yaps-native/{os.environ['YAPS_VERSION']}")
+          for p in sorted(d.iterdir()):
+              if p.is_file() and p.suffix in {".zip", ".pom"}:
+                  data = p.read_bytes()
+                  p.with_name(p.name + ".sha256").write_text(hashlib.sha256(data).hexdigest())
+                  p.with_name(p.name + ".sha1").write_text(hashlib.sha1(data).hexdigest())
+          PY
+          printf '<!doctype html><title>YAPS Maven</title><h1>YAPS Maven Repository</h1><p>Maven URL: <code>maven/releases/</code> | Vendordep: <code>vendordeps/YAPS.json</code></p>
+' > build/pages-repo/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

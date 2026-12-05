@@ -5,9 +5,10 @@
   "frcYear": "2027",
   "uuid": "9c6f8e20-7d4b-4b6e-a4b7-2c9d6e7f8a10",
   "mavenUrls": [
+    "https://holyartist31656.github.io/YAPS/maven/releases",
     "https://cdn.yassrobotics.com/maven"
   ],
-  "jsonUrl": "https://cdn.yassrobotics.com/vendordeps/YAPS.json",
+  "jsonUrl": "https://holyartist31656.github.io/YAPS/vendordeps/YAPS.json",
   "javaDependencies": [
     {
       "groupId": "yaps",

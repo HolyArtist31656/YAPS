@@ -74,6 +74,12 @@ public final class YapsNativeLoader {
         return Optional.of(candidate);
       }
     }
+    for (String relDir : new String[] {"build/jni/release", "build/jni/debug"}) {
+      Path candidate = Path.of(relDir, fileName);
+      if (Files.isRegularFile(candidate)) {
+        return Optional.of(candidate.toAbsolutePath());
+      }
+    }
     return Optional.empty();
   }
 }
