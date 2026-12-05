@@ -107,6 +107,9 @@ public final class YapsWorld implements AutoCloseable {
   private final double gamePieceRadiusMeters;
   private final boolean[] gpActive;
   private final double[] gpX, gpY, gpZ, gpVx, gpVy, gpVz;
+  private final List<AdvantageScopePoseBridge.TelemetryPose> flexPanels = new ArrayList<>();
+  private double[] flexRestX = new double[0], flexRestY = new double[0];
+  private double maxPerimFlexM, maxFunnelFlexDeg;
   private boolean closed;
 
   private YapsWorld(
@@ -523,6 +526,42 @@ public final class YapsWorld implements AutoCloseable {
           gpZ[i] = g.positionZMeters();
         }
       }
+      flexPanels.clear();
+      int fStart = robotCount + gamePieceCount, fN = Math.max(0, nativeBridge.bodyCount() - fStart);
+      if (flexRestX.length != fN) {
+        flexRestX = new double[fN];
+        flexRestY = new double[fN];
+        for (int k = 0; k < fN; k++) {
+          var b = nativeBridge.readBodySnapshot(fStart + k);
+          flexRestX[k] = b.positionXMeters();
+          flexRestY[k] = b.positionYMeters();
+        }
+      }
+      double mp = 0.0, mf = 0.0;
+      for (int k = 0; k < fN; k++) {
+        var b = nativeBridge.readBodySnapshot(fStart + k);
+        flexPanels.add(
+            new AdvantageScopePoseBridge.TelemetryPose(
+                b.positionXMeters(),
+                b.positionYMeters(),
+                b.positionZMeters(),
+                b.quaternionW(),
+                b.quaternionX(),
+                b.quaternionY(),
+                b.quaternionZ()));
+        if (k < 4)
+          mp =
+              Math.max(
+                  mp,
+                  Math.hypot(
+                      b.positionXMeters() - flexRestX[k], b.positionYMeters() - flexRestY[k]));
+        else
+          mf =
+              Math.max(
+                  mf, Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(b.quaternionW())))));
+      }
+      maxPerimFlexM = mp;
+      maxFunnelFlexDeg = mf;
     }
 
     AdvantageScopePoseBridge.TelemetryPose bluePose =
@@ -1170,5 +1209,32 @@ public final class YapsWorld implements AutoCloseable {
       }
     }
     return count;
+  }
+
+  /**
+   * Returns live Blue-origin poses of all flexing perimeter walls, Hub funnel panels, and nets.
+   *
+   * @return flexing panel poses
+   */
+  public List<AdvantageScopePoseBridge.TelemetryPose> flexingFieldPanelPosesBlueOrigin() {
+    return List.copyOf(flexPanels);
+  }
+
+  /**
+   * Returns current peak perimeter wall elastic deflection in meters.
+   *
+   * @return peak perimeter flex in meters
+   */
+  public double maxPerimeterFlexMeters() {
+    return maxPerimFlexM;
+  }
+
+  /**
+   * Returns current peak Hub funnel/net hinge deflection in degrees.
+   *
+   * @return peak funnel flex in degrees
+   */
+  public double maxFunnelFlexDegrees() {
+    return maxFunnelFlexDeg;
   }
 }
