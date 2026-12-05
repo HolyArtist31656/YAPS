@@ -189,21 +189,6 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
    * @param poses poses
    * @return Pose3d array
    */
-  private static Pose3d toFloorAlignedRobotPose3d(
-      final AdvantageScopePoseBridge.TelemetryPose pose) {
-    Pose3d raw = toPose3d(pose);
-    return new Pose3d(raw.getX(), raw.getY(), raw.getZ() - WHEEL_OFFSET_M, raw.getRotation());
-  }
-
-  private static Pose3d[] toFloorAlignedRobotPose3dArray(
-      final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
-    Pose3d[] out = new Pose3d[poses.size()];
-    for (int i = 0; i < poses.size(); i++) {
-      out[i] = toFloorAlignedRobotPose3d(poses.get(i));
-    }
-    return out;
-  }
-
   public static Pose3d[] toPose3dArray(final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
     Pose3d[] out = new Pose3d[poses.size()];
     for (int i = 0; i < poses.size(); i++) out[i] = toPose3d(poses.get(i));
@@ -250,5 +235,20 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     peakMotorTempPub.close();
     activeContactsPub.close();
     mujocoNativePub.close();
+  }
+
+  private static Pose3d toFloorAlignedRobotPose3d(
+      final AdvantageScopePoseBridge.TelemetryPose pose) {
+    Pose3d raw = toPose3d(pose);
+    return new Pose3d(raw.getX(), raw.getY(), raw.getZ() - WHEEL_OFFSET_M, raw.getRotation());
+  }
+
+  private static Pose3d[] toFloorAlignedRobotPose3dArray(
+      final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
+    Pose3d[] out = new Pose3d[poses.size()];
+    for (int i = 0; i < poses.size(); i++) {
+      out[i] = toFloorAlignedRobotPose3d(poses.get(i));
+    }
+    return out;
   }
 }
