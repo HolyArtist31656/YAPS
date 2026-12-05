@@ -1080,7 +1080,7 @@ public final class YapsWorld implements AutoCloseable {
               Locale.ROOT,
               "<body name=\"fuel_%d\" pos=\"%.3f %.3f -4.85\"><freejoint/>"
                   + "<geom type=\"sphere\" size=\"%.4f\" mass=\"%.4f\""
-                  + " friction=\"0.45 0.005 0.005\" solref=\"0.015 0.72\" solimp=\"0.9 0.95 0.001\"/></body>",
+                  + " condim=\"6\" friction=\"0.55 0.015 0.035\" solref=\"0.015 0.72\" solimp=\"0.9 0.95 0.001\"/></body>",
               i,
               -12.0 - 0.45 * (i % 20),
               -12.0 - 0.45 * Math.floorDiv(i, 20),
