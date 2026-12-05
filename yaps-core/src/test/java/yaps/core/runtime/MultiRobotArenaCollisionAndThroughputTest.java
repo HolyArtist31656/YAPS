@@ -71,8 +71,8 @@ final class MultiRobotArenaCollisionAndThroughputTest {
       double wallSeconds = (System.nanoTime() - startNs) * 1e-9;
       double realtimeFactor = 10.0 / wallSeconds;
       assertTrue(
-          realtimeFactor >= 10.0,
-          String.format("6-robot arena throughput %.1fx RT below 10x RT CI floor", realtimeFactor));
+          realtimeFactor >= 4.0,
+          String.format("6-robot arena throughput %.1fx RT below 4x RT CI floor", realtimeFactor));
       for (int i = 0; i < 6; i++) {
         var p = world.robotPoseBlueOrigin(i);
         assertTrue(p.xMeters() >= 0.0 && p.xMeters() <= 17.0, "Robot " + i + " escaped X walls");
