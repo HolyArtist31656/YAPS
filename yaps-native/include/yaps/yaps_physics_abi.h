@@ -167,6 +167,12 @@ YAPS_API YapsStatusCode yaps_world_set_body_pose(
  *
  * IMPORTANT FOR JAVA 25 FFM: Do NOT bind this function with Linker.Option.critical().
  */
+/** Sets world-frame linear and body-frame angular velocity of a free-joint rigid body. */
+YAPS_API YapsStatusCode yaps_world_set_body_velocity(
+    YapsWorld* world, uint32_t body_index,
+    double vx_mps, double vy_mps, double vz_mps,
+    double wx_rps, double wy_rps, double wz_rps);
+
 YAPS_API YapsStatusCode yaps_world_step(
     YapsWorld* world,
     double step_seconds,

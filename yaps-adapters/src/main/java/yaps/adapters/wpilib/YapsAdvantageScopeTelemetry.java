@@ -17,6 +17,7 @@ import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.networktables.StructArrayPublisher;
 import org.wpilib.networktables.StructPublisher;
 import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
+import yaps.core.runtime.YapsWorld;
 import yaps.core.runtime.YapsWorldSnapshot;
 import yaps.core.sensors.AdvantageScopePoseBridge;
 
@@ -29,6 +30,11 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   private final StructPublisher<Pose3d> robotPoseCenterPub;
   private final StructPublisher<Pose3d> robotPoseBluePub;
   private final StructArrayPublisher<Pose3d> projectilesPub;
+  private final StructArrayPublisher<Pose3d> projectilesBluePub;
+  private final StructArrayPublisher<Pose3d> robotPosesCenterPub;
+  private final StructArrayPublisher<Pose3d> robotPosesBluePub;
+  private final StructArrayPublisher<Pose3d> gamePiecesCenterPub;
+  private final StructArrayPublisher<Pose3d> gamePiecesBluePub;
   private final DoublePublisher batteryVoltsPub;
   private final DoublePublisher supplyCurrentPub;
   private final DoublePublisher peakMotorTempPub;
@@ -40,6 +46,14 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     this.robotPoseCenterPub = table.getStructTopic("RobotPose", Pose3d.struct).publish();
     this.robotPoseBluePub = table.getStructTopic("RobotPoseBlueOrigin", Pose3d.struct).publish();
     this.projectilesPub = table.getStructArrayTopic("Projectiles", Pose3d.struct).publish();
+    this.projectilesBluePub =
+        table.getStructArrayTopic("ProjectilesBlueOrigin", Pose3d.struct).publish();
+    this.robotPosesCenterPub = table.getStructArrayTopic("RobotPoses", Pose3d.struct).publish();
+    this.robotPosesBluePub =
+        table.getStructArrayTopic("RobotPosesBlueOrigin", Pose3d.struct).publish();
+    this.gamePiecesCenterPub = table.getStructArrayTopic("GamePieces", Pose3d.struct).publish();
+    this.gamePiecesBluePub =
+        table.getStructArrayTopic("GamePiecesBlueOrigin", Pose3d.struct).publish();
     this.batteryVoltsPub = table.getDoubleTopic("BatteryVoltageVolts").publish();
     this.supplyCurrentPub = table.getDoubleTopic("SupplyCurrentAmps").publish();
     this.peakMotorTempPub = table.getDoubleTopic("PeakMotorTempCelsius").publish();
@@ -81,7 +95,8 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     Objects.requireNonNull(snapshot, "snapshot must not be null");
     robotPoseCenterPub.set(toCenterOriginPose3d(snapshot));
     robotPoseBluePub.set(toBlueOriginPose3d(snapshot));
-    projectilesPub.set(toProjectilePoses3d(snapshot));
+    projectilesPub.set(toCenterOriginProjectilePoses3d(snapshot));
+    projectilesBluePub.set(toProjectilePoses3d(snapshot));
     batteryVoltsPub.set(snapshot.batteryVoltageVolts());
     supplyCurrentPub.set(snapshot.totalSupplyCurrentAmps());
     peakMotorTempPub.set(snapshot.peakMotorWindingTempCelsius());
@@ -142,11 +157,64 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     return poses;
   }
 
+  /**
+   * Publishes arena telemetry.
+   *
+   * @param world world
+   * @param snapshot snapshot
+   */
+  public void publishArena(final YapsWorld world, final YapsWorldSnapshot snapshot) {
+    publish(snapshot);
+    robotPosesCenterPub.set(toPose3dArray(world.allRobotPosesCenterOrigin()));
+    robotPosesBluePub.set(toPose3dArray(world.allRobotPosesBlueOrigin()));
+    gamePiecesCenterPub.set(toPose3dArray(world.activeGamePiecePosesCenterOrigin()));
+    gamePiecesBluePub.set(toPose3dArray(world.activeGamePiecePosesBlueOrigin()));
+  }
+
+  /**
+   * Converts poses to Pose3d[].
+   *
+   * @param poses poses
+   * @return Pose3d array
+   */
+  public static Pose3d[] toPose3dArray(final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
+    Pose3d[] out = new Pose3d[poses.size()];
+    for (int i = 0; i < poses.size(); i++) out[i] = toPose3d(poses.get(i));
+    return out;
+  }
+
+  /**
+   * Converts projectiles to Center-origin Pose3d[].
+   *
+   * @param snapshot snapshot
+   * @return Pose3d array
+   */
+  public static Pose3d[] toCenterOriginProjectilePoses3d(final YapsWorldSnapshot snapshot) {
+    double dx =
+        snapshot.robotPoseCenterOrigin().xMeters() - snapshot.robotPoseBlueOrigin().xMeters();
+    double dy =
+        snapshot.robotPoseCenterOrigin().yMeters() - snapshot.robotPoseBlueOrigin().yMeters();
+    Pose3d[] blue = toProjectilePoses3d(snapshot);
+    Pose3d[] out = new Pose3d[blue.length];
+    for (int i = 0; i < blue.length; i++) {
+      var tr = blue[i].getTranslation();
+      out[i] =
+          new Pose3d(
+              new Translation3d(tr.getX() + dx, tr.getY() + dy, tr.getZ()), blue[i].getRotation());
+    }
+    return out;
+  }
+
   @Override
   public void close() {
     robotPoseCenterPub.close();
     robotPoseBluePub.close();
     projectilesPub.close();
+    projectilesBluePub.close();
+    robotPosesCenterPub.close();
+    robotPosesBluePub.close();
+    gamePiecesCenterPub.close();
+    gamePiecesBluePub.close();
     batteryVoltsPub.close();
     supplyCurrentPub.close();
     peakMotorTempPub.close();
