@@ -549,7 +549,17 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     }
   }
 
-  /** Sets body linear/angular velocity. */
+  /**
+   * Sets body velocity.
+   *
+   * @param bodyIndex body index
+   * @param vx vx
+   * @param vy vy
+   * @param vz vz
+   * @param wx wx
+   * @param wy wy
+   * @param wz wz
+   */
   public void setBodyVelocity(
       final int bodyIndex,
       final double vx,

@@ -157,7 +157,12 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     return poses;
   }
 
-  /** Publishes snapshot, all arena robots, and active game pieces. */
+  /**
+   * Publishes arena telemetry.
+   *
+   * @param world world
+   * @param snapshot snapshot
+   */
   public void publishArena(final YapsWorld world, final YapsWorldSnapshot snapshot) {
     publish(snapshot);
     robotPosesCenterPub.set(toPose3dArray(world.allRobotPosesCenterOrigin()));
@@ -166,14 +171,24 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     gamePiecesBluePub.set(toPose3dArray(world.activeGamePiecePosesBlueOrigin()));
   }
 
-  /** Converts telemetry poses to a WPILib Pose3d array. */
+  /**
+   * Converts poses to Pose3d[].
+   *
+   * @param poses poses
+   * @return Pose3d array
+   */
   public static Pose3d[] toPose3dArray(final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
     Pose3d[] out = new Pose3d[poses.size()];
     for (int i = 0; i < poses.size(); i++) out[i] = toPose3d(poses.get(i));
     return out;
   }
 
-  /** Converts active projectiles to Center-origin Pose3d array. */
+  /**
+   * Converts projectiles to Center-origin Pose3d[].
+   *
+   * @param snapshot snapshot
+   * @return Pose3d array
+   */
   public static Pose3d[] toCenterOriginProjectilePoses3d(final YapsWorldSnapshot snapshot) {
     double dx =
         snapshot.robotPoseCenterOrigin().xMeters() - snapshot.robotPoseBlueOrigin().xMeters();

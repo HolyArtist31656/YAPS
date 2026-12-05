@@ -90,7 +90,15 @@ public final class YapsWorld implements AutoCloseable {
   private final double[] extraTargetVy;
   private final double[] extraTargetOmega;
 
-  /** Static arena box obstacle. */
+  /**
+   * Static arena box obstacle.
+   *
+   * @param minX minX
+   * @param minY minY
+   * @param maxX maxX
+   * @param maxY maxY
+   * @param heightMeters height
+   */
   public record ArenaObstacle(
       double minX, double minY, double maxX, double maxY, double heightMeters) {}
 
@@ -837,7 +845,18 @@ public final class YapsWorld implements AutoCloseable {
     return value;
   }
 
-  /** Creates a multi-robot + game-piece MuJoCo arena. */
+  /**
+   * Creates a multi-robot + game-piece arena.
+   *
+   * @param c config
+   * @param lib native lib
+   * @param r robot count
+   * @param g game piece count
+   * @param rad radius
+   * @param mass mass
+   * @param obs obstacles
+   * @return world
+   */
   public static YapsWorld createArena(
       final RobotSimulationConfig c,
       final Path lib,
@@ -865,29 +884,58 @@ public final class YapsWorld implements AutoCloseable {
     }
   }
 
-  /** Creates a headless arena. */
+  /**
+   * Creates a headless arena.
+   *
+   * @param c config
+   * @param r robot count
+   * @param g game piece count
+   * @param rad radius
+   * @return world
+   */
   public static YapsWorld createHeadlessArena(
       final RobotSimulationConfig c, final int r, final int g, final double rad) {
     validateRobotCount(r);
     return new YapsWorld(c, resolveFieldProvider(c.seasonFieldIdentifier()), null, r, g, rad);
   }
 
-  /** Returns game piece radius. */
+  /**
+   * Returns game piece radius.
+   *
+   * @return radius
+   */
   public double gamePieceRadiusMeters() {
     return gamePieceRadiusMeters;
   }
 
-  /** Returns game piece capacity. */
+  /**
+   * Returns game piece capacity.
+   *
+   * @return capacity
+   */
   public int gamePieceCount() {
     return gamePieceCount;
   }
 
-  /** Returns whether game piece is active. */
+  /**
+   * Returns whether game piece is active.
+   *
+   * @param i index
+   * @return active
+   */
   public boolean isGamePieceActive(final int i) {
     return i >= 0 && i < gamePieceCount && gpActive[i];
   }
 
-  /** Places a game piece in play. */
+  /**
+   * Places a game piece in play.
+   *
+   * @param i index
+   * @param x x
+   * @param y y
+   * @param z z
+   * @param zv zero velocity
+   */
   public void setGamePiecePose(
       final int i, final double x, final double y, final double z, final boolean zv) {
     if (i < 0 || i >= gamePieceCount) throw new IllegalArgumentException("gp: " + i);
@@ -903,7 +951,17 @@ public final class YapsWorld implements AutoCloseable {
     if (nativeBridge != null) nativeBridge.setBodyPose(robotCount + i, x, y, z, 1, 0, 0, 0, zv);
   }
 
-  /** Launches a game piece with 3D velocity. */
+  /**
+   * Launches a game piece.
+   *
+   * @param i index
+   * @param x x
+   * @param y y
+   * @param z z
+   * @param vx vx
+   * @param vy vy
+   * @param vz vz
+   */
   public void launchGamePiece(
       final int i,
       final double x,
@@ -919,7 +977,11 @@ public final class YapsWorld implements AutoCloseable {
     if (nativeBridge != null) nativeBridge.setBodyVelocity(robotCount + i, vx, vy, vz, 0, 0, 0);
   }
 
-  /** Parks a held game piece off-field. */
+  /**
+   * Parks a held game piece.
+   *
+   * @param i index
+   */
   public void parkGamePiece(final int i) {
     if (i < 0 || i >= gamePieceCount) return;
     gpActive[i] = false;
@@ -934,31 +996,52 @@ public final class YapsWorld implements AutoCloseable {
       nativeBridge.setBodyPose(robotCount + i, px, py, pz, 1, 0, 0, 0, true);
   }
 
-  /** Returns Blue-origin pose of a game piece. */
+  /**
+   * Returns Blue-origin pose.
+   *
+   * @param i index
+   * @return pose
+   */
   public AdvantageScopePoseBridge.TelemetryPose gamePiecePoseBlueOrigin(final int i) {
     return new AdvantageScopePoseBridge.TelemetryPose(gpX[i], gpY[i], gpZ[i], 1, 0, 0, 0);
   }
 
-  /** Returns active Blue-origin game-piece poses. */
+  /**
+   * Returns active Blue-origin poses.
+   *
+   * @return poses
+   */
   public List<AdvantageScopePoseBridge.TelemetryPose> activeGamePiecePosesBlueOrigin() {
     var o = new ArrayList<AdvantageScopePoseBridge.TelemetryPose>();
     for (int i = 0; i < gamePieceCount; i++) if (gpActive[i]) o.add(gamePiecePoseBlueOrigin(i));
     return o;
   }
 
-  /** Returns active Center-origin game-piece poses. */
+  /**
+   * Returns active Center-origin poses.
+   *
+   * @return poses
+   */
   public List<AdvantageScopePoseBridge.TelemetryPose> activeGamePiecePosesCenterOrigin() {
     return activeGamePiecePosesBlueOrigin().stream().map(poseBridge::toCenterOrigin).toList();
   }
 
-  /** Returns all robot Blue-origin poses. */
+  /**
+   * Returns all robot Blue-origin poses.
+   *
+   * @return poses
+   */
   public List<AdvantageScopePoseBridge.TelemetryPose> allRobotPosesBlueOrigin() {
     var o = new ArrayList<AdvantageScopePoseBridge.TelemetryPose>(robotCount);
     for (int i = 0; i < robotCount; i++) o.add(robotPoseBlueOrigin(i));
     return o;
   }
 
-  /** Returns all robot Center-origin poses. */
+  /**
+   * Returns all robot Center-origin poses.
+   *
+   * @return poses
+   */
   public List<AdvantageScopePoseBridge.TelemetryPose> allRobotPosesCenterOrigin() {
     return allRobotPosesBlueOrigin().stream().map(poseBridge::toCenterOrigin).toList();
   }
