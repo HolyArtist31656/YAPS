@@ -78,6 +78,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MethodHandle worldDestroyHandle;
   private final MethodHandle worldStepHandle;
   private final MethodHandle setBodyWrenchHandle;
+  private final MethodHandle setBodyPoseHandle;
   private final MemorySegment worldHandle;
   private final MemorySegment commandBuffer;
   private final MemorySegment bodyStateBuffer;
@@ -100,6 +101,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MethodHandle worldDestroyHandle,
       final MethodHandle worldStepHandle,
       final MethodHandle setBodyWrenchHandle,
+      final MethodHandle setBodyPoseHandle,
       final MemorySegment worldHandle,
       final boolean mujocoEnabled,
       final SimulationWorldConfig config) {
@@ -108,6 +110,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     this.worldDestroyHandle = worldDestroyHandle;
     this.worldStepHandle = worldStepHandle;
     this.setBodyWrenchHandle = setBodyWrenchHandle;
+    this.setBodyPoseHandle = setBodyPoseHandle;
     this.worldHandle = worldHandle;
     this.mujocoEnabled = mujocoEnabled;
     this.maxBodies = config.maxBodies();
@@ -176,6 +179,22 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.JAVA_DOUBLE,
                   ValueLayout.JAVA_DOUBLE));
 
+      final MethodHandle setBodyPoseHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_set_body_pose"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_BYTE));
+
       final MethodHandle stepHandle =
           linker.downcallHandle(
               lookup.findOrThrow("yaps_world_step"),
@@ -212,6 +231,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           destroyHandle,
           stepHandle,
           setBodyWrenchHandle,
+          setBodyPoseHandle,
           worldHandle,
           mujocoEnabled,
           config);
@@ -394,6 +414,55 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       }
     } catch (Throwable ex) {
       throw new IllegalStateException("Failed to invoke yaps_world_set_body_wrench", ex);
+    }
+  }
+
+  /**
+   * Teleports a free-joint rigid body in the native MuJoCo world and optionally zeroes velocity.
+   *
+   * @param bodyIndex zero-based dynamic body index
+   * @param posXMeters world X position in meters
+   * @param posYMeters world Y position in meters
+   * @param posZMeters world Z position in meters
+   * @param quatW quaternion W component
+   * @param quatX quaternion X component
+   * @param quatY quaternion Y component
+   * @param quatZ quaternion Z component
+   * @param zeroVelocity whether to zero linear and angular velocity
+   */
+  public void setBodyPose(
+      final int bodyIndex,
+      final double posXMeters,
+      final double posYMeters,
+      final double posZMeters,
+      final double quatW,
+      final double quatX,
+      final double quatY,
+      final double quatZ,
+      final boolean zeroVelocity) {
+    ensureOpen();
+    if (bodyIndex < 0) {
+      throw new IllegalArgumentException("bodyIndex must be >= 0");
+    }
+    try {
+      int status =
+          (int)
+              setBodyPoseHandle.invokeExact(
+                  worldHandle,
+                  bodyIndex,
+                  posXMeters,
+                  posYMeters,
+                  posZMeters,
+                  quatW,
+                  quatX,
+                  quatY,
+                  quatZ,
+                  (byte) (zeroVelocity ? 1 : 0));
+      if (status != 0) {
+        throw new IllegalStateException("yaps_world_set_body_pose failed with status " + status);
+      }
+    } catch (Throwable ex) {
+      throw new IllegalStateException("Failed to invoke yaps_world_set_body_pose", ex);
     }
   }
 
