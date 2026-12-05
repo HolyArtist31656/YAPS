@@ -38,6 +38,7 @@ public final class YapsWorld implements AutoCloseable {
   private static final double SUBSTEP_SECONDS = 0.001;
   private static final double GEAR_RATIO = 6.75;
   private static final double WHEEL_RADIUS_METERS = 0.0508;
+  private static final int MAX_ARENA_ROBOTS = 6;
 
   private final RobotSimulationConfig config;
   private final SeasonFieldProvider fieldProvider;
@@ -74,13 +75,42 @@ public final class YapsWorld implements AutoCloseable {
   private double lastTotalCurrentAmps;
   private double lastPeakMotorTempCelsius = AMBIENT_TEMP_CELSIUS;
   private BodyFrameImuModel.ImuSample lastImuSample;
+  private final int robotCount;
+  private final double[] extraX;
+  private final double[] extraY;
+  private final double[] extraZ;
+  private final double[] extraQw;
+  private final double[] extraQx;
+  private final double[] extraQy;
+  private final double[] extraQz;
+  private final double[] extraVx;
+  private final double[] extraVy;
+  private final double[] extraWz;
+  private final double[] extraTargetVx;
+  private final double[] extraTargetVy;
+  private final double[] extraTargetOmega;
   private boolean closed;
 
   private YapsWorld(
       final RobotSimulationConfig config,
       final SeasonFieldProvider fieldProvider,
-      final @Nullable NativePhysicsBridge nativeBridge) {
+      final @Nullable NativePhysicsBridge nativeBridge,
+      final int robotCount) {
     this.config = config;
+    this.robotCount = robotCount;
+    this.extraX = new double[robotCount];
+    this.extraY = new double[robotCount];
+    this.extraZ = new double[robotCount];
+    this.extraQw = new double[robotCount];
+    this.extraQx = new double[robotCount];
+    this.extraQy = new double[robotCount];
+    this.extraQz = new double[robotCount];
+    this.extraVx = new double[robotCount];
+    this.extraVy = new double[robotCount];
+    this.extraWz = new double[robotCount];
+    this.extraTargetVx = new double[robotCount];
+    this.extraTargetVy = new double[robotCount];
+    this.extraTargetOmega = new double[robotCount];
     this.fieldProvider = fieldProvider;
     this.nativeBridge = nativeBridge;
     this.scheduler = new SubstepSimulationScheduler();
@@ -108,6 +138,13 @@ public final class YapsWorld implements AutoCloseable {
     this.robotXMeters = 2.0;
     this.robotYMeters = 0.5 * manifest.fieldWidthMeters();
     this.robotZMeters = 0.25;
+    double[][] spawns = defaultSpawnPositions(manifest);
+    for (int i = 0; i < robotCount; i++) {
+      this.extraX[i] = spawns[i][0];
+      this.extraY[i] = spawns[i][1];
+      this.extraZ[i] = 0.25;
+      this.extraQw[i] = 1.0;
+    }
     this.lastBusVoltageVolts = battery.terminalVoltageVolts();
     this.lastImuSample =
         new BodyFrameImuModel.ImuSample(
@@ -204,8 +241,24 @@ public final class YapsWorld implements AutoCloseable {
    * @return initialized live {@link YapsWorld} instance
    */
   public static YapsWorld create(final RobotSimulationConfig config, final Path nativeLibraryPath) {
+    return createMultiRobot(config, nativeLibraryPath, 1);
+  }
+
+  /**
+   * Creates a live multi-robot YAPS simulation world (1 to 6 robots) backed by native MuJoCo 4.1.0
+   * so alliance and opponent bumper collisions resolve directly in 3D rigid-body physics.
+   *
+   * @param config validated robot simulation configuration
+   * @param nativeLibraryPath absolute path to {@code libyaps_native.so} / {@code .dll} / {@code
+   *     .dylib}
+   * @param robotCount number of simulated robots in {@code [1, 6]}
+   * @return initialized multi-robot {@link YapsWorld} instance
+   */
+  public static YapsWorld createMultiRobot(
+      final RobotSimulationConfig config, final Path nativeLibraryPath, final int robotCount) {
     Objects.requireNonNull(config, "config must not be null");
     Objects.requireNonNull(nativeLibraryPath, "nativeLibraryPath must not be null");
+    validateRobotCount(robotCount);
     SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
     SimulationWorldConfig nativeConfig =
         new SimulationWorldConfig(
@@ -216,8 +269,9 @@ public final class YapsWorld implements AutoCloseable {
             32);
     NativePhysicsBridge bridge = NativePhysicsBridge.open(nativeLibraryPath, nativeConfig);
     try {
-      bridge.loadMjcf(buildRobotArenaMjcf(config.chassisMassKilograms(), provider.manifest()));
-      return new YapsWorld(config, provider, bridge);
+      bridge.loadMjcf(
+          buildRobotArenaMjcf(config.chassisMassKilograms(), provider.manifest(), robotCount));
+      return new YapsWorld(config, provider, bridge, robotCount);
     } catch (RuntimeException ex) {
       bridge.close();
       throw ex;
@@ -231,9 +285,121 @@ public final class YapsWorld implements AutoCloseable {
    * @return initialized headless {@link YapsWorld} instance
    */
   public static YapsWorld createHeadless(final RobotSimulationConfig config) {
+    return createHeadlessMultiRobot(config, 1);
+  }
+
+  /**
+   * Creates a pure-JVM headless multi-robot YAPS simulation world (1 to 6 robots).
+   *
+   * @param config validated robot simulation configuration
+   * @param robotCount number of simulated robots in {@code [1, 6]}
+   * @return initialized headless {@link YapsWorld} instance
+   */
+  public static YapsWorld createHeadlessMultiRobot(
+      final RobotSimulationConfig config, final int robotCount) {
     Objects.requireNonNull(config, "config must not be null");
+    validateRobotCount(robotCount);
     SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
-    return new YapsWorld(config, provider, null);
+    return new YapsWorld(config, provider, null, robotCount);
+  }
+
+  /**
+   * Returns the number of active robot chassis bodies in this arena ({@code 1..6}).
+   *
+   * @return active robot count
+   */
+  public int robotCount() {
+    return robotCount;
+  }
+
+  /**
+   * Commands a world-frame holonomic velocity target for any arena robot {@code 0..robotCount-1}.
+   *
+   * @param robotIndex zero-based robot index
+   * @param vxWorldMps target world X velocity in m/s
+   * @param vyWorldMps target world Y velocity in m/s
+   * @param omegaRadPerSec target yaw angular velocity in rad/s
+   */
+  public void setRobotHolonomicDriveTarget(
+      final int robotIndex,
+      final double vxWorldMps,
+      final double vyWorldMps,
+      final double omegaRadPerSec) {
+    validateRobotIndex(robotIndex);
+    if (robotIndex == 0) {
+      setHolonomicDriveTarget(vxWorldMps, vyWorldMps, omegaRadPerSec);
+      return;
+    }
+    extraTargetVx[robotIndex] = requireFinite(vxWorldMps, "vxWorldMps");
+    extraTargetVy[robotIndex] = requireFinite(vyWorldMps, "vyWorldMps");
+    extraTargetOmega[robotIndex] = requireFinite(omegaRadPerSec, "omegaRadPerSec");
+  }
+
+  /**
+   * Synchronizes the 3D pose of any arena robot {@code 0..robotCount-1} across JVM and MuJoCo.
+   *
+   * @param robotIndex zero-based robot index
+   * @param xMeters world X position in meters
+   * @param yMeters world Y position in meters
+   * @param zMeters world Z position in meters
+   * @param yawRad world yaw angle in radians
+   * @param zeroVelocity whether to zero linear and angular velocities
+   */
+  public void setRobotPose(
+      final int robotIndex,
+      final double xMeters,
+      final double yMeters,
+      final double zMeters,
+      final double yawRad,
+      final boolean zeroVelocity) {
+    validateRobotIndex(robotIndex);
+    if (robotIndex == 0) {
+      setRobotPose(xMeters, yMeters, zMeters, yawRad, zeroVelocity);
+      return;
+    }
+    double x = requireFinite(xMeters, "xMeters");
+    double y = requireFinite(yMeters, "yMeters");
+    double z = requireFinite(zMeters, "zMeters");
+    double halfYaw = 0.5 * requireFinite(yawRad, "yawRad");
+    double qw = Math.cos(halfYaw);
+    double qz = Math.sin(halfYaw);
+    extraX[robotIndex] = x;
+    extraY[robotIndex] = y;
+    extraZ[robotIndex] = z;
+    extraQw[robotIndex] = qw;
+    extraQx[robotIndex] = 0.0;
+    extraQy[robotIndex] = 0.0;
+    extraQz[robotIndex] = qz;
+    if (zeroVelocity) {
+      extraVx[robotIndex] = 0.0;
+      extraVy[robotIndex] = 0.0;
+      extraWz[robotIndex] = 0.0;
+    }
+    if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
+      nativeBridge.setBodyPose(robotIndex, x, y, z, qw, 0.0, 0.0, qz, zeroVelocity);
+    }
+  }
+
+  /**
+   * Returns the latest Blue-origin 3D telemetry pose for the specified arena robot.
+   *
+   * @param robotIndex zero-based robot index
+   * @return Blue-origin telemetry pose
+   */
+  public AdvantageScopePoseBridge.TelemetryPose robotPoseBlueOrigin(final int robotIndex) {
+    validateRobotIndex(robotIndex);
+    if (robotIndex == 0) {
+      return new AdvantageScopePoseBridge.TelemetryPose(
+          robotXMeters, robotYMeters, robotZMeters, robotQw, robotQx, robotQy, robotQz);
+    }
+    return new AdvantageScopePoseBridge.TelemetryPose(
+        extraX[robotIndex],
+        extraY[robotIndex],
+        extraZ[robotIndex],
+        extraQw[robotIndex],
+        extraQx[robotIndex],
+        extraQy[robotIndex],
+        extraQz[robotIndex]);
   }
 
   /**
@@ -428,8 +594,19 @@ public final class YapsWorld implements AutoCloseable {
       }
       accelX = fxBody / config.chassisMassKilograms();
       nativeBridge.setBodyWrench(0, fxWorld, fyWorld, 0.0, 0.0, 0.0, tzNet);
+      double maxExtraYawTorque = maxTraction * 0.5 * config.trackWidthMeters();
+      for (int r = 1; r < robotCount; r++) {
+        double rFx = 420.0 * (extraTargetVx[r] - extraVx[r]) - 18.0 * extraVx[r];
+        double rFy = 420.0 * (extraTargetVy[r] - extraVy[r]) - 18.0 * extraVy[r];
+        double rMag = Math.hypot(rFx, rFy);
+        double rScale = rMag > maxTraction ? (maxTraction / rMag) : 1.0;
+        double rTz = 140.0 * (extraTargetOmega[r] - extraWz[r]) - 8.0 * extraWz[r];
+        rTz = Math.max(-maxExtraYawTorque, Math.min(maxExtraYawTorque, rTz));
+        nativeBridge.setBodyWrench(r, rFx * rScale, rFy * rScale, 0.0, 0.0, 0.0, rTz);
+      }
       nativeBridge.step(SUBSTEP_SECONDS);
-      if (nativeBridge.bodyCount() > 0) {
+      int bodies = nativeBridge.bodyCount();
+      if (bodies > 0) {
         RigidBodySnapshot chassis = nativeBridge.readBodySnapshot(0);
         robotXMeters = chassis.positionXMeters();
         robotYMeters = chassis.positionYMeters();
@@ -441,6 +618,19 @@ public final class YapsWorld implements AutoCloseable {
         robotVxMps = chassis.linearVelocityXMps();
         robotVyMps = chassis.linearVelocityYMps();
         robotWzRps = chassis.angularVelocityZRps();
+      }
+      for (int r = 1; r < robotCount && r < bodies; r++) {
+        RigidBodySnapshot snap = nativeBridge.readBodySnapshot(r);
+        extraX[r] = snap.positionXMeters();
+        extraY[r] = snap.positionYMeters();
+        extraZ[r] = snap.positionZMeters();
+        extraQw[r] = snap.quaternionW();
+        extraQx[r] = snap.quaternionX();
+        extraQy[r] = snap.quaternionY();
+        extraQz[r] = snap.quaternionZ();
+        extraVx[r] = snap.linearVelocityXMps();
+        extraVy[r] = snap.linearVelocityYMps();
+        extraWz[r] = snap.angularVelocityZRps();
       }
       double halfTrack = 0.5 * config.trackWidthMeters();
       if (holonomicMode) {
@@ -527,43 +717,80 @@ public final class YapsWorld implements AutoCloseable {
         .orElseThrow(() -> new IllegalArgumentException("Unknown season field: " + fieldId));
   }
 
+  private static void validateRobotCount(final int count) {
+    if (count < 1 || count > MAX_ARENA_ROBOTS) {
+      throw new IllegalArgumentException("robotCount must be in [1, " + MAX_ARENA_ROBOTS + "]");
+    }
+  }
+
+  private void validateRobotIndex(final int index) {
+    if (index < 0 || index >= robotCount) {
+      throw new IllegalArgumentException(
+          "robotIndex out of bounds: " + index + " (robotCount=" + robotCount + ")");
+    }
+  }
+
+  private static double[][] defaultSpawnPositions(final SeasonFieldManifest manifest) {
+    double l = manifest.fieldLengthMeters();
+    double hw = 0.5 * manifest.fieldWidthMeters();
+    return new double[][] {
+      {2.0, hw},
+      {2.0, Math.max(1.0, hw - 1.8)},
+      {2.0, Math.min(manifest.fieldWidthMeters() - 1.0, hw + 1.8)},
+      {Math.max(4.0, l - 2.0), hw},
+      {Math.max(4.0, l - 2.0), Math.max(1.0, hw - 1.8)},
+      {Math.max(4.0, l - 2.0), Math.min(manifest.fieldWidthMeters() - 1.0, hw + 1.8)}
+    };
+  }
+
   private static String buildRobotArenaMjcf(
-      final double chassisMassKg, final SeasonFieldManifest manifest) {
+      final double chassisMassKg, final SeasonFieldManifest manifest, final int count) {
     double halfL = 0.5 * manifest.fieldLengthMeters();
     double halfW = 0.5 * manifest.fieldWidthMeters();
-    return String.format(
-        Locale.ROOT,
-        "<mujoco model=\"yaps_world\">"
-            + "<option timestep=\"0.001\" gravity=\"0 0 -9.80665\"/>"
-            + "<worldbody>"
-            + "<geom name=\"carpet\" type=\"plane\" size=\"%.2f %.2f 0.1\""
-            + " friction=\"%.2f 0.005 0.0001\"/>"
-            + "<geom name=\"wall_blue\" type=\"box\" pos=\"-0.05 %.3f 0.50\" size=\"0.05 %.3f 0.50\"/>"
-            + "<geom name=\"wall_red\" type=\"box\" pos=\"%.3f %.3f 0.50\" size=\"0.05 %.3f 0.50\"/>"
-            + "<geom name=\"wall_south\" type=\"box\" pos=\"%.3f -0.05 0.50\" size=\"%.3f 0.05 0.50\"/>"
-            + "<geom name=\"wall_north\" type=\"box\" pos=\"%.3f %.3f 0.50\" size=\"%.3f 0.05 0.50\"/>"
-            + "<body name=\"robot_chassis\" pos=\"2.0 %.3f 0.25\">"
-            + "<freejoint/>"
-            + "<geom type=\"box\" size=\"0.35 0.35 0.15\" mass=\"%.2f\""
-            + " friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
-            + "</body>"
-            + "</worldbody>"
-            + "</mujoco>",
-        manifest.fieldLengthMeters(),
-        manifest.fieldWidthMeters(),
-        manifest.carpetFrictionCoefficient(),
-        halfW,
-        halfW,
-        manifest.fieldLengthMeters() + 0.05,
-        halfW,
-        halfW,
-        halfL,
-        halfL,
-        halfL,
-        manifest.fieldWidthMeters() + 0.05,
-        halfL,
-        halfW,
-        chassisMassKg);
+    double[][] spawns = defaultSpawnPositions(manifest);
+    StringBuilder xml = new StringBuilder(1024);
+    xml.append(
+        String.format(
+            Locale.ROOT,
+            "<mujoco model=\"yaps_world\">"
+                + "<option timestep=\"0.001\" gravity=\"0 0 -9.80665\"/>"
+                + "<worldbody>"
+                + "<geom name=\"carpet\" type=\"plane\" size=\"%.2f %.2f 0.1\""
+                + " friction=\"%.2f 0.005 0.0001\"/>"
+                + "<geom name=\"wall_blue\" type=\"box\" pos=\"-0.05 %.3f 0.50\" size=\"0.05 %.3f 0.50\"/>"
+                + "<geom name=\"wall_red\" type=\"box\" pos=\"%.3f %.3f 0.50\" size=\"0.05 %.3f 0.50\"/>"
+                + "<geom name=\"wall_south\" type=\"box\" pos=\"%.3f -0.05 0.50\" size=\"%.3f 0.05 0.50\"/>"
+                + "<geom name=\"wall_north\" type=\"box\" pos=\"%.3f %.3f 0.50\" size=\"%.3f 0.05 0.50\"/>",
+            manifest.fieldLengthMeters(),
+            manifest.fieldWidthMeters(),
+            manifest.carpetFrictionCoefficient(),
+            halfW,
+            halfW,
+            manifest.fieldLengthMeters() + 0.05,
+            halfW,
+            halfW,
+            halfL,
+            halfL,
+            halfL,
+            manifest.fieldWidthMeters() + 0.05,
+            halfL));
+    for (int i = 0; i < count; i++) {
+      String bodyName = i == 0 ? "robot_chassis" : ("robot_" + i);
+      xml.append(
+          String.format(
+              Locale.ROOT,
+              "<body name=\"%s\" pos=\"%.3f %.3f 0.25\">"
+                  + "<freejoint/>"
+                  + "<geom type=\"box\" size=\"0.35 0.35 0.15\" mass=\"%.2f\""
+                  + " friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
+                  + "</body>",
+              bodyName,
+              spawns[i][0],
+              spawns[i][1],
+              chassisMassKg));
+    }
+    xml.append("</worldbody></mujoco>");
+    return xml.toString();
   }
 
   private static double requireFinite(final double value, final String fieldName) {
