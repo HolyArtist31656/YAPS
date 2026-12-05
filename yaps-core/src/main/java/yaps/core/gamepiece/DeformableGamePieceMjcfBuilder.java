@@ -153,7 +153,7 @@ public final class DeformableGamePieceMjcfBuilder {
     return String.format(
         Locale.ROOT,
         "<mujoco model=\"yaps_deformable_gamepiece\">"
-            + "<option timestep=\"0.001\" gravity=\"0 0 -9.80665\" integrator=\"implicitfast\"/>"
+            + "<option timestep=\"0.001\" gravity=\"0 0 -9.80665\" integrator=\"Euler\"/>"
             + "<worldbody>"
             + "<geom name=\"carpet\" type=\"plane\" size=\"4 4 0.1\" friction=\"1.0 0.01 0.0005\"/>"
             + "<flexcomp name=\"foam_piece\" type=\"grid\""
