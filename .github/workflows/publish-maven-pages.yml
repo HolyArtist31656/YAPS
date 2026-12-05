@@ -154,8 +154,7 @@ jobs:
                   p.with_name(p.name + ".sha256").write_text(hashlib.sha256(data).hexdigest())
                   p.with_name(p.name + ".sha1").write_text(hashlib.sha1(data).hexdigest())
           PY
-          printf '<!doctype html><title>YAPS Maven</title><h1>YAPS Maven Repository</h1><p>Maven URL: <code>maven/releases/</code> | Vendordep: <code>vendordeps/YAPS.json</code></p>
-' > build/pages-repo/index.html
+          echo '<!doctype html><title>YAPS Maven</title><h1>YAPS Maven Repository</h1><p>Maven URL: <code>maven/releases/</code> | Vendordep: <code>vendordeps/YAPS.json</code></p>' > build/pages-repo/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
