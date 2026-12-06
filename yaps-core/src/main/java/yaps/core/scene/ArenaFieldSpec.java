@@ -8,7 +8,8 @@ import java.util.Locale;
 
 /**
  * Physical field geometry and material compliance spec (compliant perimeter walls, driveable Bump
- * ramps, and flexing polycarbonate Hub funnels) matching YACS {@code yaps-field.json}.
+ * ramps, and 6-panel hexagonal flexing polycarbonate Hub funnels) matching YACS {@code
+ * yaps-field.json}.
  *
  * @param perimeter compliant perimeter wall spec
  * @param ramps driveable 3D double-ramp Bump specs
@@ -56,7 +57,7 @@ public record ArenaFieldSpec(
       FieldMaterialPreset material) {}
 
   /**
-   * Flexing polycarbonate Hub funnel specification.
+   * Flexing hexagonal polycarbonate Hub funnel specification.
    *
    * @param name funnel name
    * @param alliance BLUE or RED
@@ -64,8 +65,8 @@ public record ArenaFieldSpec(
    * @param yCenter center Y
    * @param rimHeightM top rim Z
    * @param throatHeightM bottom throat Z
-   * @param topRadiusM top opening radius
-   * @param throatRadiusM bottom throat radius
+   * @param topRadiusM top opening apothem radius
+   * @param throatRadiusM bottom throat apothem radius
    * @param stiffnessNmPerRad hinge stiffness
    * @param dampingNmsPerRad hinge damping
    * @param material material preset
@@ -84,13 +85,14 @@ public record ArenaFieldSpec(
       FieldMaterialPreset material) {}
 
   /**
-   * Returns the official 2026 REBUILT compliant field spec.
+   * Returns the official 2026 REBUILT compliant field spec (8.07 m carpet width).
    *
    * @param fieldL field length in meters
    * @param fieldW field width in meters
    * @return 2026 REBUILT spec
    */
   public static ArenaFieldSpec rebuilt2026Default(final double fieldL, final double fieldW) {
+    double w = Math.min(fieldW, 8.07);
     var perim =
         new PerimeterSpec(2.13, 0.51, 18000.0, 900.0, 0.06, FieldMaterialPreset.POLYCARBONATE);
     var ramps =
@@ -121,31 +123,31 @@ public record ArenaFieldSpec(
                 "blue_hub_funnel",
                 "BLUE",
                 4.62,
-                0.5 * fieldW,
+                0.5 * w,
                 1.83,
                 1.25,
                 0.54,
-                0.26,
-                220.0,
-                12.0,
+                0.28,
+                140.0,
+                10.0,
                 FieldMaterialPreset.POLYCARBONATE),
             new HubFunnel(
                 "red_hub_funnel",
                 "RED",
                 fieldL - 4.62,
-                0.5 * fieldW,
+                0.5 * w,
                 1.83,
                 1.25,
                 0.54,
-                0.26,
-                220.0,
-                12.0,
+                0.28,
+                140.0,
+                10.0,
                 FieldMaterialPreset.POLYCARBONATE));
     return new ArenaFieldSpec(perim, ramps, funnels);
   }
 
   /**
-   * Appends compliant perimeter walls, 3D Bump ramps, and flexing Hub funnels to MJCF worldbody.
+   * Appends compliant perimeter walls, 3D Bump ramps, and 6-panel hexagonal Hub funnels to MJCF.
    *
    * @param sb target StringBuilder (placed after robot and game-piece bodies)
    * @param spec arena field specification
@@ -157,16 +159,18 @@ public record ArenaFieldSpec(
     if (spec == null) {
       return;
     }
+    double w = Math.min(fieldW, 8.07);
     var p = spec.perimeter();
     if (p != null) {
       double hA = 0.5 * p.allianceWallHeightM(), hS = 0.5 * p.sideWallHeightM();
-      double halfL = 0.5 * fieldL, halfW = 0.5 * fieldW;
+      double halfL = 0.5 * fieldL, halfW = 0.5 * w;
       var m = p.material();
       String jFmt =
           "<body name=\"%s\" pos=\"%.3f %.3f %.3f\"><joint type=\"slide\" axis=\"%s\""
               + " stiffness=\"%.1f\" damping=\"%.1f\" limited=\"true\" range=\"%.3f %.3f\"/>"
               + "<geom type=\"box\" size=\"%.3f %.3f %.3f\" mass=\"25\""
-              + " friction=\"%s\" solref=\"%s\" solimp=\"%s\"/></body>";
+              + " contype=\"2\" conaffinity=\"1\" friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>"
+              + "</body>";
       sb.append(
           String.format(
               Locale.ROOT,
@@ -230,7 +234,7 @@ public record ArenaFieldSpec(
               jFmt,
               "wall_north_flex",
               halfL,
-              fieldW + 0.05,
+              w + 0.05,
               hS,
               "0 1 0",
               p.stiffnessNPerM(),
@@ -282,10 +286,11 @@ public record ArenaFieldSpec(
     }
     for (HubFunnel f : spec.funnels()) {
       var al = FieldMaterialPreset.ALUMINUM;
+      boolean isBlue = f.alliance().equalsIgnoreCase("BLUE");
       sb.append(
           String.format(
               Locale.ROOT,
-              "<geom name=\"%s_base\" type=\"box\" pos=\"%.3f %.3f 0.525\" size=\"0.46 0.46 0.525\""
+              "<geom name=\"%s_base\" type=\"box\" pos=\"%.3f %.3f 0.540\" size=\"0.58 0.58 0.540\""
                   + " friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>",
               f.name(),
               f.xCenter(),
@@ -293,60 +298,71 @@ public record ArenaFieldSpec(
               al.friction(),
               al.solref(),
               al.solimp()));
+      sb.append(
+          String.format(
+              Locale.ROOT,
+              "<geom name=\"%s_top_slope\" type=\"box\" pos=\"%.3f %.3f 1.120\""
+                  + " euler=\"0 %.2f 0\" size=\"0.60 0.60 0.030\" friction=\"%s\" solref=\"%s\""
+                  + " solimp=\"%s\"/>",
+              f.name(),
+              f.xCenter(),
+              f.yCenter(),
+              isBlue ? 12.0 : -12.0,
+              al.friction(),
+              al.solref(),
+              al.solimp()));
       double midR = 0.5 * (f.topRadiusM() + f.throatRadiusM());
       double midZ = 0.5 * (f.rimHeightM() + f.throatHeightM());
       double dr = f.topRadiusM() - f.throatRadiusM(), dz = f.rimHeightM() - f.throatHeightM();
-      double phi = Math.toDegrees(Math.atan2(dr, dz)), halfSlant = 0.5 * Math.hypot(dr, dz);
-      double halfSpan = 0.5 * (f.topRadiusM() + f.throatRadiusM());
+      double phiRad = Math.atan2(dr, dz), halfSlant = 0.5 * Math.hypot(dr, dz);
+      double halfFace = midR / Math.sqrt(3.0);
       var m = f.material();
-      String[] axes = {"0 1 0", "0 1 0", "1 0 0", "1 0 0"};
-      double[][] off = {{midR, 0}, {-midR, 0}, {0, midR}, {0, -midR}};
-      String[] eul = {
-        String.format(Locale.ROOT, "0 %.4f 0", phi), String.format(Locale.ROOT, "0 %.4f 0", -phi),
-        String.format(Locale.ROOT, "%.4f 0 0", -phi), String.format(Locale.ROOT, "%.4f 0 0", phi)
-      };
-      double[][] sz = {
-        {0.012, halfSpan, halfSlant},
-        {0.012, halfSpan, halfSlant},
-        {halfSpan, 0.012, halfSlant},
-        {halfSpan, 0.012, halfSlant}
-      };
-      for (int k = 0; k < 4; k++) {
+      for (int k = 0; k < 6; k++) {
+        double alpha = Math.toRadians(30.0 + 60.0 * k);
+        double ca = Math.cos(alpha), sa = Math.sin(alpha);
+        double halfA = 0.5 * alpha, halfP = 0.5 * phiRad;
+        double qw = Math.cos(halfA) * Math.cos(halfP);
+        double qx = -Math.sin(halfA) * Math.sin(halfP);
+        double qy = Math.cos(halfA) * Math.sin(halfP);
+        double qz = Math.sin(halfA) * Math.cos(halfP);
         sb.append(
             String.format(
                 Locale.ROOT,
-                "<body name=\"%s_p%d\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\" axis=\"%s\""
-                    + " stiffness=\"%.1f\" damping=\"%.1f\" limited=\"true\" range=\"-0.09 0.09\"/>"
-                    + "<geom type=\"box\" euler=\"%s\" size=\"%.3f %.3f %.3f\" mass=\"1.8\""
-                    + " friction=\"%s\" solref=\"%s\" solimp=\"%s\"/></body>",
+                "<body name=\"%s_p%d\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\""
+                    + " axis=\"%.4f %.4f 0\" stiffness=\"%.1f\" damping=\"%.1f\""
+                    + " limited=\"true\" range=\"-6.0 6.0\"/>"
+                    + "<geom type=\"box\" quat=\"%.5f %.5f %.5f %.5f\" size=\"0.012 %.3f %.3f\""
+                    + " mass=\"1.4\" contype=\"2\" conaffinity=\"1\" friction=\"%s\""
+                    + " solref=\"%s\" solimp=\"%s\"/></body>",
                 f.name(),
                 k,
-                f.xCenter() + off[k][0],
-                f.yCenter() + off[k][1],
+                f.xCenter() + midR * ca,
+                f.yCenter() + midR * sa,
                 midZ,
-                axes[k],
+                -sa,
+                ca,
                 f.stiffnessNmPerRad(),
                 f.dampingNmsPerRad(),
-                eul[k],
-                sz[k][0],
-                sz[k][1],
-                sz[k][2],
+                qw,
+                qx,
+                qy,
+                qz,
+                halfFace,
+                halfSlant,
                 m.friction(),
                 m.solref(),
                 m.solimp()));
       }
       var nt = FieldMaterialPreset.NETTING;
-      double nx =
-          f.alliance().equalsIgnoreCase("BLUE")
-              ? f.xCenter() + f.topRadiusM() + 0.04
-              : f.xCenter() - f.topRadiusM() - 0.04;
+      double nx = isBlue ? f.xCenter() + f.topRadiusM() + 0.06 : f.xCenter() - f.topRadiusM() - 0.06;
       sb.append(
           String.format(
               Locale.ROOT,
               "<body name=\"%s_net\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\" axis=\"0 1 0\""
-                  + " stiffness=\"45.0\" damping=\"8.0\" limited=\"true\" range=\"-0.25 0.25\"/>"
-                  + "<geom type=\"box\" size=\"0.010 0.620 0.520\" mass=\"0.8\""
-                  + " friction=\"%s\" solref=\"%s\" solimp=\"%s\"/></body>",
+                  + " stiffness=\"45.0\" damping=\"8.0\" limited=\"true\" range=\"-18.0 18.0\"/>"
+                  + "<geom type=\"box\" size=\"0.012 0.620 0.520\" mass=\"0.8\""
+                  + " contype=\"2\" conaffinity=\"1\" friction=\"%s\" solref=\"%s\""
+                  + " solimp=\"%s\"/></body>",
               f.name(),
               nx,
               f.yCenter(),

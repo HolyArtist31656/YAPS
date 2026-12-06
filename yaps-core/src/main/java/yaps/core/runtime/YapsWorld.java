@@ -108,7 +108,12 @@ public final class YapsWorld implements AutoCloseable {
   private final boolean[] gpActive;
   private final double[] gpX, gpY, gpZ, gpVx, gpVy, gpVz;
   private final List<AdvantageScopePoseBridge.TelemetryPose> flexPanels = new ArrayList<>();
-  private double[] flexRestX = new double[0], flexRestY = new double[0];
+  private double[] flexRestX = new double[0],
+      flexRestY = new double[0],
+      flexRestQw = new double[0],
+      flexRestQx = new double[0],
+      flexRestQy = new double[0],
+      flexRestQz = new double[0];
   private double maxPerimFlexM, maxFunnelFlexDeg;
   private boolean closed;
 
@@ -531,10 +536,18 @@ public final class YapsWorld implements AutoCloseable {
       if (flexRestX.length != fN) {
         flexRestX = new double[fN];
         flexRestY = new double[fN];
+        flexRestQw = new double[fN];
+        flexRestQx = new double[fN];
+        flexRestQy = new double[fN];
+        flexRestQz = new double[fN];
         for (int k = 0; k < fN; k++) {
           var b = nativeBridge.readBodySnapshot(fStart + k);
           flexRestX[k] = b.positionXMeters();
           flexRestY[k] = b.positionYMeters();
+          flexRestQw[k] = b.quaternionW();
+          flexRestQx[k] = b.quaternionX();
+          flexRestQy[k] = b.quaternionY();
+          flexRestQz[k] = b.quaternionZ();
         }
       }
       double mp = 0.0, mf = 0.0;
@@ -555,10 +568,15 @@ public final class YapsWorld implements AutoCloseable {
                   mp,
                   Math.hypot(
                       b.positionXMeters() - flexRestX[k], b.positionYMeters() - flexRestY[k]));
-        else
-          mf =
-              Math.max(
-                  mf, Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(b.quaternionW())))));
+        else {
+          double dot =
+              Math.abs(
+                  b.quaternionW() * flexRestQw[k]
+                      + b.quaternionX() * flexRestQx[k]
+                      + b.quaternionY() * flexRestQy[k]
+                      + b.quaternionZ() * flexRestQz[k]);
+          mf = Math.max(mf, Math.toDegrees(2.0 * Math.acos(Math.min(1.0, dot))));
+        }
       }
       maxPerimFlexM = mp;
       maxFunnelFlexDeg = mf;
