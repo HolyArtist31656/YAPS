@@ -94,7 +94,7 @@ public record ArenaFieldSpec(
   public static ArenaFieldSpec rebuilt2026Default(final double fieldL, final double fieldW) {
     double w = Math.min(fieldW, 8.07);
     var perim =
-        new PerimeterSpec(2.13, 0.51, 18000.0, 900.0, 0.06, FieldMaterialPreset.POLYCARBONATE);
+        new PerimeterSpec(2.13, 0.51, 4500.0, 220.0, 0.08, FieldMaterialPreset.POLYCARBONATE);
     var ramps =
         List.of(
             new BumpRamp(
@@ -128,8 +128,8 @@ public record ArenaFieldSpec(
                 1.25,
                 0.54,
                 0.28,
-                140.0,
-                10.0,
+                35.0,
+                1.8,
                 FieldMaterialPreset.POLYCARBONATE),
             new HubFunnel(
                 "red_hub_funnel",
@@ -140,8 +140,8 @@ public record ArenaFieldSpec(
                 1.25,
                 0.54,
                 0.28,
-                140.0,
-                10.0,
+                35.0,
+                1.8,
                 FieldMaterialPreset.POLYCARBONATE));
     return new ArenaFieldSpec(perim, ramps, funnels);
   }
@@ -330,7 +330,7 @@ public record ArenaFieldSpec(
                 Locale.ROOT,
                 "<body name=\"%s_p%d\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\""
                     + " axis=\"%.4f %.4f 0\" stiffness=\"%.1f\" damping=\"%.1f\""
-                    + " limited=\"true\" range=\"-6.0 6.0\"/>"
+                    + " limited=\"true\" range=\"-10.0 10.0\"/>"
                     + "<geom type=\"box\" quat=\"%.5f %.5f %.5f %.5f\" size=\"0.012 %.3f %.3f\""
                     + " mass=\"1.4\" contype=\"2\" conaffinity=\"1\" friction=\"%s\""
                     + " solref=\"%s\" solimp=\"%s\"/></body>",
@@ -360,7 +360,7 @@ public record ArenaFieldSpec(
           String.format(
               Locale.ROOT,
               "<body name=\"%s_net\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\" axis=\"0 1 0\""
-                  + " stiffness=\"45.0\" damping=\"8.0\" limited=\"true\" range=\"-18.0 18.0\"/>"
+                  + " stiffness=\"12.0\" damping=\"1.2\" limited=\"true\" range=\"-22.0 22.0\"/>"
                   + "<geom type=\"box\" size=\"0.012 0.620 0.520\" mass=\"0.8\""
                   + " contype=\"2\" conaffinity=\"1\" friction=\"%s\" solref=\"%s\""
                   + " solimp=\"%s\"/></body>",

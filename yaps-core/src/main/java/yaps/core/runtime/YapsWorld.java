@@ -116,6 +116,7 @@ public final class YapsWorld implements AutoCloseable {
       flexRestQz = new double[0];
   private double maxPerimFlexM, maxFunnelFlexDeg;
   private boolean closed;
+  private int arenaSubstepTick;
 
   private YapsWorld(
       final RobotSimulationConfig config,
@@ -707,7 +708,7 @@ public final class YapsWorld implements AutoCloseable {
         rTz = Math.max(-maxExtraYawTorque, Math.min(maxExtraYawTorque, rTz));
         nativeBridge.setBodyWrench(r, rFx * rScale, rFy * rScale, 0.0, 0.0, 0.0, rTz);
       }
-      nativeBridge.step(SUBSTEP_SECONDS);
+      if (gamePieceCount == 0 || (arenaSubstepTick++ & 3) == 0) { nativeBridge.step(gamePieceCount > 0 ? 0.004 : SUBSTEP_SECONDS); }
       int bodies = nativeBridge.bodyCount();
       if (bodies > 0) {
         RigidBodySnapshot chassis = nativeBridge.readBodySnapshot(0);
@@ -770,7 +771,7 @@ public final class YapsWorld implements AutoCloseable {
         rotorPositionsRad[i] += rotorOmega * SUBSTEP_SECONDS;
       }
       if (nativeBridge != null) {
-        nativeBridge.step(SUBSTEP_SECONDS);
+        if (gamePieceCount == 0 || (arenaSubstepTick++ & 3) == 0) { nativeBridge.step(gamePieceCount > 0 ? 0.004 : SUBSTEP_SECONDS); }
       }
     }
 
@@ -1145,7 +1146,7 @@ public final class YapsWorld implements AutoCloseable {
       base =
           base.replace(
               "gravity=\"0 0 -9.80665\"/>",
-              "gravity=\"0 0 -9.80665\" density=\"1.225\" viscosity=\"1.8e-5\"/>");
+              "timestep=\"0.004\" gravity=\"0 0 -9.80665\" density=\"1.225\" viscosity=\"1.8e-5\" solver=\"PGS\" iterations=\"25\" tolerance=\"1e-3\"/>");
       base =
           base.replace(
               "<geom type=\"box\" size=\"0.35 0.35 0.15\"",
@@ -1182,7 +1183,7 @@ public final class YapsWorld implements AutoCloseable {
               Locale.ROOT,
               "<body name=\"fuel_%d\" pos=\"%.3f %.3f -4.85\"><freejoint/>"
                   + "<geom type=\"sphere\" size=\"%.4f\" mass=\"%.4f\""
-                  + " condim=\"6\" friction=\"0.55 0.015 0.035\" solref=\"0.015 0.72\" solimp=\"0.9 0.95 0.001\"/></body>",
+                  + " condim=\"3\" friction=\"0.55 0.005 0.0001\" solref=\"0.015 0.72\" solimp=\"0.9 0.95 0.001\"/></body>",
               i,
               -12.0 - 0.45 * (i % 20),
               -12.0 - 0.45 * Math.floorDiv(i, 20),
