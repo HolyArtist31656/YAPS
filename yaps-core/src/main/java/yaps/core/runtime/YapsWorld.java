@@ -708,8 +708,8 @@ public final class YapsWorld implements AutoCloseable {
         rTz = Math.max(-maxExtraYawTorque, Math.min(maxExtraYawTorque, rTz));
         nativeBridge.setBodyWrench(r, rFx * rScale, rFy * rScale, 0.0, 0.0, 0.0, rTz);
       }
-      if (gamePieceCount == 0 || (arenaSubstepTick++ % 5) == 0) {
-        nativeBridge.step(gamePieceCount > 0 ? 0.005 : SUBSTEP_SECONDS);
+      if (gamePieceCount == 0 || (arenaSubstepTick++ & 1) == 0) {
+        nativeBridge.step(gamePieceCount > 0 ? 0.002 : SUBSTEP_SECONDS);
       }
       int bodies = nativeBridge.bodyCount();
       if (bodies > 0) {
@@ -773,8 +773,8 @@ public final class YapsWorld implements AutoCloseable {
         rotorPositionsRad[i] += rotorOmega * SUBSTEP_SECONDS;
       }
       if (nativeBridge != null) {
-        if (gamePieceCount == 0 || (arenaSubstepTick++ % 5) == 0) {
-          nativeBridge.step(gamePieceCount > 0 ? 0.005 : SUBSTEP_SECONDS);
+        if (gamePieceCount == 0 || (arenaSubstepTick++ & 1) == 0) {
+          nativeBridge.step(gamePieceCount > 0 ? 0.002 : SUBSTEP_SECONDS);
         }
       }
     }
@@ -1150,9 +1150,8 @@ public final class YapsWorld implements AutoCloseable {
       base =
           base.replace(
               "timestep=\"0.001\" gravity=\"0 0 -9.80665\"/>",
-              "timestep=\"0.005\" gravity=\"0 0 -9.80665\" density=\"1.225\""
-                  + " viscosity=\"1.8e-5\" solver=\"CG\" jacobian=\"sparse\" iterations=\"15\""
-                  + " tolerance=\"1e-2\"/>");
+              "timestep=\"0.002\" gravity=\"0 0 -9.80665\" density=\"1.225\""
+                  + " viscosity=\"1.8e-5\" solver=\"Newton\" jacobian=\"sparse\" iterations=\"30\"/>");
       base =
           base.replace(
               "<geom type=\"box\" size=\"0.35 0.35 0.15\"",
