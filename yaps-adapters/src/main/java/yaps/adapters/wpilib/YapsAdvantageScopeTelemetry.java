@@ -34,6 +34,8 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   private final StructArrayPublisher<Pose3d> projectilesBluePub;
   private final StructArrayPublisher<Pose3d> robotPosesCenterPub;
   private final StructArrayPublisher<Pose3d> robotPosesBluePub;
+  private final StructArrayPublisher<Pose3d> npcRobotPosesCenterPub;
+  private final StructArrayPublisher<Pose3d> npcRobotPosesBluePub;
   private final StructArrayPublisher<Pose3d> gamePiecesCenterPub;
   private final StructArrayPublisher<Pose3d> gamePiecesBluePub;
   private final StructArrayPublisher<Pose3d> flexPanelsBluePub;
@@ -55,6 +57,9 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     this.robotPosesCenterPub = table.getStructArrayTopic("RobotPoses", Pose3d.struct).publish();
     this.robotPosesBluePub =
         table.getStructArrayTopic("RobotPosesBlueOrigin", Pose3d.struct).publish();
+    npcRobotPosesCenterPub = table.getStructArrayTopic("NpcRobotPoses", Pose3d.struct).publish();
+    npcRobotPosesBluePub =
+        table.getStructArrayTopic("NpcRobotPosesBlueOrigin", Pose3d.struct).publish();
     this.gamePiecesCenterPub = table.getStructArrayTopic("GamePieces", Pose3d.struct).publish();
     this.gamePiecesBluePub =
         table.getStructArrayTopic("GamePiecesBlueOrigin", Pose3d.struct).publish();
@@ -173,8 +178,16 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
    */
   public void publishArena(final YapsWorld world, final YapsWorldSnapshot snapshot) {
     publish(snapshot);
-    robotPosesCenterPub.set(toFloorAlignedRobotPose3dArray(world.allRobotPosesCenterOrigin()));
-    robotPosesBluePub.set(toFloorAlignedRobotPose3dArray(world.allRobotPosesBlueOrigin()));
+    var allCenter = world.allRobotPosesCenterOrigin();
+    var allBlue = world.allRobotPosesBlueOrigin();
+    robotPosesCenterPub.set(toFloorAlignedRobotPose3dArray(allCenter));
+    robotPosesBluePub.set(toFloorAlignedRobotPose3dArray(allBlue));
+    npcRobotPosesCenterPub.set(
+        toFloorAlignedRobotPose3dArray(
+            allCenter.size() > 1 ? allCenter.subList(1, allCenter.size()) : List.of()));
+    npcRobotPosesBluePub.set(
+        toFloorAlignedRobotPose3dArray(
+            allBlue.size() > 1 ? allBlue.subList(1, allBlue.size()) : List.of()));
     gamePiecesCenterPub.set(toPose3dArray(world.activeGamePiecePosesCenterOrigin()));
     gamePiecesBluePub.set(toPose3dArray(world.activeGamePiecePosesBlueOrigin()));
     flexPanelsBluePub.set(toPose3dArray(world.flexingFieldPanelPosesBlueOrigin()));
@@ -224,6 +237,8 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     projectilesBluePub.close();
     robotPosesCenterPub.close();
     robotPosesBluePub.close();
+    npcRobotPosesCenterPub.close();
+    npcRobotPosesBluePub.close();
     gamePiecesCenterPub.close();
     gamePiecesBluePub.close();
     flexPanelsBluePub.close();
