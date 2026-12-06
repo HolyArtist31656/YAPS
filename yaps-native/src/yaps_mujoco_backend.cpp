@@ -3,10 +3,12 @@
 
 #include "yaps/yaps_physics_abi.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
 #include <new>
+#include <thread>
 
 #include "yaps_fpu_guard.hpp"
 
@@ -36,6 +38,7 @@ struct YapsWorld {
 #if defined(YAPS_WITH_MUJOCO)
   mjModel* model{nullptr};
   mjData* data{nullptr};
+  mjThreadPool* thread_pool{nullptr};
 #endif
 
   ~YapsWorld() {
@@ -43,6 +46,10 @@ struct YapsWorld {
     if (data != nullptr) {
       mj_deleteData(data);
       data = nullptr;
+    }
+    if (thread_pool != nullptr) {
+      mju_threadPoolDestroy(thread_pool);
+      thread_pool = nullptr;
     }
     if (model != nullptr) {
       mj_deleteModel(model);
@@ -109,16 +116,32 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
     return YAPS_STATUS_OUT_OF_MEMORY;
   }
 
+  mjThreadPool* compiled_pool = nullptr;
+  if (compiled_model->nbody > 16) {
+    const unsigned int hw = std::thread::hardware_concurrency();
+    const int num_threads = std::clamp(static_cast<int>(hw / 2U), 1, 8);
+    if (num_threads > 1) {
+      compiled_pool = mju_threadPoolCreate(static_cast<std::size_t>(num_threads));
+      if (compiled_pool != nullptr) {
+        mju_bindThreadPool(compiled_data, compiled_pool);
+      }
+    }
+  }
+
   mj_forward(compiled_model, compiled_data);
 
   if (world->data != nullptr) {
     mj_deleteData(world->data);
+  }
+  if (world->thread_pool != nullptr) {
+    mju_threadPoolDestroy(world->thread_pool);
   }
   if (world->model != nullptr) {
     mj_deleteModel(world->model);
   }
   world->model = compiled_model;
   world->data = compiled_data;
+  world->thread_pool = compiled_pool;
   world->total_substeps = 0;
   world->simulated_time_seconds = 0.0;
   return YAPS_STATUS_OK;

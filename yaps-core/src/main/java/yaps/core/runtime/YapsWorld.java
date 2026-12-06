@@ -958,7 +958,7 @@ public final class YapsWorld implements AutoCloseable {
     var nc =
         new SimulationWorldConfig(
             SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
-            SUBSTEP_SECONDS,
+            g > 0 ? 0.002 : SUBSTEP_SECONDS,
             c.deterministicSeed(),
             Math.max(64, r + g + 48),
             32);
