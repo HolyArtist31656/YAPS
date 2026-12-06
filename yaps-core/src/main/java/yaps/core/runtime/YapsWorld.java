@@ -708,8 +708,8 @@ public final class YapsWorld implements AutoCloseable {
         rTz = Math.max(-maxExtraYawTorque, Math.min(maxExtraYawTorque, rTz));
         nativeBridge.setBodyWrench(r, rFx * rScale, rFy * rScale, 0.0, 0.0, 0.0, rTz);
       }
-      if (gamePieceCount == 0 || (arenaSubstepTick++ & 3) == 0) {
-        nativeBridge.step(gamePieceCount > 0 ? 0.004 : SUBSTEP_SECONDS);
+      if (gamePieceCount == 0 || (arenaSubstepTick++ % 5) == 0) {
+        nativeBridge.step(gamePieceCount > 0 ? 0.005 : SUBSTEP_SECONDS);
       }
       int bodies = nativeBridge.bodyCount();
       if (bodies > 0) {
@@ -773,8 +773,8 @@ public final class YapsWorld implements AutoCloseable {
         rotorPositionsRad[i] += rotorOmega * SUBSTEP_SECONDS;
       }
       if (nativeBridge != null) {
-        if (gamePieceCount == 0 || (arenaSubstepTick++ & 3) == 0) {
-          nativeBridge.step(gamePieceCount > 0 ? 0.004 : SUBSTEP_SECONDS);
+        if (gamePieceCount == 0 || (arenaSubstepTick++ % 5) == 0) {
+          nativeBridge.step(gamePieceCount > 0 ? 0.005 : SUBSTEP_SECONDS);
         }
       }
     }
@@ -1150,8 +1150,9 @@ public final class YapsWorld implements AutoCloseable {
       base =
           base.replace(
               "timestep=\"0.001\" gravity=\"0 0 -9.80665\"/>",
-              "timestep=\"0.004\" gravity=\"0 0 -9.80665\" density=\"1.225\""
-                  + " viscosity=\"1.8e-5\" solver=\"PGS\" iterations=\"25\" tolerance=\"1e-3\"/>");
+              "timestep=\"0.005\" gravity=\"0 0 -9.80665\" density=\"1.225\""
+                  + " viscosity=\"1.8e-5\" solver=\"CG\" jacobian=\"sparse\" iterations=\"15\""
+                  + " tolerance=\"1e-2\"/>");
       base =
           base.replace(
               "<geom type=\"box\" size=\"0.35 0.35 0.15\"",
@@ -1159,7 +1160,7 @@ public final class YapsWorld implements AutoCloseable {
                   + "<geom type=\"sphere\" pos=\"0.28 -0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
                   + "<geom type=\"sphere\" pos=\"-0.28 0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
                   + "<geom type=\"sphere\" pos=\"-0.28 -0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
-                  + "<geom type=\"box\" pos=\"0 0 0.03\" size=\"0.35 0.35 0.10\"");
+                  + "<geom type=\"box\" pos=\"0 0 0.03\" size=\"0.42 0.42 0.10\"");
       if (spec.perimeter() != null) {
         base = base.replaceAll("<geom name=\"wall_(blue|red|south|north)\"[^/]*/>", "");
       }

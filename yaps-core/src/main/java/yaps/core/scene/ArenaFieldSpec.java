@@ -251,7 +251,7 @@ public record ArenaFieldSpec(
     for (BumpRamp r : spec.ramps()) {
       double hr = 0.5 * r.lengthX(), th = Math.toDegrees(Math.atan2(r.crestHeightM(), hr));
       double halfSlope = 0.5 * Math.hypot(hr, r.crestHeightM()), halfW = 0.5 * r.widthY();
-      double zc = 0.5 * r.crestHeightM() - 0.015;
+      double zc = 0.5 * r.crestHeightM() - 0.002;
       var m = r.material();
       sb.append(
           String.format(
