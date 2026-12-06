@@ -57,8 +57,7 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     this.robotPosesCenterPub = table.getStructArrayTopic("RobotPoses", Pose3d.struct).publish();
     this.robotPosesBluePub =
         table.getStructArrayTopic("RobotPosesBlueOrigin", Pose3d.struct).publish();
-    npcRobotPosesCenterPub =
-        table.getStructArrayTopic("NpcRobotPoses", Pose3d.struct).publish();
+    npcRobotPosesCenterPub = table.getStructArrayTopic("NpcRobotPoses", Pose3d.struct).publish();
     npcRobotPosesBluePub =
         table.getStructArrayTopic("NpcRobotPosesBlueOrigin", Pose3d.struct).publish();
     this.gamePiecesCenterPub = table.getStructArrayTopic("GamePieces", Pose3d.struct).publish();
