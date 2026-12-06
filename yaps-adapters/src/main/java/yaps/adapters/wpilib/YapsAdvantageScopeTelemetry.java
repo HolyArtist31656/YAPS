@@ -28,7 +28,6 @@ import yaps.core.sensors.AdvantageScopePoseBridge;
 public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   private static final double WHEEL_OFFSET_M = 0.150;
 
-
   private final StructPublisher<Pose3d> robotPoseCenterPub;
   private final StructPublisher<Pose3d> robotPoseBluePub;
   private final StructArrayPublisher<Pose3d> projectilesPub;
