@@ -354,7 +354,8 @@ public record ArenaFieldSpec(
                 m.solimp()));
       }
       var nt = FieldMaterialPreset.NETTING;
-      double nx = isBlue ? f.xCenter() + f.topRadiusM() + 0.06 : f.xCenter() - f.topRadiusM() - 0.06;
+      double nx =
+          isBlue ? f.xCenter() + f.topRadiusM() + 0.06 : f.xCenter() - f.topRadiusM() - 0.06;
       sb.append(
           String.format(
               Locale.ROOT,
