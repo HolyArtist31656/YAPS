@@ -3,7 +3,9 @@
 
 #include "yaps/yaps_physics_abi.h"
 
+#include <algorithm>
 #include <cmath>
+#include <thread>
 #include <cstdint>
 #include <memory>
 #include <new>
@@ -41,7 +43,7 @@ struct YapsWorld {
   ~YapsWorld() {
 #if defined(YAPS_WITH_MUJOCO)
     if (data != nullptr) {
-      mj_deleteData(data);
+      mju_threadpool(data,0); mj_deleteData(data);
       data = nullptr;
     }
     if (model != nullptr) {
@@ -109,10 +111,10 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
     return YAPS_STATUS_OUT_OF_MEMORY;
   }
 
-  mj_forward(compiled_model, compiled_data);
+  if(compiled_model->nbody>16){int n=std::clamp(static_cast<int>(std::thread::hardware_concurrency()/2U),1,8);if(n>1)mju_threadpool(compiled_data,n);} mj_forward(compiled_model, compiled_data);
 
   if (world->data != nullptr) {
-    mj_deleteData(world->data);
+    mju_threadpool(world->data,0); mj_deleteData(world->data);
   }
   if (world->model != nullptr) {
     mj_deleteModel(world->model);
