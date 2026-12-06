@@ -1149,7 +1149,7 @@ public final class YapsWorld implements AutoCloseable {
     if (spec != null) {
       base =
           base.replace(
-              "gravity=\"0 0 -9.80665\"/>",
+              "timestep=\"0.001\" gravity=\"0 0 -9.80665\"/>",
               "timestep=\"0.004\" gravity=\"0 0 -9.80665\" density=\"1.225\""
                   + " viscosity=\"1.8e-5\" solver=\"PGS\" iterations=\"25\" tolerance=\"1e-3\"/>");
       base =
