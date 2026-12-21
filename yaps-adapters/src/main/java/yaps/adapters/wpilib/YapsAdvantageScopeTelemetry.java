@@ -38,6 +38,7 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   private final StructArrayPublisher<Pose3d> npcRobotPosesBluePub;
   private final StructArrayPublisher<Pose3d> gamePiecesCenterPub;
   private final StructArrayPublisher<Pose3d> gamePiecesBluePub;
+  private final StructArrayPublisher<Pose3d> flexPanelsCenterPub;
   private final StructArrayPublisher<Pose3d> flexPanelsBluePub;
   private final DoublePublisher maxPerimFlexMmPub;
   private final DoublePublisher maxFunnelFlexDegPub;
@@ -46,6 +47,11 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   private final DoublePublisher peakMotorTempPub;
   private final IntegerPublisher activeContactsPub;
   private final BooleanPublisher mujocoNativePub;
+
+  private boolean centerOriginOnly;
+  private boolean blueOriginOnly;
+  private int gamePiecePublishStride = 1;
+  private int arenaPublishTick;
 
   private YapsAdvantageScopeTelemetry(final NetworkTable table) {
     Objects.requireNonNull(table, "table must not be null");
@@ -57,12 +63,15 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     this.robotPosesCenterPub = table.getStructArrayTopic("RobotPoses", Pose3d.struct).publish();
     this.robotPosesBluePub =
         table.getStructArrayTopic("RobotPosesBlueOrigin", Pose3d.struct).publish();
-    npcRobotPosesCenterPub = table.getStructArrayTopic("NpcRobotPoses", Pose3d.struct).publish();
-    npcRobotPosesBluePub =
+    this.npcRobotPosesCenterPub =
+        table.getStructArrayTopic("NpcRobotPoses", Pose3d.struct).publish();
+    this.npcRobotPosesBluePub =
         table.getStructArrayTopic("NpcRobotPosesBlueOrigin", Pose3d.struct).publish();
     this.gamePiecesCenterPub = table.getStructArrayTopic("GamePieces", Pose3d.struct).publish();
     this.gamePiecesBluePub =
         table.getStructArrayTopic("GamePiecesBlueOrigin", Pose3d.struct).publish();
+    this.flexPanelsCenterPub =
+        table.getStructArrayTopic("FlexingFieldPanels", Pose3d.struct).publish();
     this.flexPanelsBluePub =
         table.getStructArrayTopic("FlexingFieldPanelsBlueOrigin", Pose3d.struct).publish();
     this.maxPerimFlexMmPub = table.getDoubleTopic("MaxPerimeterFlexMm").publish();
@@ -99,6 +108,41 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   }
 
   /**
+   * Enables compact Blue-origin telemetry mode matching AdvantageScope v27's 2026 Field coordinate
+   * frame (omitting duplicate Center-origin pose arrays and decimating {@code GamePiecesBlueOrigin}
+   * by {@code gamePieceStride}) so full-match {@code .wpilog} files stay under 75 MB.
+   *
+   * @param gamePieceStride tick stride for publishing {@code GamePiecesBlueOrigin} ({@code >= 1})
+   * @return this telemetry instance for chaining
+   */
+  public YapsAdvantageScopeTelemetry withBlueOriginCompact(final int gamePieceStride) {
+    if (gamePieceStride < 1) {
+      throw new IllegalArgumentException("gamePieceStride must be >= 1");
+    }
+    this.blueOriginOnly = true;
+    this.centerOriginOnly = false;
+    this.gamePiecePublishStride = gamePieceStride;
+    return this;
+  }
+
+  /**
+   * Enables compact Center-origin telemetry mode (omitting duplicate Blue-origin pose topics and
+   * decimating large game-piece arrays by {@code gamePieceStride}).
+   *
+   * @param gamePieceStride tick stride for publishing {@code GamePieces} (must be {@code >= 1})
+   * @return this telemetry instance for chaining
+   */
+  public YapsAdvantageScopeTelemetry withCenterOriginCompact(final int gamePieceStride) {
+    if (gamePieceStride < 1) {
+      throw new IllegalArgumentException("gamePieceStride must be >= 1");
+    }
+    this.centerOriginOnly = true;
+    this.blueOriginOnly = false;
+    this.gamePiecePublishStride = gamePieceStride;
+    return this;
+  }
+
+  /**
    * Publishes all robot pose structs, projectile pose structs, and electrical/contact telemetry
    * from a single simulation snapshot.
    *
@@ -106,10 +150,14 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
    */
   public void publish(final YapsWorldSnapshot snapshot) {
     Objects.requireNonNull(snapshot, "snapshot must not be null");
-    robotPoseCenterPub.set(toCenterOriginPose3d(snapshot));
-    robotPoseBluePub.set(toFloorAlignedRobotPose3d(snapshot.robotPoseBlueOrigin()));
-    projectilesPub.set(toCenterOriginProjectilePoses3d(snapshot));
-    projectilesBluePub.set(toProjectilePoses3d(snapshot));
+    if (!blueOriginOnly) {
+      robotPoseCenterPub.set(toFloorAlignedRobotPose3d(snapshot.robotPoseCenterOrigin()));
+      projectilesPub.set(toCenterOriginProjectilePoses3d(snapshot));
+    }
+    if (!centerOriginOnly) {
+      robotPoseBluePub.set(toFloorAlignedRobotPose3d(snapshot.robotPoseBlueOrigin()));
+      projectilesBluePub.set(toProjectilePoses3d(snapshot));
+    }
     batteryVoltsPub.set(snapshot.batteryVoltageVolts());
     supplyCurrentPub.set(snapshot.totalSupplyCurrentAmps());
     peakMotorTempPub.set(snapshot.peakMotorWindingTempCelsius());
@@ -178,19 +226,51 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
    */
   public void publishArena(final YapsWorld world, final YapsWorldSnapshot snapshot) {
     publish(snapshot);
-    var allCenter = world.allRobotPosesCenterOrigin();
-    var allBlue = world.allRobotPosesBlueOrigin();
-    robotPosesCenterPub.set(toFloorAlignedRobotPose3dArray(allCenter));
-    robotPosesBluePub.set(toFloorAlignedRobotPose3dArray(allBlue));
-    npcRobotPosesCenterPub.set(
-        toFloorAlignedRobotPose3dArray(
-            allCenter.size() > 1 ? allCenter.subList(1, allCenter.size()) : List.of()));
-    npcRobotPosesBluePub.set(
-        toFloorAlignedRobotPose3dArray(
-            allBlue.size() > 1 ? allBlue.subList(1, allBlue.size()) : List.of()));
-    gamePiecesCenterPub.set(toPose3dArray(world.activeGamePiecePosesCenterOrigin()));
-    gamePiecesBluePub.set(toPose3dArray(world.activeGamePiecePosesBlueOrigin()));
-    flexPanelsBluePub.set(toPose3dArray(world.flexingFieldPanelPosesBlueOrigin()));
+    int tick = arenaPublishTick++;
+    if (!blueOriginOnly) {
+      var allCenter = world.allRobotPosesCenterOrigin();
+      robotPosesCenterPub.set(toFloorAlignedRobotPose3dArray(allCenter));
+      npcRobotPosesCenterPub.set(
+          toFloorAlignedRobotPose3dArray(
+              allCenter.size() > 1 ? allCenter.subList(1, allCenter.size()) : List.of()));
+      if (tick % gamePiecePublishStride == 0) {
+        gamePiecesCenterPub.set(toPose3dArray(world.activeGamePiecePosesCenterOrigin()));
+      }
+    }
+    int flexStride = (centerOriginOnly || blueOriginOnly) ? 4 : 1;
+    if (tick % flexStride == 0) {
+      Pose3d[] bluePanels = toPose3dArray(world.flexingFieldPanelPosesBlueOrigin());
+      if (!blueOriginOnly) {
+        double dx =
+            snapshot.robotPoseCenterOrigin().xMeters() - snapshot.robotPoseBlueOrigin().xMeters();
+        double dy =
+            snapshot.robotPoseCenterOrigin().yMeters() - snapshot.robotPoseBlueOrigin().yMeters();
+        Pose3d[] centerPanels = new Pose3d[bluePanels.length];
+        for (int i = 0; i < bluePanels.length; i++) {
+          var tr = bluePanels[i].getTranslation();
+          centerPanels[i] =
+              new Pose3d(
+                  new Translation3d(tr.getX() + dx, tr.getY() + dy, tr.getZ()),
+                  bluePanels[i].getRotation());
+        }
+        flexPanelsCenterPub.set(centerPanels);
+      }
+      if (!centerOriginOnly) {
+        flexPanelsBluePub.set(bluePanels);
+      }
+    }
+    if (!centerOriginOnly) {
+      var allBlue = world.allRobotPosesBlueOrigin();
+      if (!blueOriginOnly) {
+        robotPosesBluePub.set(toFloorAlignedRobotPose3dArray(allBlue));
+      }
+      npcRobotPosesBluePub.set(
+          toFloorAlignedRobotPose3dArray(
+              allBlue.size() > 1 ? allBlue.subList(1, allBlue.size()) : List.of()));
+      if (tick % gamePiecePublishStride == 0) {
+        gamePiecesBluePub.set(toPose3dArray(world.activeGamePiecePosesBlueOrigin()));
+      }
+    }
     maxPerimFlexMmPub.set(world.maxPerimeterFlexMeters() * 1000.0);
     maxFunnelFlexDegPub.set(world.maxFunnelFlexDegrees());
   }
@@ -203,7 +283,9 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
    */
   public static Pose3d[] toPose3dArray(final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
     Pose3d[] out = new Pose3d[poses.size()];
-    for (int i = 0; i < poses.size(); i++) out[i] = toPose3d(poses.get(i));
+    for (int i = 0; i < poses.size(); i++) {
+      out[i] = toPose3d(poses.get(i));
+    }
     return out;
   }
 
@@ -241,6 +323,7 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     npcRobotPosesBluePub.close();
     gamePiecesCenterPub.close();
     gamePiecesBluePub.close();
+    flexPanelsCenterPub.close();
     flexPanelsBluePub.close();
     maxPerimFlexMmPub.close();
     maxFunnelFlexDegPub.close();

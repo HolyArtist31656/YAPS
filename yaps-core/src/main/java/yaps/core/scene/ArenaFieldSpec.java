@@ -94,7 +94,7 @@ public record ArenaFieldSpec(
   public static ArenaFieldSpec rebuilt2026Default(final double fieldL, final double fieldW) {
     double w = Math.min(fieldW, 8.07);
     var perim =
-        new PerimeterSpec(2.13, 0.51, 4500.0, 220.0, 0.08, FieldMaterialPreset.POLYCARBONATE);
+        new PerimeterSpec(2.13, 0.51, 45000.0, 2400.0, 0.035, FieldMaterialPreset.POLYCARBONATE);
     var ramps =
         List.of(
             new BumpRamp(
@@ -164,10 +164,12 @@ public record ArenaFieldSpec(
     if (p != null) {
       double hA = 0.5 * p.allianceWallHeightM(), hS = 0.5 * p.sideWallHeightM();
       double halfL = 0.5 * fieldL, halfW = 0.5 * w;
+      double lim = 0.75 * p.maxFlexM();
       var m = p.material();
       String jFmt =
           "<body name=\"%s\" pos=\"%.3f %.3f %.3f\"><joint type=\"slide\" axis=\"%s\""
-              + " stiffness=\"%.1f\" damping=\"%.1f\" limited=\"true\" range=\"%.3f %.3f\"/>"
+              + " stiffness=\"%.1f\" damping=\"%.1f\" limited=\"true\" range=\"%.4f %.4f\""
+              + " solreflimit=\"0.005 1.0\" solimplimit=\"0.97 0.995 0.001\"/>"
               + "<geom type=\"box\" size=\"%.3f %.3f %.3f\" mass=\"25\""
               + " contype=\"2\" conaffinity=\"1\" friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>"
               + "</body>";
@@ -178,12 +180,12 @@ public record ArenaFieldSpec(
               "wall_blue_flex",
               -0.05,
               halfW,
-              hA,
+              hA + 0.005,
               "1 0 0",
               p.stiffnessNPerM(),
               p.dampingNsPerM(),
-              -p.maxFlexM(),
-              p.maxFlexM(),
+              -lim,
+              0.0,
               0.05,
               halfW,
               hA,
@@ -197,12 +199,12 @@ public record ArenaFieldSpec(
               "wall_red_flex",
               fieldL + 0.05,
               halfW,
-              hA,
+              hA + 0.005,
               "1 0 0",
               p.stiffnessNPerM(),
               p.dampingNsPerM(),
-              -p.maxFlexM(),
-              p.maxFlexM(),
+              0.0,
+              lim,
               0.05,
               halfW,
               hA,
@@ -216,12 +218,12 @@ public record ArenaFieldSpec(
               "wall_south_flex",
               halfL,
               -0.05,
-              hS,
+              hS + 0.005,
               "0 1 0",
               p.stiffnessNPerM(),
               p.dampingNsPerM(),
-              -p.maxFlexM(),
-              p.maxFlexM(),
+              -lim,
+              0.0,
               halfL,
               0.05,
               hS,
@@ -235,12 +237,12 @@ public record ArenaFieldSpec(
               "wall_north_flex",
               halfL,
               w + 0.05,
-              hS,
+              hS + 0.005,
               "0 1 0",
               p.stiffnessNPerM(),
               p.dampingNsPerM(),
-              -p.maxFlexM(),
-              p.maxFlexM(),
+              0.0,
+              lim,
               halfL,
               0.05,
               hS,
@@ -249,17 +251,21 @@ public record ArenaFieldSpec(
               m.solimp()));
     }
     for (BumpRamp r : spec.ramps()) {
-      double hr = 0.5 * r.lengthX(), th = Math.toDegrees(Math.atan2(r.crestHeightM(), hr));
+      double hr = 0.5 * r.lengthX();
+      double thRad = Math.atan2(r.crestHeightM(), hr);
+      double th = Math.toDegrees(thRad);
       double halfSlope = 0.5 * Math.hypot(hr, r.crestHeightM()), halfW = 0.5 * r.widthY();
-      double zc = 0.5 * r.crestHeightM() - 0.002;
+      double slabT = 0.020;
+      double dxN = slabT * Math.sin(thRad);
+      double zc = 0.5 * r.crestHeightM() - slabT * Math.cos(thRad);
       var m = r.material();
       sb.append(
           String.format(
               Locale.ROOT,
-              "<geom name=\"%s_a\" type=\"box\" pos=\"%.3f %.3f %.3f\" euler=\"0 %.4f 0\""
-                  + " size=\"%.3f %.3f 0.020\" friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>",
+              "<geom name=\"%s_a\" type=\"box\" pos=\"%.4f %.3f %.4f\" euler=\"0 %.4f 0\""
+                  + " size=\"%.4f %.3f 0.020\" friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>",
               r.name(),
-              r.xCenter() - 0.5 * hr,
+              r.xCenter() - 0.5 * hr + dxN,
               r.yCenter(),
               zc,
               -th,
@@ -271,10 +277,10 @@ public record ArenaFieldSpec(
       sb.append(
           String.format(
               Locale.ROOT,
-              "<geom name=\"%s_b\" type=\"box\" pos=\"%.3f %.3f %.3f\" euler=\"0 %.4f 0\""
-                  + " size=\"%.3f %.3f 0.020\" friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>",
+              "<geom name=\"%s_b\" type=\"box\" pos=\"%.4f %.3f %.4f\" euler=\"0 %.4f 0\""
+                  + " size=\"%.4f %.3f 0.020\" friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>",
               r.name(),
-              r.xCenter() + 0.5 * hr,
+              r.xCenter() + 0.5 * hr - dxN,
               r.yCenter(),
               zc,
               th,
