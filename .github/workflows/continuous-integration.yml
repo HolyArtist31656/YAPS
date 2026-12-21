@@ -21,13 +21,13 @@ jobs:
         include:
           - os: ubuntu-24.04
             classifier: linuxx86-64
-            artifact_glob: yaps-native/build/libyaps_native.so
+            artifact_glob: yaps-native/build/lib*.so*
           - os: ubuntu-24.04-arm
             classifier: linuxarm64
-            artifact_glob: yaps-native/build/libyaps_native.so
+            artifact_glob: yaps-native/build/lib*.so*
           - os: windows-latest
             classifier: windowsx86-64
-            artifact_glob: yaps-native/build/Release/yaps_native.dll
+            artifact_glob: yaps-native/build/Release/*.dll
           - os: macos-15
             classifier: osxuniversal
             artifact_glob: yaps-native/build/libyaps_native.dylib
@@ -72,6 +72,15 @@ jobs:
       - name: Run Native C99 ABI & Determinism Smoke Tests
         run: |
           ctest --test-dir yaps-native/build -C Release --output-on-failure
+      - name: Stage MuJoCo Runtime Library
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            find third_party/mujoco -name 'mujoco.dll' -exec cp {} yaps-native/build/Release/ \;
+          else
+            cp -P third_party/mujoco/lib/libmujoco.so* yaps-native/build/
+          fi
       - name: Upload Platform Native Artifact
         uses: actions/upload-artifact@v4
         with:

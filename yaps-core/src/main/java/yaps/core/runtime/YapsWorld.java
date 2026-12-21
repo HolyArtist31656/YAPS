@@ -614,9 +614,10 @@ public final class YapsWorld implements AutoCloseable {
     }
   }
 
+  private final double[] moduleForcesNewtons = new double[4];
+
   private void stepInnerSubstep(final double simTimeSeconds) {
     double totalSupplyCurrent = 6.0;
-    double[] moduleForcesNewtons = new double[4];
     double peakTemp = AMBIENT_TEMP_CELSIUS;
 
     double brownoutCutoff = config.brownoutVoltageVolts();
@@ -627,13 +628,25 @@ public final class YapsWorld implements AutoCloseable {
                 ? (lastBusVoltageVolts - brownoutCutoff)
                 : 1.0);
     if (holonomicMode) {
-      double targetSpeed = Math.hypot(targetVxWorldMps, targetVyWorldMps);
-      double speedErr = Math.hypot(targetVxWorldMps - robotVxMps, targetVyWorldMps - robotVyMps);
+      double planarSpeedMps = Math.hypot(robotVxMps, robotVyMps);
+      double wheelRotorRadPerSec = (planarSpeedMps / WHEEL_RADIUS_METERS) * GEAR_RATIO;
+      double rawDemandForce =
+          Math.hypot(
+              420.0 * (targetVxWorldMps - robotVxMps) - 18.0 * robotVxMps,
+              420.0 * (targetVyWorldMps - robotVyMps) - 18.0 * robotVyMps);
+      double maxRefForce = 1.15 * config.chassisMassKilograms() * 9.80665;
+      double backEmfVolts = (planarSpeedMps / 4.8) * 12.0;
+      double accelVolts = (rawDemandForce / Math.max(1.0, maxRefForce)) * 12.0;
       double equivVolts =
           Math.min(
               12.0,
-              (targetSpeed * 2.2) + (speedErr * 1.4) + (Math.abs(targetOmegaRadPerSec) * 0.6));
+              Math.max(
+                  0.0,
+                  backEmfVolts
+                      + 0.55 * accelVolts
+                      + Math.abs(targetOmegaRadPerSec - robotWzRps) * 0.8));
       for (int i = 0; i < 4; i++) {
+        rotorVelocitiesRadPerSec[i] = wheelRotorRadPerSec;
         commandedDriveVolts[i] = equivVolts;
       }
     }
@@ -684,10 +697,15 @@ public final class YapsWorld implements AutoCloseable {
         double rawFy =
             (420.0 * (targetVyWorldMps - robotVyMps) * brownoutScale) - 18.0 * robotVyMps;
         double fMag = Math.hypot(rawFx, rawFy);
-        double scale = fMag > maxTraction ? (maxTraction / fMag) : 1.0;
+        double accelDot = rawFx * robotVxMps + rawFy * robotVyMps;
+        double forceCap =
+            accelDot >= 0.0
+                ? Math.min(maxTraction, Math.max(65.0, Math.abs(rawForwardForce)))
+                : maxTraction;
+        double scale = fMag > forceCap ? (forceCap / fMag) : 1.0;
         fxWorld = rawFx * scale;
         fyWorld = rawFy * scale;
-        double maxYawTorque = maxTraction * 0.5 * config.trackWidthMeters();
+        double maxYawTorque = forceCap * 0.5 * config.trackWidthMeters();
         double rawTz =
             (140.0 * (targetOmegaRadPerSec - robotWzRps) * brownoutScale) - 8.0 * robotWzRps;
         tzNet = Math.max(-maxYawTorque, Math.min(maxYawTorque, rawTz));
@@ -697,7 +715,11 @@ public final class YapsWorld implements AutoCloseable {
         tzNet = tzWorld - 12.0 * robotWzRps;
       }
       accelX = fxBody / config.chassisMassKilograms();
-      nativeBridge.setBodyWrench(0, fxWorld, fyWorld, 0.0, 0.0, 0.0, tzNet);
+      double upZ0 = 1.0 - 2.0 * (robotQx * robotQx + robotQy * robotQy);
+      double g0 =
+          Math.max(0.0, Math.min(1.0, (upZ0 - 0.65) / 0.25))
+              * Math.max(0.0, Math.min(1.0, (0.44 - robotZMeters) / 0.08));
+      nativeBridge.setBodyWrench(0, fxWorld * g0, fyWorld * g0, 0.0, 0.0, 0.0, tzNet * g0);
       double maxExtraYawTorque = maxTraction * 0.5 * config.trackWidthMeters();
       for (int r = 1; r < robotCount; r++) {
         double rFx = 420.0 * (extraTargetVx[r] - extraVx[r]) - 18.0 * extraVx[r];
@@ -706,7 +728,12 @@ public final class YapsWorld implements AutoCloseable {
         double rScale = rMag > maxTraction ? (maxTraction / rMag) : 1.0;
         double rTz = 140.0 * (extraTargetOmega[r] - extraWz[r]) - 8.0 * extraWz[r];
         rTz = Math.max(-maxExtraYawTorque, Math.min(maxExtraYawTorque, rTz));
-        nativeBridge.setBodyWrench(r, rFx * rScale, rFy * rScale, 0.0, 0.0, 0.0, rTz);
+        double upZr = 1.0 - 2.0 * (extraQx[r] * extraQx[r] + extraQy[r] * extraQy[r]);
+        double gr =
+            Math.max(0.0, Math.min(1.0, (upZr - 0.65) / 0.25))
+                * Math.max(0.0, Math.min(1.0, (0.44 - extraZ[r]) / 0.08));
+        nativeBridge.setBodyWrench(
+            r, rFx * rScale * gr, rFy * rScale * gr, 0.0, 0.0, 0.0, rTz * gr);
       }
       if (gamePieceCount == 0 || (arenaSubstepTick++ & 1) == 0) {
         nativeBridge.step(gamePieceCount > 0 ? 0.002 : SUBSTEP_SECONDS);
@@ -1074,7 +1101,7 @@ public final class YapsWorld implements AutoCloseable {
   public void parkGamePiece(final int i) {
     if (i < 0 || i >= gamePieceCount) return;
     gpActive[i] = false;
-    double px = -12.0 - 0.45 * (i % 20), py = -12.0 - 0.45 * Math.floorDiv(i, 20), pz = -4.85;
+    double px = -42.0 - 0.45 * (i % 20), py = -42.0 - 0.45 * Math.floorDiv(i, 20), pz = 50.05;
     gpX[i] = px;
     gpY[i] = py;
     gpZ[i] = pz;
@@ -1144,29 +1171,48 @@ public final class YapsWorld implements AutoCloseable {
       final double gpMass,
       final List<ArenaObstacle> obs,
       final @Nullable ArenaFieldSpec spec) {
-    String base = buildRobotArenaMjcf(massKg, m, rCount);
+    String base = buildRobotArenaMjcf(spec != null ? 0.80 * massKg : massKg, m, rCount);
     var sb = new StringBuilder(base.length() + gpCount * 140);
     if (spec != null) {
       base =
           base.replace(
               "timestep=\"0.001\" gravity=\"0 0 -9.80665\"/>",
               "timestep=\"0.002\" gravity=\"0 0 -9.80665\" density=\"1.225\""
-                  + " viscosity=\"1.8e-5\" solver=\"Newton\" jacobian=\"sparse\" iterations=\"30\"/>");
+                  + " viscosity=\"1.8e-5\" solver=\"Newton\" jacobian=\"sparse\""
+                  + " iterations=\"24\"/>");
       base =
           base.replace(
-              "<geom type=\"box\" size=\"0.35 0.35 0.15\"",
-              "<geom type=\"sphere\" pos=\"0.28 0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
-                  + "<geom type=\"sphere\" pos=\"0.28 -0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
-                  + "<geom type=\"sphere\" pos=\"-0.28 0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
-                  + "<geom type=\"sphere\" pos=\"-0.28 -0.28 -0.0992\" size=\"0.0508\" mass=\"0.5\" friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
-                  + "<geom type=\"box\" pos=\"0 0 0.03\" size=\"0.42 0.42 0.10\"");
+              " 0.005 0.0001\"/>",
+              " 0.025 0.025\" priority=\"1\" condim=\"6\" solref=\"0.018 0.88\"/>");
+      String wGeom =
+          String.format(
+              Locale.ROOT,
+              "size=\"0.0508\" mass=\"%.2f\" friction=\"0.02 0.001 0.0001\""
+                  + " priority=\"2\" solref=\"0.024 1.0\"/>",
+              0.05 * massKg);
+      base =
+          base.replace(
+                  "friction=\"0.02 0.001 0.0001\" priority=\"1\"/>",
+                  "friction=\"0.02 0.001 0.0001\" priority=\"2\" solref=\"0.024 1.0\"/>")
+              .replace(
+                  "<geom type=\"box\" size=\"0.35 0.35 0.15\"",
+                  "<geom type=\"sphere\" pos=\"0.32 0.32 -0.0992\" "
+                      + wGeom
+                      + "<geom type=\"sphere\" pos=\"0.32 -0.32 -0.0992\" "
+                      + wGeom
+                      + "<geom type=\"sphere\" pos=\"-0.32 0.32 -0.0992\" "
+                      + wGeom
+                      + "<geom type=\"sphere\" pos=\"-0.32 -0.32 -0.0992\" "
+                      + wGeom
+                      + "<geom type=\"box\" pos=\"0 0 0.03\" size=\"0.42 0.42 0.10\"");
       if (spec.perimeter() != null) {
         base = base.replaceAll("<geom name=\"wall_(blue|red|south|north)\"[^/]*/>", "");
       }
     }
     sb.append(base, 0, base.length() - "</worldbody></mujoco>".length());
     sb.append(
-        "<geom name=\"parking_floor\" type=\"box\" pos=\"-20 -20 -5.0\" size=\"18 18 0.05\"/>");
+        "<geom name=\"parking_floor\" type=\"box\" pos=\"-50 -50 49.85\" size=\"18 18 0.05\""
+            + " priority=\"2\" condim=\"1\" friction=\"0 0 0\" solref=\"0.02 1.0\"/>");
     if (obs != null)
       for (int k = 0; k < obs.size(); k++) {
         var o = obs.get(k);
@@ -1186,13 +1232,13 @@ public final class YapsWorld implements AutoCloseable {
       sb.append(
           String.format(
               Locale.ROOT,
-              "<body name=\"fuel_%d\" pos=\"%.3f %.3f -4.85\"><freejoint/>"
+              "<body name=\"fuel_%d\" pos=\"%.3f %.3f 50.05\"><freejoint/>"
                   + "<geom type=\"sphere\" size=\"%.4f\" mass=\"%.4f\""
-                  + " condim=\"3\" friction=\"0.55 0.005 0.0001\" solref=\"0.015 0.72\""
+                  + " condim=\"3\" friction=\"0.55 0.005 0.0001\" solref=\"0.018 0.88\""
                   + " solimp=\"0.9 0.95 0.001\"/></body>",
               i,
-              -12.0 - 0.45 * (i % 20),
-              -12.0 - 0.45 * Math.floorDiv(i, 20),
+              -42.0 - 0.45 * (i % 20),
+              -42.0 - 0.45 * Math.floorDiv(i, 20),
               gpR,
               gpMass));
     if (spec != null)
