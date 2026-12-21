@@ -12,6 +12,7 @@
 
 ## How-to guides
 
+* [Run a 6-robot compliant arena](how-to/multi-robot-arena-and-compliant-field.md)
 * [Bake a season field pack in 48 hours](how-to/kickoff-field-pack.md)
 * [Check sim-to-real parity](how-to/sim-to-real-parity.md)
 * [Troubleshooting](how-to/troubleshooting.md)

@@ -1,29 +1,90 @@
 # Runtime and WPILib adapters
 
-Public runtime facade in `yaps-core` and WPILib simulation bridge classes in `yaps-adapters`.
+Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.nativebridge`, and WPILib 2027 adapters in `yaps.adapters.wpilib`.
 
-## Package `yaps.core.runtime`
+## `yaps.core.runtime.YapsWorld`
 
-* **`YapsWorld`**: Unified `AutoCloseable` simulation runtime wiring the MuJoCo 4.1.0 FFM bridge, 2-RC battery sag, drivetrain dynamics, aerodynamics, and sensor telemetry.
-* **`YapsWorldSnapshot`**: Immutable tick snapshot carrying simulation time, 7-double AdvantageScope pose, bus voltage, total current draw, and native step count.
+`AutoCloseable` simulation runtime coupling MuJoCo 4.1.0 FFM rigid-body physics, swerve traction, back-EMF current limiting, 2-RC battery sag, 3D ballistics, and compliant arena elements.
 
-## Package `yaps.adapters.wpilib`
+### World factories
 
-* **`WpilibMotorControllerAdapter`**: Functional adapter implementing `HardwareSimulationAdapter`. Reads commanded motor voltage via a supplier and pushes simulated rotor position (rad), velocity (rad/s), bus voltage (V), and winding temperature (C) back to WPILib, Phoenix 6, REVLib, or YAMS/YAGSL sim states.
-* **`WpilibSwerveSimBridge`**: Coordinates four swerve module adapters around a `YapsWorld` instance, advancing physics on each `simulationPeriodic` tick and publishing 7-double AdvantageScope poses to a consumer callback.
-* **`YapsNativeLoader`**: Resolves the platform-specific `yaps_native` shared library from `-Dyaps.native.library`, `YAPS_NATIVE_LIBRARY`, or `java.library.path` (including WPILib's extracted JNI directory).
+* **`create(RobotSimulationConfig config, Path nativeLibraryPath)`** (`YapsWorld`): Opens a live 1 kHz single-robot MuJoCo 4.1.0 world with perimeter walls.
+* **`createMultiRobot(RobotSimulationConfig config, Path nativeLibraryPath, int robotCount)`** (`YapsWorld`): Opens a live multi-robot MuJoCo 4.1.0 arena (`1..6` colliding robots).
+* **`createArena(RobotSimulationConfig config, Path lib, int robotCount, int gamePieceCount, double radiusM, double massKg, List<ArenaObstacle> obstacles)`** (`YapsWorld`): Opens a 500 Hz multi-threaded MuJoCo arena with `robotCount` robots and a pool of `gamePieceCount` 3D spherical game pieces.
+* **`createArena(RobotSimulationConfig config, Path lib, int robotCount, int gamePieceCount, double radiusM, double massKg, List<ArenaObstacle> obstacles, ArenaFieldSpec fieldSpec)`** (`YapsWorld`): Opens a 500 Hz arena including compliant perimeter walls, 3D Bump ramps, hexagonal Hub funnels, and backstop nets from [`ArenaFieldSpec`](scene-and-compliant-arena.md).
+* **`createHeadless(RobotSimulationConfig config)`** (`YapsWorld`): Pure-JVM fallback world for CI machines without a native library.
+* **`createHeadlessMultiRobot(RobotSimulationConfig config, int robotCount)`** (`YapsWorld`): Pure-JVM multi-robot fallback world.
+* **`createHeadlessArena(RobotSimulationConfig config, int robotCount, int gamePieceCount, double radiusM)`** (`YapsWorld`): Pure-JVM multi-robot + game-piece fallback arena.
 
-## Native library resolution order
+### Stepping, drivetrain, and pose sync
 
-1. JVM system property `-Dyaps.native.library=/path/to/libyaps_native.so`
-2. Environment variable `YAPS_NATIVE_LIBRARY`
-3. Platform library search across `java.library.path` (`libyaps_native.so`, `yaps_native.dll`, or `libyaps_native.dylib`)
+* **`stepRobotPeriod()`** (`YapsWorldSnapshot`): Advances one 20 ms robot period (`500 Hz` in multi-ball arenas, `1000 Hz` in single-robot worlds) and returns an immutable snapshot.
+* **`setHolonomicDriveTarget(double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Tracks world-frame chassis speeds via a ground-contact-gated wrench coupled to rotor back-EMF and drive current limits.
+* **`setRobotHolonomicDriveTarget(int robotIndex, double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Commands holonomic velocity for robot `0..robotCount - 1` (NPC robots too).
+* **`setDriveModuleVoltages(double frontLeftVolts, double frontRightVolts, double backLeftVolts, double backRightVolts)`** (`void`): Applies direct module voltages to the primary robot.
+* **`setRobotPose(double xMeters, double yMeters, double yawRad)`** (`void`): Teleports the primary robot in Blue-origin NWU coordinates and zeroes velocity.
+* **`setRobotPose(double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): 3D primary-robot pose sync with optional velocity preservation.
+* **`setRobotPose(int robotIndex, double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): Synchronizes any arena robot's 3D pose in MuJoCo `qpos`.
+* **`isBrownedOut()`** (`boolean`): Returns `true` when battery voltage dropped to or below `brownoutVoltageVolts` on the latest step.
 
-## Closed-loop drive control and arena walls
+### Arena game pieces and compliant field queries
 
-* **`YapsWorld.setHolonomicDriveTarget(vxWorldMps, vyWorldMps, omegaRadPerSec)`**: Tracks world-frame holonomic swerve velocities through a traction-limited MuJoCo 4.1.0 wrench (`xfrc_applied`) coupled to the 4 Kraken X60 motors and 2-RC battery model.
-* **FRC perimeter walls**: `YapsWorld` builds 4 static perimeter walls (`wall_blue`, `wall_red`, `wall_south`, `wall_north`) from the active `SeasonFieldManifest` so the chassis collides with real arena boundaries.
+* **`YapsWorld.ArenaObstacle(double minX, double minY, double maxX, double maxY, double heightMeters)`**: Axis-aligned static box obstacle in Blue-origin meters.
+* **`setGamePiecePose(int index, double x, double y, double z, boolean zeroVelocity)`** (`void`): Places game piece `index` onto the field.
+* **`launchGamePiece(int index, double x, double y, double z, double vx, double vy, double vz)`** (`void`): Spawns and launches game piece `index` with 3D world velocity (`m/s`).
+* **`parkGamePiece(int index)`** (`void`): Moves a held or scored game piece to the elevated off-field parking shelf (`z = +49.85 m`).
+* **`isGamePieceActive(int index)`** (`boolean`): Returns `true` when game piece `index` is active on the arena floor or in flight.
+* **`pollFunnelCaptures(List<ArenaFieldSpec.HubFunnel> funnels, List<String> outAlliances)`** (`int`): Parks any active game piece captured inside a Hub funnel throat, appends each funnel's alliance string to `outAlliances`, and returns the capture count.
+* **`allRobotPosesBlueOrigin()`** / **`allRobotPosesCenterOrigin()`** (`List<TelemetryPose>`): Returns poses for all `robotCount` robots.
+* **`activeGamePiecePosesBlueOrigin()`** / **`activeGamePiecePosesCenterOrigin()`** (`List<TelemetryPose>`): Returns poses for all non-parked game pieces.
+* **`flexingFieldPanelPosesBlueOrigin()`** (`List<TelemetryPose>`): Returns live 6-DoF poses for flexing perimeter walls, hexagonal funnel panels, and backstop nets.
+* **`maxPerimeterFlexMeters()`** (`double`): Peak outward wall deflection in meters on the current tick.
+* **`maxFunnelFlexDegrees()`** (`double`): Peak angular deflection in degrees across all hexagonal funnel panels relative to rest.
 
-## Maven repository
+## `yaps.core.runtime.YapsWorldSnapshot`
 
-* **GitHub Pages Maven**: `https://holyartist31656.github.io/YAPS/maven/releases/` publishes `yaps:yaps-spi:0.1.0-SNAPSHOT`, `yaps:yaps-core:0.1.0-SNAPSHOT`, and `yaps:yaps-adapters:0.1.0-SNAPSHOT` on every push to `main`.
+Immutable `record` returned by `YapsWorld.stepRobotPeriod()`:
+
+* **`simulatedTimeSeconds()`** (`double`): Elapsed simulation time in seconds.
+* **`batteryVoltageVolts()`** (`double`): Terminal battery voltage after 2-RC Peukert sag.
+* **`totalSupplyCurrentAmps()`** (`double`): Total DC bus supply current draw in amps.
+* **`peakMotorWindingTempCelsius()`** (`double`): Hottest drive motor winding temperature in Celsius.
+* **`imuSample()`** (`BodyFrameImuModel.ImuSample`): Body-frame specific force and angular velocity reading.
+* **`robotPoseBlueOrigin()`** (`TelemetryPose`): Primary robot 3D pose in Blue-origin NWU meters.
+* **`robotPoseCenterOrigin()`** (`TelemetryPose`): Primary robot 3D pose in Center-origin meters.
+* **`activeProjectiles()`** (`List<ProjectileFlightState>`): Active analytical RK4 projectile states.
+* **`activeContactCount()`** (`int`): Active MuJoCo contact count (`0` in headless fallback mode).
+* **`mujocoNativeActive()`** (`boolean`): `true` when backed by the live MuJoCo 4.1.0 native bridge.
+
+## `yaps.adapters.wpilib.YapsAdvantageScopeTelemetry`
+
+Structured WPILib `Pose3d.struct` and `Pose3d[].struct` NT4 publisher for AdvantageScope v27 (`AutoCloseable`). Automatically applies the `-0.150 m` wheel-bottom Z offset so robot CAD models sit flush on the carpet (`z = 0.0`).
+
+* **`create(NetworkTableInstance ntInstance, String tableName)`** (`YapsAdvantageScopeTelemetry`): Creates publishers under `tableName` (typically `"YAPS"`).
+* **`create(NetworkTable table)`** (`YapsAdvantageScopeTelemetry`): Creates publishers inside an existing `NetworkTable`.
+* **`withBlueOriginCompact(int gamePieceStride)`** (`YapsAdvantageScopeTelemetry`): Publishes Blue-origin topics only and decimates `GamePiecesBlueOrigin` to every `gamePieceStride` ticks (`7` = `140 ms`, keeping 160-second 504-ball `.wpilog` files `< 75 MiB`).
+* **`withCenterOriginCompact(int gamePieceStride)`** (`YapsAdvantageScopeTelemetry`): Publishes Center-origin topics only with game-piece striding.
+* **`publish(YapsWorldSnapshot snapshot)`** (`void`): Publishes single-robot pose, projectile poses, battery voltage, current, motor temperature, and contact count.
+* **`publishArena(YapsWorld world, YapsWorldSnapshot snapshot)`** (`void`): Publishes primary robot pose, `NpcRobotPoses*`, `GamePieces*`, `FlexingFieldPanelsBlueOrigin`, `MaxPerimeterFlexMm`, `MaxFunnelFlexDeg`, and electrical metrics.
+* **`toBlueOriginPose3d(YapsWorldSnapshot)`** / **`toCenterOriginPose3d(YapsWorldSnapshot)`** (`Pose3d`): Static floor-aligned `Pose3d` converters.
+* **`toPose3d(TelemetryPose)`** / **`toPose3dArray(List<TelemetryPose>)`**: Static `TelemetryPose` to WPILib `Pose3d` converters.
+
+## `yaps.adapters.wpilib.YapsMeasureAdapter`
+
+Zero-allocation WPILib 2027 `Measure` / `MutableMeasure` wrapper around `YapsWorld` and `YapsWorldSnapshot`.
+
+* **`updateFrom(YapsWorldSnapshot snapshot)`** (`void`): Mutates internal `MutableMeasure` fields in place without heap allocation.
+* **`batteryVoltage()`** (`Voltage`), **`supplyCurrent()`** (`Current`), **`peakMotorTemperature()`** (`Temperature`), **`robotX()`** / **`robotY()`** / **`robotZ()`** (`Distance`): Reusable getters updated by `updateFrom(...)`.
+* **`setHolonomicDriveTarget(YapsWorld world, LinearVelocity vx, LinearVelocity vy, AngularVelocity omega)`** (`void`): Static unit-safe holonomic command helper.
+* **`setRobotPose(YapsWorld world, Distance x, Distance y, Angle yaw)`** and **`setRobotPose(YapsWorld world, Pose3d pose, boolean zeroVelocity)`** (`void`): Static unit-safe pose sync helpers.
+* **`setDriveModuleVoltages(YapsWorld world, Voltage fl, Voltage fr, Voltage bl, Voltage br)`** (`void`): Static unit-safe module voltage helper.
+
+## `WpilibSwerveSimBridge`, `WpilibMotorControllerAdapter`, and `YapsNativeLoader`
+
+* **`WpilibMotorControllerAdapter(String adapterName, DoubleSupplier voltageCommandSupplier, RotorStateConsumer stateConsumer)`**: Bridges vendor motor voltage commands to `(posRad, velRadPerSec, busVolts, simTimeSec)` state updates.
+* **`WpilibSwerveSimBridge(YapsWorld world, WpilibMotorControllerAdapter fl, WpilibMotorControllerAdapter fr, WpilibMotorControllerAdapter bl, WpilibMotorControllerAdapter br, DoubleConsumer busVoltageConsumer, Consumer<double[]> advantageScopePoseConsumer)`**: Coordinates 4 drive module adapters; call **`update()`** each 20 ms tick to advance physics and receive the `YapsWorldSnapshot`.
+* **`YapsNativeLoader.resolveLibraryPath()`** (`Optional<Path>`): Resolves `libyaps_native.so`, `libyaps_native.dylib`, or `yaps_native.dll` from `-Dyaps.native.library`, `YAPS_NATIVE_LIBRARY`, or `java.library.path`.
+
+## Maven and 4-OS `jniDependencies`
+
+`vendordep/YAPS.json` pulls `yaps-spi`, `yaps-core`, `yaps-adapters`, and 4-OS `yaps-native` zips (bundling both `yaps_native` and MuJoCo 4.1.0 runtime libraries for `windowsx86-64`, `osxuniversal`, `linuxx86-64`, and `linuxarm64`) from `https://holyartist31656.github.io/YAPS/maven/releases`.
