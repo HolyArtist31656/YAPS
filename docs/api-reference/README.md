@@ -1,8 +1,10 @@
 # API Reference overview
 
-Quick phone-friendly reference for every public YAPS package.
+Phone-friendly reference for every public YAPS package through `v0.9.5`.
 
-* [Config and verification](config-and-verification.md): `yaps.core.config` and `yaps.core.verification`.
+* [Runtime and WPILib adapters](runtime-and-adapters.md): `yaps.core.runtime`, `yaps.core.nativebridge`, and `yaps.adapters.wpilib`.
+* [Scene, mechanisms, and compliant arena](scene-and-compliant-arena.md): `yaps.core.scene` (`ArenaFieldSpec`, `FieldMaterialPreset`, `ArticulatedMechanismMjcfBuilder`).
+* [Config and verification](config-and-verification.md): `yaps.core.config` and `yaps.core.verification` (`WpilogSysIdCalibrator`, `MatchReplayVerifier`, `TelemetryParityEvaluator`).
 * [Drivetrain and electrical](drivetrain-and-electrical.md): `yaps.core.drivetrain`, `yaps.core.electrical`, and `yaps.core.bus`.
-* [Game pieces and aerodynamics](gamepiece-and-aerodynamics.md): `yaps.core.gamepiece` and `yaps.core.aerodynamics`.
+* [Game pieces and aerodynamics](gamepiece-and-aerodynamics.md): `yaps.core.gamepiece` (`DeformableGamePieceMjcfBuilder`, `HuntCrossleyContactModel`) and `yaps.core.aerodynamics`.
 * [Sensors and field SPI](sensors-and-field-spi.md): `yaps.core.sensors`, `yaps.core.field`, and `yaps.spi`.

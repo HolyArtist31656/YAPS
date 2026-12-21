@@ -1,10 +1,10 @@
 # Drivetrain, battery, and thermal motors
 
-Real FRC robots lose grip when tires scrub on carpet and lose speed when battery voltage sags. YAPS couples both effects on every physics tick.
+Real FRC robots lose grip when tires scrub on carpet and lose acceleration when battery voltage sags. YAPS couples tire traction, rotor back-EMF, stator and supply current limits, and motor heating on every physics substep.
 
 ## Swerve tire grip on FRC carpet
 
-Different wheel treads produce different peak grip and different slip drop-off. `SwerveWheelPreset` ships with calibrated presets for Billet Blue Nitrile, Colson Performa (fresh and worn), Billet Spike Tread, and AndyMark HiGrip.
+Different wheel treads produce different peak grip and slip drop-off. [`SwerveWheelPreset`](../../api-reference/drivetrain-and-electrical.md) ships calibrated presets for Billet Blue Nitrile, Colson Performa (fresh and worn), Billet Spike Tread, and AndyMark HiGrip.
 
 ![Anisotropic friction ellipse and longitudinal slip traction curves comparing Billet Blue Nitrile, Colson Fresh, and Colson Worn tires on FRC carpet](../.gitbook/assets/swerve-tire-friction-circle.png)
 
@@ -13,15 +13,19 @@ Notice two things in the plot above:
 * **Elliptical grip**: Tires hold slightly more force straight ahead (`Fx`) than sideways (`Fy`).
 * **Worn tread penalty**: Worn Colson wheels drop peak traction by roughly 22% compared to fresh wheels.
 
-## Coupled 2-RC battery sag and motor heating
+## Current limits, brownout throttling, and motor heating
 
-`LeadAcidBatteryModel` tracks both fast surface-charge recovery and slow concentration polarization on a competition MK ES17-12 battery. `BrushlessMotorThermalModel` updates copper winding resistance as the motor heats up.
+[`RobotSimulationConfig.Builder`](../../api-reference/config-and-verification.md) configures per-motor stator and supply limits via `.withDriveCurrentLimits(statorAmps, supplyAmps)` (default `80 A` stator / `60 A` supply; `60 A` / `40 A` recommended for 4-motor competition swerve) plus `.withBrownoutVoltageVolts(6.8)`.
+
+* **`LeadAcidBatteryModel`**: Tracks fast ohmic drop plus 2-RC polarization sag on an MK ES17-12 battery.
+* **`BrushlessMotorThermalModel`**: Enforces stator and supply current caps, couples rotor back-EMF at high speed, and raises copper winding resistance as temperature climbs.
+* **Brownout protection**: When terminal voltage dips to `brownoutVoltageVolts`, `world.isBrownedOut()` reports `true` and YAPS throttles drive output to prevent unrealistic sub-5 V collapse.
 
 ![150-second match simulation showing MK ES17-12 terminal voltage sagging under load bursts and Kraken X60 FOC winding temperature rising steadily](../.gitbook/assets/battery-sag-and-motor-thermal.png)
 
 ## Complete example
 
-This snippet steps a fresh competition battery and a Kraken X60 FOC drive motor together over a 20 ms robot tick.
+This class steps a fresh competition battery and a `60 A / 40 A` current-limited Kraken X60 FOC drive motor over a 20 ms robot tick.
 
 ```java
 package first.robot;
@@ -38,15 +42,15 @@ public final class ElectricalStepExample {
     LeadAcidBatteryModel battery =
         new LeadAcidBatteryModel(0.015, 0.008, 2.5, 0.012, 45.0, 1.0, 22.0);
     BrushlessMotorThermalModel motor =
-        new BrushlessMotorThermalModel(BrushlessMotorPreset.KRAKEN_X60_FOC, 80.0, 60.0, 22.0);
+        new BrushlessMotorThermalModel(BrushlessMotorPreset.KRAKEN_X60_FOC, 60.0, 40.0, 22.0);
     MotorElectricalState state = new MotorElectricalState();
 
     double busVolts = battery.terminalVoltageVolts();
     motor.stepVoltage(commandedVolts, busVolts, rotorRadPerSec, 0.02, state);
-    double totalCurrentAmps = 4.0 * Math.abs(state.supplyCurrentAmps()) + 8.0;
+    double totalCurrentAmps = 4.0 * Math.abs(state.supplyCurrentAmps()) + 6.0;
     return battery.step(totalCurrentAmps, 0.02);
   }
 }
 ```
 
-**Check it:** Under heavy drive current, `battery.step(...)` returns a lower terminal voltage than `battery.terminalVoltageVolts()` and `state.windingTemperatureCelsius()` rises above `22.0`.
+**Check it:** `Math.abs(state.supplyCurrentAmps())` stays capped near `40.0 A`, terminal voltage sags realistically without collapsing below `6.8 V`, and `state.windingTemperatureCelsius()` rises above `22.0`.

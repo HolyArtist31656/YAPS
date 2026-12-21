@@ -1,21 +1,42 @@
 # Config and verification
 
+Robot simulation configuration in `yaps.core.config` and replay, parity, and SysId calibration tools in `yaps.core.verification`.
+
 ## `yaps.core.config.RobotSimulationConfig`
 
-Immutable robot simulation configuration created via `RobotSimulationConfig.builder()`.
+Immutable `record` created via `RobotSimulationConfig.builder()`.
 
-* **`withSeasonField(String fieldIdentifier)`**: Selects a `ServiceLoader` field pack by slug.
-* **`withYassSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`**: Configures YASS swerve defaults on standard CAN.
-* **`withPhoenixSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`**: Configures Phoenix swerve defaults on CAN FD.
-* **`withRevSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`**: Configures REV SPARK swerve defaults.
-* **`withDriveMotor(BrushlessMotorPreset motor)`**: Sets the electro-thermal drive motor preset.
-* **`withImu(BodyFrameImuPreset imu)`**: Sets the 6-axis IMU noise and bias preset.
-* **`withDeterministicSeed(long seed)`**: Fixes the PRNG seed for bit-exact replay.
-* **`withHardwareAdapter(HardwareSimulationAdapter adapter)`**: Registers a custom vendor hardware adapter.
+### Default electrical constants
+
+* **`DEFAULT_DRIVE_STATOR_CURRENT_LIMIT_AMPS`** (`80.0`): Default per-motor stator current limit in amps.
+* **`DEFAULT_DRIVE_SUPPLY_CURRENT_LIMIT_AMPS`** (`60.0`): Default per-motor supply current limit in amps.
+* **`DEFAULT_BROWNOUT_VOLTAGE_VOLTS`** (`6.8`): Default SystemCore brownout throttling threshold in volts.
+
+### Builder methods
+
+* **`withSeasonField(String fieldIdentifier)`** (`Builder`): Selects a `ServiceLoader` field pack by identifier.
+* **`withYassSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`** (`Builder`): Configures YASS swerve defaults on standard CAN.
+* **`withPhoenixSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`** (`Builder`): Configures Phoenix 6 swerve defaults on CAN FD.
+* **`withRevSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`** (`Builder`): Configures REV SPARK swerve defaults.
+* **`withDriveMotor(BrushlessMotorPreset motor)`** (`Builder`): Sets the electro-thermal drive motor preset.
+* **`withDriveCurrentLimits(double statorCurrentLimitAmps, double supplyCurrentLimitAmps)`** (`Builder`): Sets per-motor stator and supply current limits coupled to holonomic drive force and battery draw.
+* **`withBrownoutVoltageVolts(double brownoutVolts)`** (`Builder`): Sets the bus voltage floor where drive output throttles to prevent deep battery collapse.
+* **`withImu(BodyFrameImuPreset imu)`** (`Builder`): Sets the 6-axis IMU noise and bias preset.
+* **`withDeterministicSeed(long seed)`** (`Builder`): Fixes the PRNG seed for bit-exact replay.
+* **`withHardwareAdapter(HardwareSimulationAdapter adapter)`** (`Builder`): Registers a vendor hardware simulation adapter.
+* **`build()`** (`RobotSimulationConfig`): Validates all limits and returns the immutable configuration.
+
+## `yaps.core.verification.WpilogSysIdCalibrator`
+
+Ordinary-least-squares (OLS) feedforward fitter extracting `V = kS * sign(v) + kV * v + kA * a` gains from logged voltage/velocity traces using central-difference acceleration.
+
+* **`SysIdSample(double timestampSeconds, double voltageVolts, double velocityRadPerSec)`**: Single logged sample point.
+* **`fitFeedforward(List<SysIdSample> samples)`** (`SysIdCalibrationResult`): Fits feedforward constants without external matrix libraries.
+* **`SysIdCalibrationResult(double kSVolts, double kVVoltsPerUnitVel, double kAVoltsPerUnitAccel, double rmseVolts, double rSquared, int sampleCount)`**: Fitted gains and goodness-of-fit diagnostics.
 
 ## `yaps.core.verification.MatchReplayVerifier`
 
-Runs a full 150-second deterministic match profile and hashes every tick's state stream.
+Runs a full deterministic match profile and hashes every tick's state stream.
 
 * **`runDeterministicMatch(RobotSimulationConfig config, double durationSeconds)`**: Returns `ReplayVerificationResult` with tick count, final battery voltage, final motor temperature, and 64-character SHA-256 digest.
 

@@ -1,32 +1,47 @@
 # 3D sensors and AdvantageScope
 
-Good robot code handles noisy sensors, motion blur, and alliance coordinate flips. `yaps.core.sensors` simulates these effects deterministically from fixed seeds.
+Robot code needs to handle tilted gravity on ramps, camera motion blur, and structured 3D telemetry. `yaps.core.sensors` simulates sensor noise deterministically from fixed seeds, and `yaps.adapters.wpilib.YapsAdvantageScopeTelemetry` publishes native `Pose3d.struct` topics to AdvantageScope v27.
 
 ## Available sensor models
 
-* **`BodyFrameImuModel`**: Rotates true 3D gravity into the tilted chassis frame using quaternions, adds deterministic white noise and gyro bias walk, and ships presets for Pigeon 2.0, navX-MXP, and SystemCore IMU.
-* **`AprilTagCameraModel`**: Projects 3D tags with Brown-Conrady radial and tangential distortion, rejects tags when shutter blur exceeds the pixel limit, and scales pose uncertainty with range.
-* **`RaycastTimeOfFlightModel`**: Casts 3D rays against axis-aligned obstacles for CANrange and LiDAR distance measurements.
+* **`BodyFrameImuModel`**: Rotates true 3D gravity into the tilted chassis frame using quaternions, adds seeded white noise and gyro bias walk, and ships presets for `PIGEON_TWO`, `NAVX_MXP`, and `SYSTEMCORE_IMU`.
+* **`AprilTagCameraModel`**: Projects 3D tags with Brown-Conrady distortion, rejects frames when shutter blur exceeds the pixel threshold, and scales pose covariance with distance.
+* **`RaycastTimeOfFlightModel`**: Casts 3D rays against axis-aligned obstacles for CANrange and LiDAR distance readings.
 * **`VisualInertialOdometryModel`**: Models QuestNav-style distance drift and high-shock tracking dropout until `relocalize()` is called.
-* **`AdvantageScopePoseBridge`**: Converts Blue-origin NWU poses into AdvantageScope Center-origin or 180-degree Red-alliance frames.
 
-## Complete AdvantageScope bridge example
+## AdvantageScope v27 `Pose3d.struct` telemetry
+
+AdvantageScope v27 requires WPILib `Pose3d.struct` and `Pose3d[].struct` topics instead of legacy `double[]` numeric arrays. [`YapsAdvantageScopeTelemetry`](../../api-reference/runtime-and-adapters.md) handles three details automatically:
+
+* **Floor-aligned robot height**: Shifts the chassis CG down by the `0.150 m` wheel-bottom offset so CAD models rest flush on the carpet (`z = 0.0`) on flat ground and tilt accurately over 3D Bump ramps.
+* **Coordinate-frame matching**: Publishes Blue-origin NWU topics (`RobotPoseBlueOrigin`, `NpcRobotPosesBlueOrigin`, `GamePiecesBlueOrigin`, `FlexingFieldPanelsBlueOrigin`) for Blue-origin season fields, or Center-origin topics for WPILib 2027 Evergreen fields.
+* **Compact `.wpilog` striding**: Calling `.withBlueOriginCompact(7)` (or `.withCenterOriginCompact(7)`) omits duplicate coordinate-frame topics and publishes large 504-ball arrays every 7th tick (`140 ms`), keeping a full 160-second match log under `75 MiB`.
+
+## Complete AdvantageScope publisher example
 
 ```java
 package first.robot;
 
-import yaps.core.sensors.AdvantageScopePoseBridge;
+import org.wpilib.networktables.NetworkTableInstance;
+import yaps.adapters.wpilib.YapsAdvantageScopeTelemetry;
+import yaps.core.runtime.YapsWorld;
+import yaps.core.runtime.YapsWorldSnapshot;
 
-public final class TelemetryBridgeExample {
-  private TelemetryBridgeExample() {}
+public final class ArenaTelemetryExample {
+  private ArenaTelemetryExample() {}
 
-  public static double[] toAdvantageScopeCenterArray(final double xMeters, final double yMeters) {
-    AdvantageScopePoseBridge bridge = new AdvantageScopePoseBridge(16.54, 8.21);
-    AdvantageScopePoseBridge.TelemetryPose bluePose =
-        new AdvantageScopePoseBridge.TelemetryPose(xMeters, yMeters, 0.5, 1.0, 0.0, 0.0, 0.0);
-    return bridge.toCenterOrigin(bluePose).toDoubleArray();
+  public static void publishMatchTick(
+      final YapsAdvantageScopeTelemetry telemetry,
+      final YapsWorld arenaWorld,
+      final YapsWorldSnapshot snapshot) {
+    telemetry.publishArena(arenaWorld, snapshot);
+  }
+
+  public static YapsAdvantageScopeTelemetry createCompactPublisher() {
+    return YapsAdvantageScopeTelemetry.create(NetworkTableInstance.getDefault(), "YAPS")
+        .withBlueOriginCompact(7);
   }
 }
 ```
 
-**Check it:** Passing field center `(8.27, 4.105)` returns `[0.0, 0.0, 0.5, 1.0, 0.0, 0.0, 0.0]`.
+**Check it:** In AdvantageScope v27, dragging `NT:/YAPS/RobotPoseBlueOrigin`, `NT:/YAPS/NpcRobotPosesBlueOrigin`, and `NT:/YAPS/GamePiecesBlueOrigin` onto the 3D Field tab renders all 6 robots and active game pieces in the same coordinate frame.

@@ -1,34 +1,32 @@
 # Getting started
 
-This tutorial takes you from a fresh clone (or GitHub Codespace) to running the live MuJoCo 4.1.0 FFM test suite and a deterministic 150-second match replay.
+You can use YAPS in two ways: drop the prebuilt vendordep into a WPILib 2027 robot project (zero C++ tools needed), or build the repository from source.
 
 ## Before you start
 
-* You need Java 25 and Gradle 9.4.1, or this repo's `.devcontainer` GitHub Codespace.
+* You need Java 25 (bundled with WPILib 2027).
 * You should know basic Java classes, methods, and builders.
+* If you only want to simulate a WPILib robot project, copy `vendordep/YAPS.json` into your project's `vendordeps/` folder and jump to [WPILib swerve and YapsWorld runtime](wpilib-swerve-and-runtime.md). GradleRIO downloads `yaps_native` and MuJoCo 4.1.0 for Windows, macOS, and Linux automatically.
 
 {% stepper %}
 {% step %}
-### Build the native MuJoCo kernel
+### Build the native MuJoCo kernel (contributors only)
 
-Configure and compile `yaps-native` against MuJoCo 4.1.0. Inside the YAPS GitHub Codespace, this step already runs during setup.
+If you are editing YAPS itself, compile `yaps-native` against MuJoCo 4.1.0. Inside the YAPS GitHub Codespace, this step runs automatically during container setup.
 
 ```sh
-cmake -S yaps-native -B yaps-native/build -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DYAPS_ENABLE_MUJOCO=ON \
-  -DYAPS_MUJOCO_DIR="$HOME/.local/mujoco-4.1.0"
+cmake -S yaps-native -B yaps-native/build -G Ninja   -DCMAKE_BUILD_TYPE=Release   -DYAPS_ENABLE_MUJOCO=ON   -DYAPS_MUJOCO_DIR="$HOME/.local/mujoco-4.1.0"
 cmake --build yaps-native/build
 ctest --test-dir yaps-native/build --output-on-failure
 ```
 
-**Check it:** `ctest` prints `100% tests passed` and `yaps-native/build/libyaps_native.so` exists.
+**Check it:** `ctest` prints `100% tests passed` and `yaps-native/build` contains `libyaps_native.so` (Linux), `libyaps_native.dylib` (macOS), or `yaps_native.dll` (Windows).
 {% endstep %}
 
 {% step %}
 ### Configure your robot with the fluent builder
 
-Pick your drivetrain stack below. Each tab is a complete, standalone configuration class in `first.robot`.
+Pick your drivetrain stack below. Each tab is a complete configuration class in `first.robot` with stator and supply current limits (`60 A` stator, `40 A` supply) and a `6.8 V` SystemCore brownout threshold.
 
 {% tabs %}
 {% tab title="YASS Swerve" %}
@@ -47,6 +45,8 @@ public final class RobotSimulationSetup {
     return RobotSimulationConfig.builder()
         .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
         .withDriveMotor(BrushlessMotorPreset.KRAKEN_X60_FOC)
+        .withDriveCurrentLimits(60.0, 40.0)
+        .withBrownoutVoltageVolts(6.8)
         .withImu(BodyFrameImuPreset.PIGEON_TWO)
         .withDeterministicSeed(1337L)
         .build();
@@ -71,8 +71,10 @@ public final class RobotSimulationSetup {
     return RobotSimulationConfig.builder()
         .withPhoenixSwerve(SwerveWheelPreset.COLSON_PERFORMA_FRESH, 58.0, 0.62)
         .withDriveMotor(BrushlessMotorPreset.KRAKEN_X60_FOC)
+        .withDriveCurrentLimits(60.0, 40.0)
+        .withBrownoutVoltageVolts(6.8)
         .withImu(BodyFrameImuPreset.PIGEON_TWO)
-        .withDeterministicSeed(2026L)
+        .withDeterministicSeed(2027L)
         .build();
   }
 }
@@ -95,6 +97,8 @@ public final class RobotSimulationSetup {
     return RobotSimulationConfig.builder()
         .withRevSwerve(SwerveWheelPreset.ANDYMARK_HIGRIP, 52.0, 0.56)
         .withDriveMotor(BrushlessMotorPreset.NEO_VORTEX)
+        .withDriveCurrentLimits(60.0, 40.0)
+        .withBrownoutVoltageVolts(6.8)
         .withImu(BodyFrameImuPreset.NAVX_MXP)
         .withDeterministicSeed(4096L)
         .build();
@@ -104,25 +108,24 @@ public final class RobotSimulationSetup {
 {% endtab %}
 {% endtabs %}
 
-**Check it:** `config.vendorProfile()` returns your selected vendor profile, and `config.deterministicSeed()` matches the fixed number you passed.
+**Check it:** `config.driveStatorCurrentLimitAmps()` returns `60.0` and `config.driveSupplyCurrentLimitAmps()` returns `40.0`.
 {% endstep %}
 
 {% step %}
-### Run the full verification suite
+### Run the verification suite
 
-Run Spotless, Checkstyle, Error Prone, NullAway, ArchUnit, JUnit 5, and Javadoc from the repo root.
+Run Spotless, Checkstyle, Error Prone, NullAway, ArchUnit, JUnit 5, and Javadoc from the repository root.
 
 ```sh
-gradle spotlessCheck checkstyleMain checkstyleTest test javadoc \
-  -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so"
+gradle spotlessCheck checkstyleMain checkstyleTest test javadoc   -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so"
 ```
 
-**Check it:** Gradle prints `BUILD SUCCESSFUL` and all 39 tests pass, including live MuJoCo FFM kinematics and the 150-second SHA-256 replay test.
+**Check it:** Gradle prints `BUILD SUCCESSFUL` across `yaps-spi`, `yaps-core`, and `yaps-adapters`.
 {% endstep %}
 {% endstepper %}
 
 ## If it did not work
 
-* **UnsatisfiedLinkError**: Confirm `-Dyaps.native.library` points to `libyaps_native.so` (Linux), `libyaps_native.dylib` (macOS), or `yaps_native.dll` (Windows).
-* **Restricted FFM access error**: Add `--enable-native-access=ALL-UNNAMED` to your JVM arguments.
+* **`IllegalArgumentException: Cannot open library` on Windows**: Ensure the folder containing `mujoco.dll` and `yaps_native.dll` is on `PATH` (GradleRIO handles this automatically when running via `vendordep/YAPS.json`).
+* **Restricted FFM access warning or error**: Add `--enable-native-access=ALL-UNNAMED` to your simulation JVM arguments.
 * **More fixes**: Check [Troubleshooting](../how-to/troubleshooting.md).

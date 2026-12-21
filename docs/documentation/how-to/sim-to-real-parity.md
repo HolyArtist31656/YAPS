@@ -1,6 +1,6 @@
 # Check sim-to-real parity
 
-Use `MatchReplayVerifier` (Tier 4) and `TelemetryParityEvaluator` (Tier 5) to prove your simulation is repeatable and matches real robot logs.
+Use [`MatchReplayVerifier`](../../api-reference/config-and-verification.md) (Tier 4), [`TelemetryParityEvaluator`](../../api-reference/config-and-verification.md) (Tier 5), and [`WpilogSysIdCalibrator`](../../api-reference/config-and-verification.md) to verify deterministic replay and align your physics gains with real robot logs.
 
 {% stepper %}
 {% step %}
@@ -12,9 +12,22 @@ Run `MatchReplayVerifier.runDeterministicMatch(config, 150.0)` twice with the sa
 {% endstep %}
 
 {% step %}
+### Fit `kS`, `kV`, and `kA` feedforward gains from logged samples
+
+Collect timestamped voltage and velocity samples from a characterization run into `WpilogSysIdCalibrator.SysIdSample` records and call `WpilogSysIdCalibrator.fitFeedforward(samples)`.
+
+```java
+WpilogSysIdCalibrator.SysIdCalibrationResult fit =
+    WpilogSysIdCalibrator.fitFeedforward(samples);
+```
+
+**Check it:** `fit.rSquared()` exceeds `0.98` on clean quasistatic + dynamic sweeps and returns finite `kSVolts()`, `kVVoltsPerUnitVel()`, and `kAVoltsPerUnitAccel()` gains.
+{% endstep %}
+
+{% step %}
 ### Score simulated traces against hardware logs
 
-Pass aligned simulated and real-robot arrays into `TelemetryParityEvaluator.evaluate(...)` with your target RMSE and peak-error limits.
+Pass time-aligned simulated and real-robot arrays into `TelemetryParityEvaluator.evaluate(...)` with your target RMSE and peak-error limits.
 
 ```java
 TelemetryParityEvaluator.ParityReport report =

@@ -1,6 +1,24 @@
 # YAPS Changelog
 
-Complete build and verification record across Phases 0 through 6 on `HolyArtist31656/YAPS`.
+Complete build and verification record across Phases 0 through 6 and Waves 1 through 4 (`v0.1.0` through `v0.9.5`) on `HolyArtist31656/YAPS`.
+
+## Wave 4: 504-Game-Piece Compliant Arena, Hexagonal Funnels & Multi-Threaded 500 Hz Solver
+
+* **PR #44 (`v0.9.5`)**: Removed `<flag sleep="enable"/>` and `sleep="never"` to eliminate out-of-band `qpos`/`qvel` impulse launches under `mju_threadpool`, restored `Euler` + sparse Newton (`iterations="24"`), moved rolling damping onto the analytic `carpet` plane (`priority="1" condim="6"`) while keeping `condim="3"` on ball piles and elevating `parking_floor` (`z = +49.85 m`), widened swerve corner stance (`+/-0.32 m`, 20% corner mass) with smooth ground-contact wrench gating and zero-GC rotor back-EMF coupled holonomic drive, tuned `PerimeterSpec` flex (`<= 35 mm`) and normal-offset Bump ramp slabs, added `YapsAdvantageScopeTelemetry.withBlueOriginCompact(int)` (`< 75 MiB` 160 s `.wpilog`), and staged `mujoco.dll` / `libmujoco.so*` alongside `yaps_native.*` in CI.
+* **PR #43 (`v0.9.4`)**: Added auto-sized MuJoCo 4.1.0 `mju_threadpool` worker pool (`clamp(cores / 2, 1, 8)` for `nbody > 16`) and true `500 Hz` (`0.002 s`) arena timestep in `YapsWorld.createArena`.
+* **PR #42 (`v0.9.3`)**: Restored sparse Newton solver at `500 Hz` for rock-solid 55 kg robot contacts while keeping `0.42 m` full-bumper half-extents and `0.18` game-piece free-joint damping.
+* **PR #40 & PR #41 (`v0.9.1` - `v0.9.2`)**: Added ungrouped `NpcRobotPoses` / `NpcRobotPosesBlueOrigin` telemetry, expanded robot collision boxes to full `0.84 m` (33 in) bumpers, and tuned Bump ramp roll-off.
+* **PR #39 (`v0.9.0`)**: Upgraded Hub funnels to 6-panel hexagonal polycarbonate funnels (`12` panels total) with 12-degree angled lower decks, aligned perimeter walls to `8.07 m` field width, and measured `MaxFunnelFlexDeg` relative to tick-0 rest quaternions.
+* **PR #37 & PR #38 (`v0.8.1` - `v0.8.2`)**: Floor-aligned NT4 robot `Pose3d` telemetry (`-0.150 m` wheel-bottom offset).
+* **PR #36 (`v0.8.0`)**: Added `FieldMaterialPreset.NETTING`, compliant Hub backstop nets, and live 6-DoF flexing panel telemetry (`FlexingFieldPanelsBlueOrigin`, `MaxPerimeterFlexMm`, `MaxFunnelFlexDeg`).
+* **PR #35 (`v0.7.0`)**: Added `FieldMaterialPreset`, `ArenaFieldSpec` (spring-damper flexing perimeter walls, 4 driveable 16.4-degree 3D Bump ramps, flexing polycarbonate Hub funnels), MuJoCo 4.1.0 fluid air drag, and `pollFunnelCaptures`.
+* **PR #33 & PR #34 (`v0.6.0` - `v0.6.1`)**: Added `yaps_world_set_body_velocity` C99/FFM ABI, `YapsWorld.createArena` 6-robot + game-piece pool (`setGamePiecePose`, `launchGamePiece`, `parkGamePiece`), Blue-origin AdvantageScope telemetry, and carpet rolling friction.
+
+## Waves 1 - 3: Production Ergonomics, 6-Robot Arena, Tendons & `flexcomp` Deformables
+
+* **PR #32 (`v0.5.0`, Wave 3)**: Added `DeformableGamePieceMjcfBuilder` (MuJoCo 4.1.0 `<flexcomp type="grid">` discrete elasticity) and `WpilogSysIdCalibrator` OLS feedforward fitter.
+* **PR #30 & PR #31 (`v0.4.0`, Wave 2)**: Added native 6-robot MuJoCo 4.1.0 arena (`createMultiRobot`) and `ArticulatedMechanismMjcfBuilder` (closed-form spatial pulley-idler tendons, turret, pivoting arm, and elliptic swerve contact cones).
+* **PR #26 - PR #29 (`v0.3.0`, Wave 1)**: Added `withDriveCurrentLimits` and `withBrownoutVoltageVolts` throttling, `yaps_world_set_body_pose` (`setRobotPose` sync), `YapsAdvantageScopeTelemetry` (`Pose3d.struct` / `Pose3d[].struct`), zero-GC `YapsMeasureAdapter`, and 4-OS `yaps-native` + MuJoCo 4.1.0 `jniDependencies` bundling on GitHub Pages Maven.
 
 ## Post-Roadmap Runtime, Adapters & Docs
 
