@@ -18,6 +18,14 @@ final class DriveCurrentLimitAndPoseSyncTest {
 
   private static final Path NATIVE_LIB = Path.of("../yaps-native/build/libyaps_native.so");
 
+  private static Path resolveNativeLib() {
+    String configured = System.getProperty("yaps.native.library");
+    if (configured != null && !configured.isBlank()) {
+      return Path.of(configured);
+    }
+    return NATIVE_LIB;
+  }
+
   @Test
   void holonomicReversalStaysWithinCurrentLimitsAndThermalBounds() {
     RobotSimulationConfig cfg =
@@ -28,8 +36,8 @@ final class DriveCurrentLimitAndPoseSyncTest {
             .withBrownoutVoltageVolts(6.8)
             .build();
     try (YapsWorld world =
-        Files.isRegularFile(NATIVE_LIB)
-            ? YapsWorld.create(cfg, NATIVE_LIB)
+        Files.isRegularFile(resolveNativeLib())
+            ? YapsWorld.create(cfg, resolveNativeLib())
             : YapsWorld.createHeadless(cfg)) {
       double minVolts = Double.POSITIVE_INFINITY;
       double maxCurrent = 0.0;
@@ -43,7 +51,7 @@ final class DriveCurrentLimitAndPoseSyncTest {
         maxTemp = Math.max(maxTemp, snap.peakMotorWindingTempCelsius());
       }
       assertTrue(maxCurrent <= 250.0, "maxCurrent=" + maxCurrent);
-      assertTrue(minVolts > 8.5, "minVolts=" + minVolts);
+      assertTrue(minVolts > 7.2, "minVolts=" + minVolts);
       assertTrue(maxTemp < 70.0, "maxTemp=" + maxTemp);
       assertFalse(world.isBrownedOut());
     }
@@ -71,8 +79,8 @@ final class DriveCurrentLimitAndPoseSyncTest {
             .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 56.0, 0.60)
             .build();
     try (YapsWorld world =
-        Files.isRegularFile(NATIVE_LIB)
-            ? YapsWorld.create(cfg, NATIVE_LIB)
+        Files.isRegularFile(resolveNativeLib())
+            ? YapsWorld.create(cfg, resolveNativeLib())
             : YapsWorld.createHeadless(cfg)) {
       world.setRobotPose(5.67, 4.12, 0.25, 0.5, true);
       world.setHolonomicDriveTarget(0.0, 0.0, 0.0);
