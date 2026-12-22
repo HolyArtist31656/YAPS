@@ -9,8 +9,11 @@ import yaps.spi.SeasonFieldManifest;
 import yaps.spi.SeasonFieldProvider;
 
 /**
- * Built-in {@link SeasonFieldProvider} supplying a standard 16.54 m by 8.21 m FRC competition arena
- * with perimeter walls and symmetric midfield obstacles.
+ * Built-in {@link SeasonFieldProvider} for a generic 16.54 m by 8.21 m FRC competition arena.
+ *
+ * <p>The 2026 REBUILT carpet is narrower, 8.07 m. {@code ArenaFieldSpec.rebuilt2026Default(...)}
+ * sets that width for the compliant field structures. The two midfield pillars in this manifest are
+ * not loaded into {@code YapsWorld}.
  */
 public final class StandardArenaFieldProvider implements SeasonFieldProvider {
 

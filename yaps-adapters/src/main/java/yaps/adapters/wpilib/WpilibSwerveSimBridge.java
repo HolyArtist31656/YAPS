@@ -12,6 +12,11 @@ import yaps.core.runtime.YapsWorldSnapshot;
 /**
  * Single-call {@code simulationPeriodic()} bridge connecting four WPILib/vendor swerve drive
  * adapters, battery voltage simulation, and AdvantageScope pose telemetry to {@link YapsWorld}.
+ *
+ * <p>The bridge reads each adapter once per 20 ms and never sends rotor position or velocity back
+ * to it. For rotor feedback, register the adapters with {@code
+ * RobotSimulationConfig.Builder.withHardwareAdapter(...)} and call {@link
+ * YapsWorld#stepRobotPeriod()} directly.
  */
 public final class WpilibSwerveSimBridge implements AutoCloseable {
 
@@ -31,7 +36,7 @@ public final class WpilibSwerveSimBridge implements AutoCloseable {
    * @param frontRight front-right swerve drive adapter
    * @param backLeft back-left swerve drive adapter
    * @param backRight back-right swerve drive adapter
-   * @param busVoltageConsumer callback updating simulated SystemCore/RoboRio bus voltage
+   * @param busVoltageConsumer callback updating simulated SystemCore bus voltage
    * @param advantageScopePoseConsumer callback publishing 7-element AdvantageScope pose arrays
    */
   public WpilibSwerveSimBridge(

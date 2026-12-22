@@ -4,6 +4,8 @@ Robot code needs to handle tilted gravity on ramps, camera motion blur, and stru
 
 ## Available sensor models
 
+`YapsWorld` runs only the IMU model for you. The other three are standalone: create one, pass it the robot pose or a target each loop, and use its result.
+
 * **`BodyFrameImuModel`**: Rotates true 3D gravity into the tilted chassis frame using quaternions, adds seeded white noise and gyro bias walk, and ships presets for `PIGEON_TWO`, `NAVX_MXP`, and `SYSTEMCORE_IMU`.
 * **`AprilTagCameraModel`**: Projects 3D tags with Brown-Conrady distortion, rejects frames when shutter blur exceeds the pixel threshold, and scales pose covariance with distance.
 * **`RaycastTimeOfFlightModel`**: Casts 3D rays against axis-aligned obstacles for CANrange and LiDAR distance readings.
@@ -13,7 +15,7 @@ Robot code needs to handle tilted gravity on ramps, camera motion blur, and stru
 
 AdvantageScope v27 requires WPILib `Pose3d.struct` and `Pose3d[].struct` topics instead of legacy `double[]` numeric arrays. [`YapsAdvantageScopeTelemetry`](../../api-reference/runtime-and-adapters.md) handles three details automatically:
 
-* **Floor-aligned robot height**: Shifts the chassis CG down by the `0.150 m` wheel-bottom offset so CAD models rest flush on the carpet (`z = 0.0`) on flat ground and tilt accurately over 3D Bump ramps.
+* **Floor-aligned robot height**: Lowers published robot poses by the height of the robot origin above the carpet (`0.150 m` for the built-in chassis), so CAD models rest flush on the carpet (`z = 0.0`) on flat ground and tilt accurately over 3D Bump ramps.
 * **Coordinate-frame matching**: Publishes Blue-origin NWU topics (`RobotPoseBlueOrigin`, `NpcRobotPosesBlueOrigin`, `GamePiecesBlueOrigin`, `FlexingFieldPanelsBlueOrigin`) for Blue-origin season fields, or Center-origin topics for WPILib 2027 Evergreen fields.
 * **Compact `.wpilog` striding**: Calling `.withBlueOriginCompact(7)` (or `.withCenterOriginCompact(7)`) omits duplicate coordinate-frame topics and publishes large 504-ball arrays every 7th tick (`140 ms`), keeping a full 160-second match log under `75 MiB`.
 

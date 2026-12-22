@@ -73,12 +73,12 @@ final class NativeBodyStateFrameAndTimingTest {
   }
 
   /** Hamilton product of two quaternions stored as (w, x, y, z). */
-  private static double[] multiply(final double[] a, final double[] b) {
+  private static double[] multiply(final double[] left, final double[] right) {
     return new double[] {
-      a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-      a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-      a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-      a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]
+      left[0] * right[0] - left[1] * right[1] - left[2] * right[2] - left[3] * right[3],
+      left[0] * right[1] + left[1] * right[0] + left[2] * right[3] - left[3] * right[2],
+      left[0] * right[2] - left[1] * right[3] + left[2] * right[0] + left[3] * right[1],
+      left[0] * right[3] + left[1] * right[2] - left[2] * right[1] + left[3] * right[0]
     };
   }
 

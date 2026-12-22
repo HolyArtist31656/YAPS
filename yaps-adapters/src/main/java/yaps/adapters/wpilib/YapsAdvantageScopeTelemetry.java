@@ -181,7 +181,11 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   }
 
   /**
-   * Converts the Center-origin robot pose in {@code snapshot} to a WPILib {@link Pose3d}.
+   * Converts the raw Center-origin robot pose in {@code snapshot} to a WPILib {@link Pose3d}.
+   *
+   * <p>The height is that of the robot origin. On flat carpet it equals {@link
+   * YapsWorldSnapshot#robotOriginHeightMeters()}, which is 0.150 m for the built-in chassis. Only
+   * the poses sent by {@link #publish} and {@link #publishArena} are lowered by it to the floor.
    *
    * @param snapshot simulation snapshot
    * @return Center-origin {@link Pose3d}
@@ -192,7 +196,11 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   }
 
   /**
-   * Converts the Blue-origin robot pose in {@code snapshot} to a WPILib {@link Pose3d}.
+   * Converts the raw Blue-origin robot pose in {@code snapshot} to a WPILib {@link Pose3d}.
+   *
+   * <p>The height is that of the robot origin. On flat carpet it equals {@link
+   * YapsWorldSnapshot#robotOriginHeightMeters()}, which is 0.150 m for the built-in chassis. Only
+   * the poses sent by {@link #publish} and {@link #publishArena} are lowered by it to the floor.
    *
    * @param snapshot simulation snapshot
    * @return Blue-origin {@link Pose3d}
@@ -221,10 +229,11 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   }
 
   /**
-   * Publishes arena telemetry.
+   * Publishes everything from {@link #publish}, plus all robots, game pieces and flexing field
+   * panels of an arena.
    *
-   * @param world world
-   * @param snapshot snapshot
+   * @param world arena world that produced {@code snapshot}
+   * @param snapshot snapshot returned by the latest {@link YapsWorld#stepRobotPeriod()}
    */
   public void publishArena(final YapsWorld world, final YapsWorldSnapshot snapshot) {
     publish(snapshot);
@@ -280,10 +289,10 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   }
 
   /**
-   * Converts poses to Pose3d[].
+   * Converts YAPS telemetry poses to WPILib {@link Pose3d} values without changing their height.
    *
-   * @param poses poses
-   * @return Pose3d array
+   * @param poses YAPS telemetry poses
+   * @return one {@link Pose3d} per input pose, in the same order
    */
   public static Pose3d[] toPose3dArray(final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
     Pose3d[] out = new Pose3d[poses.size()];
@@ -294,10 +303,10 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   }
 
   /**
-   * Converts projectiles to Center-origin Pose3d[].
+   * Converts all in-flight projectiles in {@code snapshot} to Center-origin {@link Pose3d} values.
    *
-   * @param snapshot snapshot
-   * @return Pose3d array
+   * @param snapshot simulation snapshot
+   * @return array of projectile 3D poses
    */
   public static Pose3d[] toCenterOriginProjectilePoses3d(final YapsWorldSnapshot snapshot) {
     double dx =

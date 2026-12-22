@@ -2,7 +2,7 @@
   "fileName": "YAPS.json",
   "name": "YAPS",
   "version": "0.1.0-SNAPSHOT",
-  "frcYear": "2027",
+  "wpilibYear": "2027_alpha7",
   "uuid": "9c6f8e20-7d4b-4b6e-a4b7-2c9d6e7f8a10",
   "mavenUrls": [
     "https://holyartist31656.github.io/YAPS/maven/releases",

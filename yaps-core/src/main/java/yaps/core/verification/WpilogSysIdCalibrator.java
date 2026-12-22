@@ -7,9 +7,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Automated SysId feedforward calibrator fitting {@code V = kS * sgn(w) + kV * w + kA * alpha} from
- * timestamped robot telemetry samples via ordinary least squares with full RMSE and {@code R^2}
- * diagnostics.
+ * Feedforward calibrator fitting {@code V = kS * sgn(w) + kV * w + kA * alpha} to timestamped
+ * samples with ordinary least squares, and reporting RMSE and {@code R^2}.
+ *
+ * <p>It does not read {@code .wpilog} files. Export the voltage and velocity from your log first,
+ * and pass them in as a list of {@link SysIdSample}.
  */
 public final class WpilogSysIdCalibrator {
 

@@ -24,8 +24,11 @@ import yaps.core.runtime.YapsWorld;
 import yaps.core.runtime.YapsWorldSnapshot;
 
 /**
- * Idiomatic WPILib 2027 {@code Measure} telemetry cache and unit-safe command adapter for {@link
- * YapsWorld}.
+ * WPILib 2027 {@code Measure} telemetry cache and unit-safe command adapter for {@link YapsWorld}.
+ *
+ * <p>The cache holds immutable {@code Measure} instances. {@link #updateFrom} creates a new
+ * instance only for a value that changed since the last call, so a moving robot allocates a few
+ * small objects per call.
  */
 public final class YapsMeasureAdapter {
 
@@ -160,7 +163,7 @@ public final class YapsMeasureAdapter {
   }
 
   /**
-   * Synchronizes the 2D robot pose using WPILib {@code Measure} types.
+   * Moves the primary robot to a 2D pose and keeps its current linear and angular velocity.
    *
    * @param world target YAPS simulation world
    * @param x world-frame X distance
@@ -181,7 +184,8 @@ public final class YapsMeasureAdapter {
    *
    * @param world target YAPS simulation world
    * @param pose 3D robot pose in Blue-origin field coordinates
-   * @param zeroVelocity whether to zero linear and angular chassis velocities
+   * @param zeroVelocity {@code true} to stop the robot, {@code false} to keep its current linear
+   *     and angular velocity
    */
   public static void setRobotPose(
       final YapsWorld world, final Pose3d pose, final boolean zeroVelocity) {

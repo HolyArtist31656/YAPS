@@ -31,22 +31,22 @@ Immutable `record` created via `RobotSimulationConfig.builder()`.
 * **`withImu(BodyFrameImuPreset imu)`** (`Builder`): Sets the 6-axis IMU noise and bias preset.
 * **`withDeterministicSeed(long seed)`** (`Builder`): Fixes the PRNG seed for bit-exact replay.
 * **`withGamePieceVariation(GamePieceVariationSpec variation)`** (`Builder`): Gives each arena ball its own mass and stiffness, sampled from the deterministic seed. The default is [`GamePieceVariationSpec.none()`](gamepiece-and-aerodynamics.md#gamepiecevariationspec).
-* **`withHardwareAdapter(HardwareSimulationAdapter adapter)`** (`Builder`): Registers a vendor hardware simulation adapter. The first four drive the front left, front right, back left and back right modules, in that order.
+* **`withHardwareAdapter(HardwareSimulationAdapter adapter)`** (`Builder`): Registers a vendor hardware simulation adapter. The first four drive the front left, front right, back left and back right modules, in that order. `YapsWorld` reads their voltage at 1 kHz and publishes rotor state to them at 250 Hz.
 * **`build()`** (`RobotSimulationConfig`): Validates all limits and returns the immutable configuration.
 
 ## `yaps.core.verification.WpilogSysIdCalibrator`
 
-Ordinary-least-squares (OLS) feedforward fitter extracting `V = kS * sign(v) + kV * v + kA * a` gains from logged voltage/velocity traces using central-difference acceleration.
+Ordinary-least-squares (OLS) feedforward fitter extracting `V = kS * sign(v) + kV * v + kA * a` gains from a list of voltage and velocity samples, using central-difference acceleration. It does not read `.wpilog` files, so export the samples from your log first.
 
 * **`SysIdSample(double timestampSeconds, double voltageVolts, double velocityRadPerSec)`**: Single logged sample point.
-* **`fitFeedforward(List<SysIdSample> samples)`** (`SysIdCalibrationResult`): Fits feedforward constants without external matrix libraries.
+* **`fitFeedforward(List<SysIdSample> samples)`** (`SysIdCalibrationResult`): Fits the gains to at least 5 samples in time order.
 * **`SysIdCalibrationResult(double kSVolts, double kVVoltsPerUnitVel, double kAVoltsPerUnitAccel, double rmseVolts, double rSquared, int sampleCount)`**: Fitted gains and goodness-of-fit diagnostics.
 
 ## `yaps.core.verification.MatchReplayVerifier`
 
-Runs a full deterministic match profile and hashes every tick's state stream.
+Checks that the electrical and IMU models give the same result every run. It feeds a fixed sine duty-cycle profile to one motor model, loads the battery with four times that current, samples the seeded IMU, and hashes the outputs with SHA-256. It does not step a `YapsWorld`, so robot motion, contacts and game pieces are not covered.
 
-* **`runDeterministicMatch(RobotSimulationConfig config, double durationSeconds)`**: Returns `ReplayVerificationResult` with tick count, final battery voltage, final motor temperature, and 64-character SHA-256 digest.
+* **`runDeterministicMatch(RobotSimulationConfig config, double durationSeconds)`**: Returns `ReplayVerificationResult` with tick count, final battery voltage, final motor temperature, and 64-character SHA-256 digest. Battery pack, motor, IMU preset and seed come from `config`. The current limits are fixed at `80 A` stator and `60 A` supply.
 
 ## `yaps.core.verification.TelemetryParityEvaluator`
 

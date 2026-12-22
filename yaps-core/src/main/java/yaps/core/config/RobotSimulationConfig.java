@@ -61,7 +61,7 @@ public record RobotSimulationConfig(
   /** Default per-motor drive supply current limit (amps). */
   public static final double DEFAULT_DRIVE_SUPPLY_CURRENT_LIMIT_AMPS = 60.0;
 
-  /** Default RoboRIO 2 / SystemCore brownout voltage threshold (volts). */
+  /** Default SystemCore brownout voltage threshold (volts). */
   public static final double DEFAULT_BROWNOUT_VOLTAGE_VOLTS =
       LeadAcidBatteryModel.DEFAULT_BROWNOUT_VOLTAGE_VOLTS;
 
@@ -341,7 +341,11 @@ public record RobotSimulationConfig(
     }
 
     /**
-     * Registers a hardware simulation adapter invoked during each physics tick.
+     * Registers a hardware simulation adapter.
+     *
+     * <p>{@code YapsWorld} reads its voltage at 1 kHz and publishes rotor state to it at 250 Hz.
+     * The first four adapters drive the front left, front right, back left and back right modules,
+     * in that order. Later ones only observe.
      *
      * @param adapter hardware simulation adapter
      * @return this builder

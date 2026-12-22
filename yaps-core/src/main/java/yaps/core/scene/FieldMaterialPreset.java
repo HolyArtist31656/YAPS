@@ -47,27 +47,27 @@ public enum FieldMaterialPreset {
   }
 
   /**
-   * Returns MuJoCo friction attribute string.
+   * Returns the MuJoCo {@code friction} attribute value.
    *
-   * @return friction
+   * @return sliding, torsional and rolling friction, separated by spaces
    */
   public String friction() {
     return surface.friction();
   }
 
   /**
-   * Returns MuJoCo solref attribute string.
+   * Returns the MuJoCo {@code solref} attribute value.
    *
-   * @return solref
+   * @return the two contact stiffness and damping parameters, separated by a space
    */
   public String solref() {
     return surface.solref();
   }
 
   /**
-   * Returns MuJoCo solimp attribute string.
+   * Returns the MuJoCo {@code solimp} attribute value.
    *
-   * @return solimp
+   * @return contact impedance parameters, separated by spaces
    */
   public String solimp() {
     return surface.solimp();

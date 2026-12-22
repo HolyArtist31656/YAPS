@@ -17,9 +17,11 @@ import yaps.core.field.SeasonFieldRegistry;
 import yaps.core.sensors.BodyFrameImuModel;
 
 /**
- * Tier 4 full-match deterministic replay verifier executing 150-second FRC match profiles with
- * coupled battery sag, thermal motors, and seeded IMU telemetry to produce a bit-exact SHA-256
- * digest.
+ * Tier 4 determinism check for the battery, drive motor and IMU models.
+ *
+ * <p>It drives one motor model with a fixed sine duty-cycle profile, loads the battery model with
+ * four times that current, samples the seeded IMU model, and hashes the outputs with SHA-256. It
+ * does not step a {@code YapsWorld}, so chassis motion, contacts and game pieces are not covered.
  */
 public final class MatchReplayVerifier {
 
@@ -34,12 +36,12 @@ public final class MatchReplayVerifier {
   private MatchReplayVerifier() {}
 
   /**
-   * Outcome of a deterministic full-match replay verification run.
+   * Outcome of one run of the duty-cycle profile.
    *
    * @param totalTicksExecuted total 50 Hz ticks simulated
-   * @param finalBatteryVoltageVolts terminal battery voltage at match end
-   * @param finalMotorTempCelsius drive motor winding temperature at match end
-   * @param stateStreamDigest lowercase hex SHA-256 digest of the full telemetry stream
+   * @param finalBatteryVoltageVolts terminal battery voltage at the end of the run
+   * @param finalMotorTempCelsius drive motor winding temperature at the end of the run
+   * @param stateStreamDigest lowercase hex SHA-256 digest of the battery, motor and IMU outputs
    */
   public record ReplayVerificationResult(
       int totalTicksExecuted,
@@ -48,12 +50,15 @@ public final class MatchReplayVerifier {
       String stateStreamDigest) {}
 
   /**
-   * Executes a deterministic full-match simulation for the given configuration and hashes every
-   * tick's electro-thermal and IMU state into a canonical SHA-256 digest.
+   * Runs the sine duty-cycle profile at 50 Hz and hashes the battery voltage, winding temperature
+   * and IMU outputs of every tick.
+   *
+   * <p>The battery pack, drive motor, IMU preset and seed come from {@code config}. The current
+   * limits are fixed at 80 A stator and 60 A supply.
    *
    * @param config validated robot simulation configuration
-   * @param durationSeconds total match duration to simulate in seconds
-   * @return replay verification summary and SHA-256 digest
+   * @param durationSeconds profile duration in seconds
+   * @return end-of-run values and SHA-256 digest
    */
   public static ReplayVerificationResult runDeterministicMatch(
       final RobotSimulationConfig config, final double durationSeconds) {

@@ -15,6 +15,7 @@ public final class RobotSimulationSetup {
   public static RobotSimulationConfig createConfig() {
     return RobotSimulationConfig.builder()
         .withRevSwerve(SwerveWheelPreset.ANDYMARK_HIGRIP, 52.0, 0.56)
+        .withWheelRadiusMeters(SwerveWheelPreset.ANDYMARK_HIGRIP.radiusMeters())
         .withDriveMotor(BrushlessMotorPreset.NEO_VORTEX)
         .withImu(BodyFrameImuPreset.NAVX_MXP)
         .withDeterministicSeed(4096L)

@@ -199,44 +199,44 @@ public final class BodyFrameImuModel {
   }
 
   private static double rotateByConjugateX(
-      final double w,
-      final double x,
-      final double y,
-      final double z,
+      final double qw,
+      final double qx,
+      final double qy,
+      final double qz,
       final double vx,
       final double vy,
       final double vz) {
-    double r00 = 1.0 - 2.0 * (y * y + z * z);
-    double r10 = 2.0 * (x * y + w * z);
-    double r20 = 2.0 * (x * z - w * y);
+    double r00 = 1.0 - 2.0 * (qy * qy + qz * qz);
+    double r10 = 2.0 * (qx * qy + qw * qz);
+    double r20 = 2.0 * (qx * qz - qw * qy);
     return r00 * vx + r10 * vy + r20 * vz;
   }
 
   private static double rotateByConjugateY(
-      final double w,
-      final double x,
-      final double y,
-      final double z,
+      final double qw,
+      final double qx,
+      final double qy,
+      final double qz,
       final double vx,
       final double vy,
       final double vz) {
-    double r01 = 2.0 * (x * y - w * z);
-    double r11 = 1.0 - 2.0 * (x * x + z * z);
-    double r21 = 2.0 * (y * z + w * x);
+    double r01 = 2.0 * (qx * qy - qw * qz);
+    double r11 = 1.0 - 2.0 * (qx * qx + qz * qz);
+    double r21 = 2.0 * (qy * qz + qw * qx);
     return r01 * vx + r11 * vy + r21 * vz;
   }
 
   private static double rotateByConjugateZ(
-      final double w,
-      final double x,
-      final double y,
-      final double z,
+      final double qw,
+      final double qx,
+      final double qy,
+      final double qz,
       final double vx,
       final double vy,
       final double vz) {
-    double r02 = 2.0 * (x * z + w * y);
-    double r12 = 2.0 * (y * z - w * x);
-    double r22 = 1.0 - 2.0 * (x * x + y * y);
+    double r02 = 2.0 * (qx * qz + qw * qy);
+    double r12 = 2.0 * (qy * qz - qw * qx);
+    double r22 = 1.0 - 2.0 * (qx * qx + qy * qy);
     return r02 * vx + r12 * vy + r22 * vz;
   }
 }

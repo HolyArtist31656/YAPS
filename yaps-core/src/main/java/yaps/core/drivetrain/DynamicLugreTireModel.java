@@ -111,8 +111,8 @@ public final class DynamicLugreTireModel implements TireContactModel {
     output.set(forceX, forceY, scrubTorque, slipSpeed > STRIBECK_VELOCITY_MPS);
   }
 
-  private double updateBristleX(final double vRel, final double g, final double dt) {
-    final double decayRate = (BRISTLE_STIFFNESS_PER_METER * StrictMath.abs(vRel)) / g;
+  private double updateBristleX(final double vRel, final double slidingFriction, final double dt) {
+    final double decayRate = (BRISTLE_STIFFNESS_PER_METER * StrictMath.abs(vRel)) / slidingFriction;
     final double prevZ = bristleDeflectionXMeters;
     if (decayRate < 1e-9) {
       bristleDeflectionXMeters = prevZ + vRel * dt;
@@ -124,8 +124,8 @@ public final class DynamicLugreTireModel implements TireContactModel {
     return (bristleDeflectionXMeters - prevZ) / dt;
   }
 
-  private double updateBristleY(final double vRel, final double g, final double dt) {
-    final double decayRate = (BRISTLE_STIFFNESS_PER_METER * StrictMath.abs(vRel)) / g;
+  private double updateBristleY(final double vRel, final double slidingFriction, final double dt) {
+    final double decayRate = (BRISTLE_STIFFNESS_PER_METER * StrictMath.abs(vRel)) / slidingFriction;
     final double prevZ = bristleDeflectionYMeters;
     if (decayRate < 1e-9) {
       bristleDeflectionYMeters = prevZ + vRel * dt;
