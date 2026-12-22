@@ -6,26 +6,22 @@ package yaps.core.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
+import yaps.core.nativebridge.NativeLibraryTestSupport;
 
 final class MultiRobotArenaCollisionAndThroughputTest {
 
-  private static final Path NATIVE_LIB = Path.of("../yaps-native/build/libyaps_native.so");
-
   @Test
   void opposingRobotsCollidePhysicallyWithoutTunnelingInMujoco() {
-    if (!Files.isRegularFile(NATIVE_LIB)) {
-      return;
-    }
+    Path nativeLib = NativeLibraryTestSupport.requireMujoco();
     RobotSimulationConfig cfg =
         RobotSimulationConfig.builder()
             .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 56.0, 0.60)
             .build();
-    try (YapsWorld world = YapsWorld.createMultiRobot(cfg, NATIVE_LIB, 2)) {
+    try (YapsWorld world = YapsWorld.createMultiRobot(cfg, nativeLib, 2)) {
       assertEquals(2, world.robotCount());
       world.setRobotPose(0, 4.0, 4.0, 0.25, 0.0, true);
       world.setRobotPose(1, 6.0, 4.0, 0.25, Math.PI, true);
@@ -49,14 +45,12 @@ final class MultiRobotArenaCollisionAndThroughputTest {
 
   @Test
   void sixRobotArenaSustainsMultiRealtimeThroughputAndWallContainment() {
-    if (!Files.isRegularFile(NATIVE_LIB)) {
-      return;
-    }
+    Path nativeLib = NativeLibraryTestSupport.requireMujoco();
     RobotSimulationConfig cfg =
         RobotSimulationConfig.builder()
             .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 56.0, 0.60)
             .build();
-    try (YapsWorld world = YapsWorld.createMultiRobot(cfg, NATIVE_LIB, 6)) {
+    try (YapsWorld world = YapsWorld.createMultiRobot(cfg, nativeLib, 6)) {
       assertEquals(6, world.robotCount());
       for (int i = 0; i < 6; i++) {
         world.setRobotHolonomicDriveTarget(i, i < 3 ? 2.5 : -2.5, (i % 3 - 1) * 0.8, 0.5);

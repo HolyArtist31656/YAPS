@@ -5,16 +5,14 @@ package yaps.core.scene;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import yaps.core.config.SimulationWorldConfig;
+import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.nativebridge.NativePhysicsBridge;
 import yaps.core.nativebridge.RigidBodySnapshot;
 
 final class ArticulatedMechanismAndTendonSimulationTest {
-
-  private static final Path NATIVE_LIB = Path.of("../yaps-native/build/libyaps_native.so");
 
   @Test
   void compilesAndStepsFullArticulatedTendonAndEllipticSwerveRobotInMujoco() {
@@ -31,13 +29,11 @@ final class ArticulatedMechanismAndTendonSimulationTest {
     assertTrue(mjcf.contains("swerve_fl"));
     assertTrue(mjcf.contains("pivoting_arm"));
 
-    if (!Files.isRegularFile(NATIVE_LIB)) {
-      return;
-    }
+    Path nativeLib = NativeLibraryTestSupport.requireMujoco();
     SimulationWorldConfig cfg =
         new SimulationWorldConfig(
             SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED, 0.001, 2027L, 32, 16);
-    try (NativePhysicsBridge bridge = NativePhysicsBridge.open(NATIVE_LIB, cfg)) {
+    try (NativePhysicsBridge bridge = NativePhysicsBridge.open(nativeLib, cfg)) {
       bridge.loadMjcf(mjcf);
       int maxContacts = 0;
       for (int step = 0; step < 1000; step++) {
