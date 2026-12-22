@@ -25,9 +25,11 @@ Calibrated MuJoCo contact `friction`, `solref`, and `solimp` presets for competi
 * **`ALUMINUM`**: Rigid structural framing and tower posts.
 * **`PLYWOOD_BUMP`**: Coated ramp and stage decking (`BumpRamp` surfaces).
 * **`FRC_CARPET`**: Shaw Neyland II competition carpet.
-* **`NETTING`**: High-damping energy-absorbing Hub backstop mesh.
+* **`NETTING`**: Hub backstop mesh. The contact is stiff so fast shots cannot pass through it, and the net gives way at its hinge.
 
-Each preset exposes **`friction()`**, **`solref()`**, and **`solimp()`** (`String`) formatted directly for MJCF `<geom>` attributes.
+Each preset exposes **`friction()`**, **`solref()`**, and **`solimp()`** (`String`) formatted directly for MJCF `<geom>` attributes. **`contactAttributes()`** returns all of them together with `priority="1"`, so the field surface decides how a ball bounces off it.
+
+**`surface()`** returns the `SurfaceMaterial` behind the preset. Every contact number lives in `SurfaceMaterial`, and `MjcfSceneBuilder` reads the same values.
 
 ## `yaps.core.scene.ArticulatedMechanismMjcfBuilder`
 

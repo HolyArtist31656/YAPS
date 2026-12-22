@@ -29,7 +29,7 @@ final class ArenaGamePieceAndRobotBumpTest {
             .withDeterministicSeed(42L)
             .build();
     var obs = List.of(new YapsWorld.ArenaObstacle(4.0, 3.4, 5.2, 4.6, 1.85));
-    try (YapsWorld w = YapsWorld.createArena(cfg, Path.of(lib), 6, 120, 0.075, 0.27, obs)) {
+    try (YapsWorld w = YapsWorld.createArena(cfg, Path.of(lib), 6, 120, 0.075, 0.2155, obs)) {
       w.setRobotPose(0, 2.0, 2.0, 0.25, 0.0, true);
       w.setGamePiecePose(0, 2.55, 2.0, 0.08, true);
       w.launchGamePiece(1, 2.0, 6.0, 0.60, 4.0, 0.0, 3.0);

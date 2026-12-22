@@ -11,6 +11,7 @@ import yaps.core.electrical.BrushlessMotorPreset;
 import yaps.core.electrical.LeadAcidBatteryModel;
 import yaps.core.electrical.LeadAcidBatteryPreset;
 import yaps.core.field.StandardArenaFieldProvider;
+import yaps.core.gamepiece.GamePieceVariationSpec;
 import yaps.core.sensors.BodyFrameImuPreset;
 import yaps.spi.HardwareSimulationAdapter;
 
@@ -32,6 +33,7 @@ import yaps.spi.HardwareSimulationAdapter;
  * @param driveGearRatio drive motor turns per wheel turn
  * @param wheelRadiusMeters effective drive wheel radius in meters
  * @param batteryPack battery pack electrical preset
+ * @param gamePieceVariation ball-to-ball variation of arena game pieces
  */
 public record RobotSimulationConfig(
     String seasonFieldIdentifier,
@@ -48,7 +50,8 @@ public record RobotSimulationConfig(
     double brownoutVoltageVolts,
     double driveGearRatio,
     double wheelRadiusMeters,
-    LeadAcidBatteryPreset batteryPack) {
+    LeadAcidBatteryPreset batteryPack,
+    GamePieceVariationSpec gamePieceVariation) {
 
   /** Default per-motor drive stator current limit (amps). */
   public static final double DEFAULT_DRIVE_STATOR_CURRENT_LIMIT_AMPS = 80.0;
@@ -75,6 +78,7 @@ public record RobotSimulationConfig(
     Objects.requireNonNull(imuPreset, "imuPreset must not be null");
     Objects.requireNonNull(adapters, "adapters must not be null");
     Objects.requireNonNull(batteryPack, "batteryPack must not be null");
+    Objects.requireNonNull(gamePieceVariation, "gamePieceVariation must not be null");
     if (seasonFieldIdentifier.isBlank()) {
       throw new IllegalArgumentException("seasonFieldIdentifier must not be blank");
     }
@@ -103,7 +107,8 @@ public record RobotSimulationConfig(
   }
 
   /**
-   * Backward-compatible constructor using the default drive gearing and battery pack.
+   * Backward-compatible constructor using the default drive gearing and battery pack, without game
+   * piece variation.
    *
    * @param seasonFieldIdentifier permanent season field package slug
    * @param vendorProfile drivetrain vendor stack profile
@@ -146,7 +151,8 @@ public record RobotSimulationConfig(
         brownoutVoltageVolts,
         DEFAULT_DRIVE_GEAR_RATIO,
         DEFAULT_WHEEL_RADIUS_METERS,
-        LeadAcidBatteryPreset.COMPETITION);
+        LeadAcidBatteryPreset.COMPETITION,
+        GamePieceVariationSpec.none());
   }
 
   /**
@@ -224,6 +230,7 @@ public record RobotSimulationConfig(
     private double driveGearRatio = DEFAULT_DRIVE_GEAR_RATIO;
     private double wheelRadiusMeters = DEFAULT_WHEEL_RADIUS_METERS;
     private LeadAcidBatteryPreset batteryPack = LeadAcidBatteryPreset.COMPETITION;
+    private GamePieceVariationSpec gamePieceVariation = GamePieceVariationSpec.none();
 
     private Builder() {}
 
@@ -312,7 +319,8 @@ public record RobotSimulationConfig(
     }
 
     /**
-     * Sets the fixed PRNG seed governing all stochastic sensor models for replay determinism.
+     * Sets the fixed PRNG seed governing all stochastic sensor models and the game piece variation,
+     * for replay determinism.
      *
      * @param seed fixed 64-bit seed
      * @return this builder
@@ -396,6 +404,21 @@ public record RobotSimulationConfig(
     }
 
     /**
+     * Selects the ball-to-ball variation of arena game pieces. The default is {@link
+     * GamePieceVariationSpec#none()}.
+     *
+     * <p>Each ball is drawn once, from the deterministic seed, when {@code YapsWorld.createArena}
+     * builds the world.
+     *
+     * @param variation game piece variation
+     * @return this builder
+     */
+    public Builder withGamePieceVariation(final GamePieceVariationSpec variation) {
+      this.gamePieceVariation = Objects.requireNonNull(variation, "variation");
+      return this;
+    }
+
+    /**
      * Builds and validates an immutable {@link RobotSimulationConfig}.
      *
      * @return validated simulation configuration
@@ -416,7 +439,8 @@ public record RobotSimulationConfig(
           brownoutVoltageVolts,
           driveGearRatio,
           wheelRadiusMeters,
-          batteryPack);
+          batteryPack,
+          gamePieceVariation);
     }
   }
 }

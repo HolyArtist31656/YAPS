@@ -51,6 +51,32 @@ public record ProjectileAerodynamicsPreset(
           STANDARD_AIR_DENSITY_KG_PER_M3,
           STANDARD_AIR_VISCOSITY_PA_S);
 
+  /**
+   * 2026 REBUILT {@code FUEL} ball: a high-density foam sphere of 0.2155 kg and 0.150 m.
+   *
+   * <p>The mass is the production average in the <a
+   * href="https://community.firstinspires.org/hubfs/blog/frc/2026-scoring-element-whitepaper-am.pdf">AndyMark
+   * and FIRST scoring element report</a> (rev. Aug. 2026, Table 4: 216 g over 210 balls, after a
+   * change from 200 g to 215 g). The diameter is the 5.91 in game value, also used by FuelSim and
+   * maple-sim. The moment of inertia is that of a uniform solid sphere, {@code 0.4 m r^2}.
+   *
+   * <p>The drag scale raises the smooth-sphere curve to {@code Cd = 0.47} at 10 m/s, the value used
+   * by FuelSim. The lift and spin decay coefficients are the generic foam ball values of {@link
+   * #FOAM_SPHERE}. They have not been measured for FUEL.
+   */
+  public static final ProjectileAerodynamicsPreset FUEL_SPHERE =
+      new ProjectileAerodynamicsPreset(
+          "fuel_sphere",
+          0.2155,
+          0.150,
+          4.84875e-4,
+          1.10,
+          0.45,
+          2.2,
+          0.035,
+          STANDARD_AIR_DENSITY_KG_PER_M3,
+          STANDARD_AIR_VISCOSITY_PA_S);
+
   /** Lightweight hollow sphere where buoyancy and added mass noticeably alter flight. */
   public static final ProjectileAerodynamicsPreset LIGHTWEIGHT_HOLLOW_SPHERE =
       new ProjectileAerodynamicsPreset(

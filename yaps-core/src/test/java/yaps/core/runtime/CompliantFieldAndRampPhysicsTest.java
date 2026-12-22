@@ -31,7 +31,7 @@ final class CompliantFieldAndRampPhysicsTest {
             .build();
     ArenaFieldSpec spec = ArenaFieldSpec.rebuilt2026Default(16.54, 8.07);
     try (YapsWorld w =
-        YapsWorld.createArena(cfg, Path.of(lib), 1, 8, 0.075, 0.27, List.of(), spec)) {
+        YapsWorld.createArena(cfg, Path.of(lib), 1, 8, 0.075, 0.2155, List.of(), spec)) {
       w.setRobotPose(0, 3.60, 2.38, 0.16, 0.0, true);
       w.setRobotHolonomicDriveTarget(0, 2.6, 0.0, 0.0);
       w.launchGamePiece(0, 4.92, 4.035, 2.10, -0.35, 0.0, -0.5);

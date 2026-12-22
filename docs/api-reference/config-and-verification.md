@@ -28,6 +28,7 @@ Immutable `record` created via `RobotSimulationConfig.builder()`.
 * **`withBatteryPack(LeadAcidBatteryPreset pack)`** (`Builder`): Selects the battery pack. The default is `LeadAcidBatteryPreset.COMPETITION`.
 * **`withImu(BodyFrameImuPreset imu)`** (`Builder`): Sets the 6-axis IMU noise and bias preset.
 * **`withDeterministicSeed(long seed)`** (`Builder`): Fixes the PRNG seed for bit-exact replay.
+* **`withGamePieceVariation(GamePieceVariationSpec variation)`** (`Builder`): Gives each arena ball its own mass and stiffness, sampled from the deterministic seed. The default is [`GamePieceVariationSpec.none()`](gamepiece-and-aerodynamics.md#gamepiecevariationspec).
 * **`withHardwareAdapter(HardwareSimulationAdapter adapter)`** (`Builder`): Registers a vendor hardware simulation adapter.
 * **`build()`** (`RobotSimulationConfig`): Validates all limits and returns the immutable configuration.
 

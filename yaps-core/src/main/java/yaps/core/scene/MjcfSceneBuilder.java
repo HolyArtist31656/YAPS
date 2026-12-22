@@ -103,7 +103,7 @@ public final class MjcfSceneBuilder {
             "    <body name=\"%s\" pos=\"%.6f %.6f %.6f\">\n"
                 + "      <freejoint/>\n"
                 + "      <geom type=\"sphere\" size=\"%.6f\" mass=\"%.6f\" condim=\"6\""
-                + " friction=\"%.6f %.6f %.6f\" solref=\"%.6f %.6f\"/>\n"
+                + " %s/>\n"
                 + "    </body>\n",
             name,
             xMeters,
@@ -111,11 +111,7 @@ public final class MjcfSceneBuilder {
             zMeters,
             radiusMeters,
             massKilograms,
-            material.slidingFriction(),
-            material.torsionalFriction(),
-            material.rollingFriction(),
-            material.contactTimeConstantSeconds(),
-            material.contactDampingRatio()));
+            material.contactAttributes()));
     return this;
   }
 
@@ -288,14 +284,10 @@ public final class MjcfSceneBuilder {
         String.format(
             Locale.ROOT,
             "    <geom name=\"field_carpet\" type=\"plane\" size=\"%.6f %.6f 0.1\" condim=\"6\""
-                + " friction=\"%.6f %.6f %.6f\" solref=\"%.6f %.6f\"/>\n",
+                + " %s/>\n",
             halfLength,
             halfWidth,
-            floor.slidingFriction(),
-            floor.torsionalFriction(),
-            floor.rollingFriction(),
-            floor.contactTimeConstantSeconds(),
-            floor.contactDampingRatio()));
+            floor.contactAttributes()));
 
     appendWall(
         xml,
@@ -353,8 +345,7 @@ public final class MjcfSceneBuilder {
         String.format(
             Locale.ROOT,
             "    <geom name=\"%s\" type=\"box\" pos=\"%.6f %.6f %.6f\""
-                + " size=\"%.6f %.6f %.6f\" condim=\"6\" friction=\"%.6f %.6f %.6f\""
-                + " solref=\"%.6f %.6f\"/>\n",
+                + " size=\"%.6f %.6f %.6f\" condim=\"6\" %s/>\n",
             name,
             posX,
             posY,
@@ -362,10 +353,6 @@ public final class MjcfSceneBuilder {
             sizeX,
             sizeY,
             sizeZ,
-            wall.slidingFriction(),
-            wall.torsionalFriction(),
-            wall.rollingFriction(),
-            wall.contactTimeConstantSeconds(),
-            wall.contactDampingRatio()));
+            wall.contactAttributes()));
   }
 }

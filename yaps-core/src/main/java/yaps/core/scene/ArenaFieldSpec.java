@@ -171,7 +171,7 @@ public record ArenaFieldSpec(
               + " stiffness=\"%.1f\" damping=\"%.1f\" limited=\"true\" range=\"%.4f %.4f\""
               + " solreflimit=\"0.005 1.0\" solimplimit=\"0.97 0.995 0.001\"/>"
               + "<geom type=\"box\" size=\"%.3f %.3f %.3f\" mass=\"25\""
-              + " contype=\"2\" conaffinity=\"1\" friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>"
+              + " contype=\"2\" conaffinity=\"1\" %s/>"
               + "</body>";
       sb.append(
           String.format(
@@ -189,9 +189,7 @@ public record ArenaFieldSpec(
               0.05,
               halfW,
               hA,
-              m.friction(),
-              m.solref(),
-              m.solimp()));
+              m.contactAttributes()));
       sb.append(
           String.format(
               Locale.ROOT,
@@ -208,9 +206,7 @@ public record ArenaFieldSpec(
               0.05,
               halfW,
               hA,
-              m.friction(),
-              m.solref(),
-              m.solimp()));
+              m.contactAttributes()));
       sb.append(
           String.format(
               Locale.ROOT,
@@ -227,9 +223,7 @@ public record ArenaFieldSpec(
               halfL,
               0.05,
               hS,
-              m.friction(),
-              m.solref(),
-              m.solimp()));
+              m.contactAttributes()));
       sb.append(
           String.format(
               Locale.ROOT,
@@ -246,9 +240,7 @@ public record ArenaFieldSpec(
               halfL,
               0.05,
               hS,
-              m.friction(),
-              m.solref(),
-              m.solimp()));
+              m.contactAttributes()));
     }
     for (BumpRamp r : spec.ramps()) {
       double hr = 0.5 * r.lengthX();
@@ -263,7 +255,7 @@ public record ArenaFieldSpec(
           String.format(
               Locale.ROOT,
               "<geom name=\"%s_a\" type=\"box\" pos=\"%.4f %.3f %.4f\" euler=\"0 %.4f 0\""
-                  + " size=\"%.4f %.3f 0.020\" friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>",
+                  + " size=\"%.4f %.3f 0.020\" %s/>",
               r.name(),
               r.xCenter() - 0.5 * hr + dxN,
               r.yCenter(),
@@ -271,14 +263,12 @@ public record ArenaFieldSpec(
               -th,
               halfSlope,
               halfW,
-              m.friction(),
-              m.solref(),
-              m.solimp()));
+              m.contactAttributes()));
       sb.append(
           String.format(
               Locale.ROOT,
               "<geom name=\"%s_b\" type=\"box\" pos=\"%.4f %.3f %.4f\" euler=\"0 %.4f 0\""
-                  + " size=\"%.4f %.3f 0.020\" friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>",
+                  + " size=\"%.4f %.3f 0.020\" %s/>",
               r.name(),
               r.xCenter() + 0.5 * hr - dxN,
               r.yCenter(),
@@ -286,9 +276,7 @@ public record ArenaFieldSpec(
               th,
               halfSlope,
               halfW,
-              m.friction(),
-              m.solref(),
-              m.solimp()));
+              m.contactAttributes()));
     }
     for (HubFunnel f : spec.funnels()) {
       var al = FieldMaterialPreset.ALUMINUM;
@@ -297,26 +285,21 @@ public record ArenaFieldSpec(
           String.format(
               Locale.ROOT,
               "<geom name=\"%s_base\" type=\"box\" pos=\"%.3f %.3f 0.540\" size=\"0.58 0.58 0.540\""
-                  + " friction=\"%s\" solref=\"%s\" solimp=\"%s\"/>",
+                  + " %s/>",
               f.name(),
               f.xCenter(),
               f.yCenter(),
-              al.friction(),
-              al.solref(),
-              al.solimp()));
+              al.contactAttributes()));
       sb.append(
           String.format(
               Locale.ROOT,
               "<geom name=\"%s_top_slope\" type=\"box\" pos=\"%.3f %.3f 1.120\""
-                  + " euler=\"0 %.2f 0\" size=\"0.60 0.60 0.030\" friction=\"%s\" solref=\"%s\""
-                  + " solimp=\"%s\"/>",
+                  + " euler=\"0 %.2f 0\" size=\"0.60 0.60 0.030\" %s/>",
               f.name(),
               f.xCenter(),
               f.yCenter(),
               isBlue ? 12.0 : -12.0,
-              al.friction(),
-              al.solref(),
-              al.solimp()));
+              al.contactAttributes()));
       double midR = 0.5 * (f.topRadiusM() + f.throatRadiusM());
       double midZ = 0.5 * (f.rimHeightM() + f.throatHeightM());
       double dr = f.topRadiusM() - f.throatRadiusM(), dz = f.rimHeightM() - f.throatHeightM();
@@ -338,8 +321,7 @@ public record ArenaFieldSpec(
                     + " axis=\"%.4f %.4f 0\" stiffness=\"%.1f\" damping=\"%.1f\""
                     + " limited=\"true\" range=\"-10.0 10.0\"/>"
                     + "<geom type=\"box\" quat=\"%.5f %.5f %.5f %.5f\" size=\"0.012 %.3f %.3f\""
-                    + " mass=\"1.4\" contype=\"2\" conaffinity=\"1\" friction=\"%s\""
-                    + " solref=\"%s\" solimp=\"%s\"/></body>",
+                    + " mass=\"1.4\" contype=\"2\" conaffinity=\"1\" %s/></body>",
                 f.name(),
                 k,
                 f.xCenter() + midR * ca,
@@ -355,9 +337,7 @@ public record ArenaFieldSpec(
                 qz,
                 halfFace,
                 halfSlant,
-                m.friction(),
-                m.solref(),
-                m.solimp()));
+                m.contactAttributes()));
       }
       var nt = FieldMaterialPreset.NETTING;
       double nx =
@@ -368,15 +348,12 @@ public record ArenaFieldSpec(
               "<body name=\"%s_net\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\" axis=\"0 1 0\""
                   + " stiffness=\"12.0\" damping=\"1.2\" limited=\"true\" range=\"-22.0 22.0\"/>"
                   + "<geom type=\"box\" size=\"0.012 0.620 0.520\" mass=\"0.8\""
-                  + " contype=\"2\" conaffinity=\"1\" friction=\"%s\" solref=\"%s\""
-                  + " solimp=\"%s\"/></body>",
+                  + " contype=\"2\" conaffinity=\"1\" %s/></body>",
               f.name(),
               nx,
               f.yCenter(),
               f.rimHeightM() + 0.52,
-              nt.friction(),
-              nt.solref(),
-              nt.solimp()));
+              nt.contactAttributes()));
     }
   }
 }
