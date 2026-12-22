@@ -20,6 +20,12 @@
         <property name="message" value="Math.random() breaks simulation determinism; use a seeded deterministic PRNG."/>
     </module>
 
+    <!-- Ban Javadoc that only repeats the parameter name, such as "@param mass mass" -->
+    <module name="RegexpSingleline">
+        <property name="format" value="@param\s+(\w+)\s+\1\s*$"/>
+        <property name="message" value="Describe the parameter instead of repeating its name; include units where they apply."/>
+    </module>
+
     <module name="TreeWalker">
         <!-- Reject version numbers, draft suffixes, year numbers, and ephemeral names in permanent types -->
         <module name="TypeName">
@@ -33,6 +39,13 @@
             <property name="format" value="^[a-z][a-zA-Z0-9]*(?&lt;!V[0-9])(?&lt;!Draft)(?&lt;!Temp)(?&lt;!Legacy)(?&lt;!New)(?&lt;!20[2-9][0-9])$"/>
             <message key="name.invalidPattern"
                      value="Method name ''{0}'' must be descriptive and permanent with no version, draft, year, or temporary suffixes."/>
+        </module>
+
+        <!-- Require descriptive parameter names. x, y and z are the only one-letter names allowed. -->
+        <module name="ParameterName">
+            <property name="format" value="^([xyz]|[a-z][a-zA-Z0-9]+)$"/>
+            <message key="name.invalidPattern"
+                     value="Parameter name ''{0}'' must be descriptive camelCase; only x, y and z may be a single letter."/>
         </module>
 
         <module name="MissingJavadocType"/>

@@ -4,8 +4,11 @@
 package yaps.spi;
 
 /**
- * Service-provider interface discovered via {@link java.util.ServiceLoader} to load modular FRC
- * season field packages without modifying {@code yaps-core}.
+ * Service-provider interface for FRC season field packages, discovered via {@link
+ * java.util.ServiceLoader}.
+ *
+ * <p>{@code YapsWorld} currently uses only the field length, field width and carpet friction of the
+ * {@link #manifest()}. It does not load the obstacles or {@link #mjcfFieldFragment()} yet.
  */
 public interface SeasonFieldProvider {
 
@@ -25,7 +28,7 @@ public interface SeasonFieldProvider {
 
   /**
    * Returns a valid MuJoCo MJCF {@code <geom>} XML fragment representing this field's static
-   * collision geometry.
+   * collision geometry. {@code YapsWorld} does not load this fragment yet.
    *
    * @return MJCF geometry fragment string
    */

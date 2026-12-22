@@ -11,11 +11,11 @@ Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.native
 * **`create(RobotSimulationConfig config, Path nativeLibraryPath)`** (`YapsWorld`): Opens a live 1 kHz single-robot MuJoCo 4.1.0 world with perimeter walls.
 * **`create(RobotSimulationConfig config, Path nativeLibraryPath, RobotModel robot)`** (`YapsWorld`): Opens the same world with a custom robot in place of the built-in chassis. See [Custom robots](#custom-robots).
 * **`createMultiRobot(RobotSimulationConfig config, Path nativeLibraryPath, int robotCount)`** (`YapsWorld`): Opens a live multi-robot MuJoCo 4.1.0 arena (`1..6` colliding robots).
-* **`createArena(RobotSimulationConfig config, Path lib, int robotCount, int gamePieceCount, double radiusM, double massKg, List<ArenaObstacle> obstacles)`** (`YapsWorld`): Opens a 500 Hz multi-threaded MuJoCo arena with `robotCount` robots and a pool of `gamePieceCount` 3D spherical game pieces.
-* **`createArena(RobotSimulationConfig config, Path lib, int robotCount, int gamePieceCount, double radiusM, double massKg, List<ArenaObstacle> obstacles, ArenaFieldSpec fieldSpec)`** (`YapsWorld`): Opens a 500 Hz arena including compliant perimeter walls, 3D Bump ramps, hexagonal Hub funnels, and backstop nets from [`ArenaFieldSpec`](scene-and-compliant-arena.md).
+* **`createArena(RobotSimulationConfig config, Path nativeLibraryPath, int robotCount, int gamePieceCount, double gamePieceRadiusMeters, double gamePieceMassKilograms, List<ArenaObstacle> obstacles)`** (`YapsWorld`): Opens a 500 Hz multi-threaded MuJoCo arena with `robotCount` robots and a pool of `gamePieceCount` 3D spherical game pieces.
+* **`createArena(RobotSimulationConfig config, Path nativeLibraryPath, int robotCount, int gamePieceCount, double gamePieceRadiusMeters, double gamePieceMassKilograms, List<ArenaObstacle> obstacles, ArenaFieldSpec fieldSpec)`** (`YapsWorld`): Opens a 500 Hz arena including compliant perimeter walls, 3D Bump ramps, hexagonal Hub funnels, and backstop nets from [`ArenaFieldSpec`](scene-and-compliant-arena.md).
 * **`createHeadless(RobotSimulationConfig config)`** (`YapsWorld`): Pure-JVM fallback world for CI machines without a native library.
 * **`createHeadlessMultiRobot(RobotSimulationConfig config, int robotCount)`** (`YapsWorld`): Pure-JVM multi-robot fallback world.
-* **`createHeadlessArena(RobotSimulationConfig config, int robotCount, int gamePieceCount, double radiusM)`** (`YapsWorld`): Pure-JVM multi-robot + game-piece fallback arena.
+* **`createHeadlessArena(RobotSimulationConfig config, int robotCount, int gamePieceCount, double gamePieceRadiusMeters)`** (`YapsWorld`): Pure-JVM multi-robot + game-piece fallback arena.
 
 ### Stepping, drivetrain, and pose sync
 
@@ -24,9 +24,9 @@ Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.native
 * **`setHolonomicDriveTarget(double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Tracks world-frame chassis speeds. Each wheel is limited by its grip, its motor and its current limits, and pushes only while it touches the ground.
 * **`setRobotHolonomicDriveTarget(int robotIndex, double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Commands holonomic velocity for robot `0..robotCount - 1` (NPC robots too).
 * **`setDriveModuleVoltages(double frontLeftVolts, double frontRightVolts, double backLeftVolts, double backRightVolts)`** (`void`): Applies module voltages to the primary robot, with all wheels pointing straight ahead.
-* **`setRobotPose(double xMeters, double yMeters, double yawRad)`** (`void`): Teleports the primary robot in Blue-origin NWU coordinates and zeroes velocity.
-* **`setRobotPose(double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): 3D primary-robot pose sync with optional velocity preservation.
-* **`setRobotPose(int robotIndex, double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): Synchronizes any arena robot's 3D pose in MuJoCo `qpos`.
+* **`setRobotPose(double xMeters, double yMeters, double yawRad)`** (`void`): Moves the primary robot in Blue-origin NWU coordinates and **keeps its current linear and angular velocity**. Use it to resync a moving robot with odometry.
+* **`setRobotPose(double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): Moves the primary robot to a 3D pose. Pass `true` to stop it, or `false` to keep its velocity.
+* **`setRobotPose(int robotIndex, double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): Same as above for robot `0..robotCount - 1`.
 * **`isBrownedOut()`** (`boolean`): Returns `true` when battery voltage dropped to or below `brownoutVoltageVolts` on the latest step.
 
 ### Custom robots
@@ -57,9 +57,9 @@ The world adds four massless, frictionless wheel spheres at the corners of a `tr
 * **`setGamePiecePose(int index, double x, double y, double z, boolean zeroVelocity)`** (`void`): Places game piece `index` onto the field.
 * **`launchGamePiece(int index, double x, double y, double z, double vx, double vy, double vz)`** (`void`): Spawns and launches game piece `index` with 3D world velocity (`m/s`) and no spin.
 * **`launchGamePiece(int index, double x, double y, double z, double vx, double vy, double vz, double wx, double wy, double wz)`** (`void`): Same launch with world-frame spin (`rad/s`). Backspin on a shot toward `+X` is a negative `wy`.
-* **`parkGamePiece(int index)`** (`void`): Moves a held or scored game piece to the elevated off-field parking shelf (`z = +49.85 m`).
+* **`parkGamePiece(int index)`** (`void`): Moves a held or scored game piece to a shelf far outside the field. The ball center goes to `z = +50.05 m`, just above the `parking_floor` at `z = +49.85 m`.
 * **`isGamePieceActive(int index)`** (`boolean`): Returns `true` when game piece `index` is active on the arena floor or in flight.
-* **`pollFunnelCaptures(List<ArenaFieldSpec.HubFunnel> funnels, List<String> outAlliances)`** (`int`): Parks any active game piece captured inside a Hub funnel throat, appends each funnel's alliance string to `outAlliances`, and returns the capture count.
+* **`pollFunnelCaptures(List<ArenaFieldSpec.HubFunnel> funnels, List<String> outAlliances)`** (`int`): Parks game pieces that dropped into a Hub funnel throat and pieces more than `0.25 m` outside the field. Each captured piece adds its funnel's alliance, `"BLUE"` or `"RED"`, to `outAlliances`. The return value is the number of captured pieces **plus** the number of out-of-bounds pieces, so count the new `outAlliances` entries to keep score.
 * **`allRobotPosesBlueOrigin()`** / **`allRobotPosesCenterOrigin()`** (`List<TelemetryPose>`): Returns poses for all `robotCount` robots.
 * **`activeGamePiecePosesBlueOrigin()`** / **`activeGamePiecePosesCenterOrigin()`** (`List<TelemetryPose>`): Returns poses for all non-parked game pieces.
 * **`flexingFieldPanelPosesBlueOrigin()`** (`List<TelemetryPose>`): Returns live 6-DoF poses for flexing perimeter walls, hexagonal funnel panels, and backstop nets.
@@ -84,7 +84,7 @@ Immutable `record` returned by `YapsWorld.stepRobotPeriod()`:
 
 ## `yaps.adapters.wpilib.YapsAdvantageScopeTelemetry`
 
-Structured WPILib `Pose3d.struct` and `Pose3d[].struct` NT4 publisher for AdvantageScope v27 (`AutoCloseable`). Automatically subtracts `robotOriginHeightMeters` (`0.150 m` for the built-in chassis) so robot CAD models sit flush on the carpet (`z = 0.0`).
+Structured WPILib `Pose3d.struct` and `Pose3d[].struct` NT4 publisher for AdvantageScope v27 (`AutoCloseable`). `publish(...)` and `publishArena(...)` lower robot poses by `robotOriginHeightMeters` (`0.150 m` for the built-in chassis), so robot CAD models sit flush on the carpet (`z = 0.0`).
 
 * **`create(NetworkTableInstance ntInstance, String tableName)`** (`YapsAdvantageScopeTelemetry`): Creates publishers under `tableName` (typically `"YAPS"`).
 * **`create(NetworkTable table)`** (`YapsAdvantageScopeTelemetry`): Creates publishers inside an existing `NetworkTable`.
@@ -92,17 +92,17 @@ Structured WPILib `Pose3d.struct` and `Pose3d[].struct` NT4 publisher for Advant
 * **`withCenterOriginCompact(int gamePieceStride)`** (`YapsAdvantageScopeTelemetry`): Publishes Center-origin topics only with game-piece striding.
 * **`publish(YapsWorldSnapshot snapshot)`** (`void`): Publishes single-robot pose, projectile poses, battery voltage, current, motor temperature, and contact count.
 * **`publishArena(YapsWorld world, YapsWorldSnapshot snapshot)`** (`void`): Publishes primary robot pose, `NpcRobotPoses*`, `GamePieces*`, `FlexingFieldPanelsBlueOrigin`, `MaxPerimeterFlexMm`, `MaxFunnelFlexDeg`, and electrical metrics.
-* **`toBlueOriginPose3d(YapsWorldSnapshot)`** / **`toCenterOriginPose3d(YapsWorldSnapshot)`** (`Pose3d`): Static floor-aligned `Pose3d` converters.
+* **`toBlueOriginPose3d(YapsWorldSnapshot)`** / **`toCenterOriginPose3d(YapsWorldSnapshot)`** (`Pose3d`): Static converters for the raw robot pose. On flat carpet its `z` is `robotOriginHeightMeters()`, which is `0.150 m` for the built-in chassis. They do not subtract that height. Only `publish(...)` and `publishArena(...)` do.
 * **`toPose3d(TelemetryPose)`** / **`toPose3dArray(List<TelemetryPose>)`**: Static `TelemetryPose` to WPILib `Pose3d` converters.
 
 ## `yaps.adapters.wpilib.YapsMeasureAdapter`
 
-Zero-allocation WPILib 2027 `Measure` / `MutableMeasure` wrapper around `YapsWorld` and `YapsWorldSnapshot`.
+WPILib 2027 `Measure` wrapper around `YapsWorld` and `YapsWorldSnapshot`. It caches immutable `Measure` objects and creates a new one only when a value changes.
 
-* **`updateFrom(YapsWorldSnapshot snapshot)`** (`void`): Mutates internal `MutableMeasure` fields in place without heap allocation.
-* **`batteryVoltage()`** (`Voltage`), **`supplyCurrent()`** (`Current`), **`peakMotorTemperature()`** (`Temperature`), **`robotX()`** / **`robotY()`** / **`robotZ()`** (`Distance`): Reusable getters updated by `updateFrom(...)`.
+* **`updateFrom(YapsWorldSnapshot snapshot)`** (`void`): Updates the cached values. Each value that changed since the last call gets a new `Measure`; unchanged values keep the same object.
+* **`batteryVoltage()`** (`Voltage`), **`supplyCurrent()`** (`Current`), **`peakMotorTemperature()`** (`Temperature`), **`robotX()`** / **`robotY()`** / **`robotZ()`** (`Distance`): Values from the latest `updateFrom(...)` call.
 * **`setHolonomicDriveTarget(YapsWorld world, LinearVelocity vx, LinearVelocity vy, AngularVelocity omega)`** (`void`): Static unit-safe holonomic command helper.
-* **`setRobotPose(YapsWorld world, Distance x, Distance y, Angle yaw)`** and **`setRobotPose(YapsWorld world, Pose3d pose, boolean zeroVelocity)`** (`void`): Static unit-safe pose sync helpers.
+* **`setRobotPose(YapsWorld world, Distance x, Distance y, Angle yaw)`** and **`setRobotPose(YapsWorld world, Pose3d pose, boolean zeroVelocity)`** (`void`): Static unit-safe pose sync helpers. The 2D version keeps the current velocity.
 * **`setDriveModuleVoltages(YapsWorld world, Voltage fl, Voltage fr, Voltage bl, Voltage br)`** (`void`): Static unit-safe module voltage helper.
 
 ## `yaps.core.nativebridge.NativePhysicsBridge`
@@ -115,7 +115,7 @@ Most programs use `YapsWorld` instead. Two ways to read a body:
 ## `WpilibSwerveSimBridge`, `WpilibMotorControllerAdapter`, and `YapsNativeLoader`
 
 * **`WpilibMotorControllerAdapter(String adapterName, DoubleSupplier voltageCommandSupplier, RotorStateConsumer stateConsumer)`**: Bridges vendor motor voltage commands to `(posRad, velRadPerSec, busVolts, simTimeSec)` state updates.
-* **`WpilibSwerveSimBridge(YapsWorld world, WpilibMotorControllerAdapter fl, WpilibMotorControllerAdapter fr, WpilibMotorControllerAdapter bl, WpilibMotorControllerAdapter br, DoubleConsumer busVoltageConsumer, Consumer<double[]> advantageScopePoseConsumer)`**: Coordinates 4 drive module adapters; call **`update()`** each 20 ms tick to advance physics and receive the `YapsWorldSnapshot`.
+* **`WpilibSwerveSimBridge(YapsWorld world, WpilibMotorControllerAdapter fl, WpilibMotorControllerAdapter fr, WpilibMotorControllerAdapter bl, WpilibMotorControllerAdapter br, DoubleConsumer busVoltageConsumer, Consumer<double[]> advantageScopePoseConsumer)`**: Coordinates 4 drive module adapters; call **`update()`** each 20 ms tick to advance physics and receive the `YapsWorldSnapshot`. It reads each adapter once per tick and sends no rotor state back. For rotor feedback, register the adapters with [`withHardwareAdapter(...)`](config-and-verification.md#builder-methods) instead and call `world.stepRobotPeriod()`.
 * **`YapsNativeLoader.resolveLibraryPath()`** (`Optional<Path>`): Resolves `libyaps_native.so`, `libyaps_native.dylib`, or `yaps_native.dll` from `-Dyaps.native.library`, `YAPS_NATIVE_LIBRARY`, or `java.library.path`.
 
 ## Maven and 4-OS `jniDependencies`

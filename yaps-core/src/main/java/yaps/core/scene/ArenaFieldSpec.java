@@ -60,7 +60,7 @@ public record ArenaFieldSpec(
    * Flexing hexagonal polycarbonate Hub funnel specification.
    *
    * @param name funnel name
-   * @param alliance BLUE or RED
+   * @param alliance {@code "BLUE"} or {@code "RED"}, in upper case
    * @param xCenter center X
    * @param yCenter center Y
    * @param rimHeightM top rim Z
@@ -87,12 +87,17 @@ public record ArenaFieldSpec(
   /**
    * Returns the official 2026 REBUILT compliant field spec (8.07 m carpet width).
    *
-   * @param fieldL field length in meters
-   * @param fieldW field width in meters
+   * <p>A larger {@code fieldWidthMeters} is reduced to 8.07 m. The field pack of the world, such as
+   * the 8.21 m wide {@code StandardArenaFieldProvider}, still sets the Center-origin offset and the
+   * out-of-bounds limits.
+   *
+   * @param fieldLengthMeters field length in meters
+   * @param fieldWidthMeters field width in meters
    * @return 2026 REBUILT spec
    */
-  public static ArenaFieldSpec rebuilt2026Default(final double fieldL, final double fieldW) {
-    double w = Math.min(fieldW, 8.07);
+  public static ArenaFieldSpec rebuilt2026Default(
+      final double fieldLengthMeters, final double fieldWidthMeters) {
+    double w = Math.min(fieldWidthMeters, 8.07);
     var perim =
         new PerimeterSpec(2.13, 0.51, 45000.0, 2400.0, 0.035, FieldMaterialPreset.POLYCARBONATE);
     var ramps =
@@ -103,7 +108,7 @@ public record ArenaFieldSpec(
                 "blue_north_bump", 4.62, 5.69, 1.12, 1.85, 0.165, FieldMaterialPreset.PLYWOOD_BUMP),
             new BumpRamp(
                 "red_south_bump",
-                fieldL - 4.62,
+                fieldLengthMeters - 4.62,
                 2.38,
                 1.12,
                 1.85,
@@ -111,7 +116,7 @@ public record ArenaFieldSpec(
                 FieldMaterialPreset.PLYWOOD_BUMP),
             new BumpRamp(
                 "red_north_bump",
-                fieldL - 4.62,
+                fieldLengthMeters - 4.62,
                 5.69,
                 1.12,
                 1.85,
@@ -134,7 +139,7 @@ public record ArenaFieldSpec(
             new HubFunnel(
                 "red_hub_funnel",
                 "RED",
-                fieldL - 4.62,
+                fieldLengthMeters - 4.62,
                 0.5 * w,
                 1.83,
                 1.25,
@@ -149,21 +154,24 @@ public record ArenaFieldSpec(
   /**
    * Appends compliant perimeter walls, 3D Bump ramps, and 6-panel hexagonal Hub funnels to MJCF.
    *
-   * @param sb target StringBuilder (placed after robot and game-piece bodies)
+   * @param xml MJCF document to append to, after the robot and game-piece bodies
    * @param spec arena field specification
-   * @param fieldL field length in meters
-   * @param fieldW field width in meters
+   * @param fieldLengthMeters field length in meters
+   * @param fieldWidthMeters field width in meters
    */
   public static void appendMjcfElements(
-      final StringBuilder sb, final ArenaFieldSpec spec, final double fieldL, final double fieldW) {
+      final StringBuilder xml,
+      final ArenaFieldSpec spec,
+      final double fieldLengthMeters,
+      final double fieldWidthMeters) {
     if (spec == null) {
       return;
     }
-    double w = Math.min(fieldW, 8.07);
+    double w = Math.min(fieldWidthMeters, 8.07);
     var p = spec.perimeter();
     if (p != null) {
       double hA = 0.5 * p.allianceWallHeightM(), hS = 0.5 * p.sideWallHeightM();
-      double halfL = 0.5 * fieldL, halfW = 0.5 * w;
+      double halfL = 0.5 * fieldLengthMeters, halfW = 0.5 * w;
       double lim = 0.75 * p.maxFlexM();
       var m = p.material();
       String jFmt =
@@ -173,7 +181,7 @@ public record ArenaFieldSpec(
               + "<geom type=\"box\" size=\"%.3f %.3f %.3f\" mass=\"25\""
               + " contype=\"2\" conaffinity=\"1\" %s/>"
               + "</body>";
-      sb.append(
+      xml.append(
           String.format(
               Locale.ROOT,
               jFmt,
@@ -190,12 +198,12 @@ public record ArenaFieldSpec(
               halfW,
               hA,
               m.contactAttributes()));
-      sb.append(
+      xml.append(
           String.format(
               Locale.ROOT,
               jFmt,
               "wall_red_flex",
-              fieldL + 0.05,
+              fieldLengthMeters + 0.05,
               halfW,
               hA + 0.005,
               "1 0 0",
@@ -207,7 +215,7 @@ public record ArenaFieldSpec(
               halfW,
               hA,
               m.contactAttributes()));
-      sb.append(
+      xml.append(
           String.format(
               Locale.ROOT,
               jFmt,
@@ -224,7 +232,7 @@ public record ArenaFieldSpec(
               0.05,
               hS,
               m.contactAttributes()));
-      sb.append(
+      xml.append(
           String.format(
               Locale.ROOT,
               jFmt,
@@ -251,7 +259,7 @@ public record ArenaFieldSpec(
       double dxN = slabT * Math.sin(thRad);
       double zc = 0.5 * r.crestHeightM() - slabT * Math.cos(thRad);
       var m = r.material();
-      sb.append(
+      xml.append(
           String.format(
               Locale.ROOT,
               "<geom name=\"%s_a\" type=\"box\" pos=\"%.4f %.3f %.4f\" euler=\"0 %.4f 0\""
@@ -264,7 +272,7 @@ public record ArenaFieldSpec(
               halfSlope,
               halfW,
               m.contactAttributes()));
-      sb.append(
+      xml.append(
           String.format(
               Locale.ROOT,
               "<geom name=\"%s_b\" type=\"box\" pos=\"%.4f %.3f %.4f\" euler=\"0 %.4f 0\""
@@ -281,7 +289,7 @@ public record ArenaFieldSpec(
     for (HubFunnel f : spec.funnels()) {
       var al = FieldMaterialPreset.ALUMINUM;
       boolean isBlue = f.alliance().equalsIgnoreCase("BLUE");
-      sb.append(
+      xml.append(
           String.format(
               Locale.ROOT,
               "<geom name=\"%s_base\" type=\"box\" pos=\"%.3f %.3f 0.540\" size=\"0.58 0.58 0.540\""
@@ -290,7 +298,7 @@ public record ArenaFieldSpec(
               f.xCenter(),
               f.yCenter(),
               al.contactAttributes()));
-      sb.append(
+      xml.append(
           String.format(
               Locale.ROOT,
               "<geom name=\"%s_top_slope\" type=\"box\" pos=\"%.3f %.3f 1.120\""
@@ -314,7 +322,7 @@ public record ArenaFieldSpec(
         double qx = -Math.sin(halfA) * Math.sin(halfP);
         double qy = Math.cos(halfA) * Math.sin(halfP);
         double qz = Math.sin(halfA) * Math.cos(halfP);
-        sb.append(
+        xml.append(
             String.format(
                 Locale.ROOT,
                 "<body name=\"%s_p%d\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\""
@@ -342,7 +350,7 @@ public record ArenaFieldSpec(
       var nt = FieldMaterialPreset.NETTING;
       double nx =
           isBlue ? f.xCenter() + f.topRadiusM() + 0.06 : f.xCenter() - f.topRadiusM() - 0.06;
-      sb.append(
+      xml.append(
           String.format(
               Locale.ROOT,
               "<body name=\"%s_net\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\" axis=\"0 1 0\""

@@ -109,6 +109,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - name: Check Docs, Vendordep & ASCII Hygiene
+        run: sh scripts/check-docs-and-vendordep.sh
       - name: Download MuJoCo 4.1.0 SDK & Build Native Shared Library
         run: |
           mkdir -p third_party/mujoco

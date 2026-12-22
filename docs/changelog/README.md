@@ -2,6 +2,36 @@
 
 Complete build and verification record across Phases 0 through 6 and Waves 1 through 4 (`v0.1.0` through `v0.9.6`) on `HolyArtist31656/YAPS`.
 
+## Upcoming changes
+
+Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`.
+
+### Added
+
+* Custom robots: `YapsWorld.create(config, nativeLibraryPath, robot)` loads a robot from its own MJCF file.
+* Gradle wrapper for Gradle 9.4.1. Contributors can run `./gradlew` without installing Gradle.
+* A CI check for the docs and `YAPS.json`: `scripts/check-docs-and-vendordep.sh`.
+* Checkstyle rules for descriptive parameter names and for Javadoc that only repeats a parameter name.
+
+### Fixed
+
+* `YAPS.json` uses the WPILib 2027 key `wpilibYear` with the value `2027_alpha7`. It used `frcYear` before.
+* The Phoenix 6 and REVLib tutorial code registers its motor adapters, so simulated encoders move. The REVLib code also calls `iterate(...)`, without which the applied output stays at zero.
+* The REV examples set the 3 in wheel radius of `ANDYMARK_HIGRIP`. They simulated a 2 in radius before.
+
+### Corrected in the docs
+
+These describe how the code already worked. Some older entries below repeat the wrong version.
+
+* `YapsMeasureAdapter` caches immutable `Measure` objects. It is not allocation-free and does not use `MutableMeasure`.
+* The 2D `setRobotPose(...)` keeps the robot's velocity.
+* `MatchReplayVerifier` runs a sine duty-cycle profile through the battery, motor and IMU models. It does not replay a match.
+* `WpilogSysIdCalibrator` takes a list of samples. It does not open `.wpilog` files.
+* `pollFunnelCaptures(...)` also counts pieces that left the field, and reports alliances as `"BLUE"` and `"RED"`.
+* `toBlueOriginPose3d(...)` and `toCenterOriginPose3d(...)` return the raw height of the robot origin, `0.150 m` above the carpet for the built-in chassis.
+* Parked game pieces go to `z = +50.05 m`. The shelf below them is at `z = +49.85 m`.
+* Season field packs set the field size and carpet friction. Their obstacles are not loaded yet.
+
 ## v0.9.6 (2026-12-22)
 
 A physics accuracy release on MuJoCo 4.1.0, plus a macOS library that loads on any Mac. Simulated trajectories differ from `v0.9.5`, so record new replay hashes.

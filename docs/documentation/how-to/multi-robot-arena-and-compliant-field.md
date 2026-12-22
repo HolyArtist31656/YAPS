@@ -13,6 +13,8 @@ Use [`YapsWorld.createArena(...)`](../../api-reference/runtime-and-adapters.md) 
 
 Call `ArenaFieldSpec.rebuilt2026Default(16.54, 8.07)` (or construct your own `ArenaFieldSpec` with custom `PerimeterSpec`, `BumpRamp`, and `HubFunnel` records using [`FieldMaterialPreset`](../../api-reference/scene-and-compliant-arena.md)).
 
+The REBUILT carpet is `8.07 m` wide, and `rebuilt2026Default` places its walls at that width. The default field pack, `StandardArenaFieldProvider`, describes a generic `8.21 m` arena. It still sets the Center-origin offset and the out-of-bounds limits, so use the Blue-origin topics with a REBUILT field.
+
 **Check it:** `fieldSpec.ramps().size()` is `4` and `fieldSpec.funnels().size()` is `2`.
 {% endstep %}
 
@@ -29,7 +31,9 @@ Pass your [`RobotSimulationConfig`](../../api-reference/config-and-verification.
 
 Stage active field balls with `world.setGamePiecePose(index, x, y, z, true)`, park held or reserve balls out of play with `world.parkGamePiece(index)`, launch shots in 3D with `world.launchGamePiece(index, x, y, z, vx, vy, vz)` (add `wx, wy, wz` in rad/s for spin), and detect Hub funnel captures each tick with `world.pollFunnelCaptures(fieldSpec.funnels(), capturedAlliances)`.
 
-**Check it:** Captured balls park cleanly at `z = +50 m` and append `"blue"` or `"red"` to `capturedAlliances`.
+`pollFunnelCaptures(...)` parks two kinds of balls: those that dropped into a Hub funnel, and those that left the field. Its return value counts both. Only scored balls add an entry to `capturedAlliances`, so count those entries to keep score.
+
+**Check it:** Each scored ball adds `"BLUE"` or `"RED"` (upper case) to `capturedAlliances`. Parked balls start at `z = +50.05 m` (ball center) and settle onto the `parking_floor` at `z = +49.85 m`, far outside the field.
 {% endstep %}
 
 {% step %}

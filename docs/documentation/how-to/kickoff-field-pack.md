@@ -1,6 +1,12 @@
 # Bake a season field pack in 48 hours
 
-Use `tools/field-baker` and the `SeasonFieldProvider` SPI to ship a new competition field without changing `yaps-core`.
+Use `tools/field-baker` and the `SeasonFieldProvider` interface to package a new competition field.
+
+{% hint style="warning" %}
+**A field pack sets the field size and carpet friction only.** `YapsWorld` reads the length, width and carpet friction from your `SeasonFieldManifest`. It does not load the obstacles, the MJCF fragment or the `.colbin` file yet, so obstacles from a pack never appear in the simulation.
+
+To add obstacles today, pass `YapsWorld.ArenaObstacle` boxes to [`YapsWorld.createArena(...)`](../../api-reference/runtime-and-adapters.md#arena-game-pieces-and-compliant-field-queries).
+{% endhint %}
 
 {% stepper %}
 {% step %}
@@ -30,6 +36,6 @@ PYTHONPATH=tools/field-baker python3 -m field_baker.cli \
 
 Implement `yaps.spi.SeasonFieldProvider` and put its full class name in `META-INF/services/yaps.spi.SeasonFieldProvider`.
 
-**Check it:** `SeasonFieldRegistry.discover().availableIdentifiers()` includes your season identifier.
+**Check it:** `SeasonFieldRegistry.discover().availableIdentifiers()` includes your season identifier. After you select it with `.withSeasonField("your-identifier")`, `world.fieldManifest().fieldLengthMeters()` returns your field length.
 {% endstep %}
 {% endstepper %}

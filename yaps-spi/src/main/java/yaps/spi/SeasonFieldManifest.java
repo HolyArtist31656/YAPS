@@ -9,6 +9,9 @@ import java.util.Objects;
 /**
  * Immutable metadata and analytic collision geometry describing an FRC season field package.
  *
+ * <p>{@code YapsWorld} currently reads the field length, field width and carpet friction. The tag
+ * count, asset digest and obstacles are carried along but do not change the simulation yet.
+ *
  * @param seasonIdentifier permanent lowercase slug identifying the field package
  * @param displayName human-readable competition field name
  * @param fieldLengthMeters total field length along +X in meters

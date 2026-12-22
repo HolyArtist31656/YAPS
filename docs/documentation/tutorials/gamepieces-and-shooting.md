@@ -16,6 +16,8 @@ Look at the right-hand panel above:
 
 ## Compliant contact, carpet rolling, and `flexcomp` deformables
 
+`HuntCrossleyContactModel` and `CompliantIntakeRollerModel` are standalone models that you call yourself. Inside a `YapsWorld`, MuJoCo computes the contacts.
+
 * **`HuntCrossleyContactModel`**: Computes nonlinear Hertzian indentation with hysteresis damping and zero artificial sticky tension when separating.
 * **`CompliantIntakeRollerModel`**: Couples roller gap compression, surface slip speed, and opposing reaction torque on the intake shaft.
 * **Native arena carpet rolling**: Inside `YapsWorld.createArena(...)`, game pieces collide against an analytic `carpet` plane (`priority="1" condim="6"`) so rolling balls settle smoothly without tunneling below `z = 0`. A FUEL ball dropped from 1 m comes back up to about 0.4 m, and a rolling one loses about 1 m/s every second.

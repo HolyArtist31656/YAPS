@@ -6,9 +6,9 @@ Analytical contact models and MuJoCo 4.1.0 `flexcomp` deformable builders in `ya
 
 * **`GamePieceContactPreset`**: Viscoelastic contact presets `FOAM_RING`, `URETHANE_SPHERE`, `RIGID_POLYMER_TUBE`, and `FUEL_SPHERE` (the 2026 REBUILT ball).
 * **`GamePieceVariationSpec`**: Seeded ball-to-ball spread of mass and stiffness for arena game pieces. See [below](#gamepiecevariationspec).
-* **`HuntCrossleyContactModel`**: Unilateral nonlinear normal force (`computeContactForce(...)`) with zero tensile adhesion and Stribeck-regularized friction.
-* **`CompliantIntakeRollerModel`**: Evaluates gap compression, tangential pull-in drive force, and shaft reaction torque (`evaluate(...)`).
-* **`UnilateralClimberCableModel`**: Tension-only climber winch cable (`evaluate(...)`) with zero compressive force when slack.
+* **`HuntCrossleyContactModel`**: Unilateral nonlinear normal force (`computeContactForce(...)`) with zero tensile adhesion and Stribeck-regularized friction. **Standalone:** `YapsWorld` does not run this model.
+* **`CompliantIntakeRollerModel`**: Evaluates gap compression, tangential pull-in drive force, and shaft reaction torque (`evaluate(...)`). **Standalone:** `YapsWorld` does not run this model.
+* **`UnilateralClimberCableModel`**: Tension-only climber winch cable (`evaluate(...)`) with zero compressive force when slack. **Standalone:** `YapsWorld` does not run this model.
 
 ### `GamePieceVariationSpec`
 

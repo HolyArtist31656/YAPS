@@ -15,7 +15,10 @@ You can use YAPS in two ways: drop the prebuilt vendordep into a WPILib 2027 rob
 If you are editing YAPS itself, compile `yaps-native` against MuJoCo 4.1.0. Inside the YAPS GitHub Codespace, this step runs automatically during container setup.
 
 ```sh
-cmake -S yaps-native -B yaps-native/build -G Ninja   -DCMAKE_BUILD_TYPE=Release   -DYAPS_ENABLE_MUJOCO=ON   -DYAPS_MUJOCO_DIR="$HOME/.local/mujoco-4.1.0"
+cmake -S yaps-native -B yaps-native/build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DYAPS_ENABLE_MUJOCO=ON \
+  -DYAPS_MUJOCO_DIR="$HOME/.local/mujoco-4.1.0"
 cmake --build yaps-native/build
 ctest --test-dir yaps-native/build --output-on-failure
 ```
@@ -96,6 +99,7 @@ public final class RobotSimulationSetup {
   public static RobotSimulationConfig createConfig() {
     return RobotSimulationConfig.builder()
         .withRevSwerve(SwerveWheelPreset.ANDYMARK_HIGRIP, 52.0, 0.56)
+        .withWheelRadiusMeters(SwerveWheelPreset.ANDYMARK_HIGRIP.radiusMeters())
         .withDriveMotor(BrushlessMotorPreset.NEO_VORTEX)
         .withDriveCurrentLimits(60.0, 40.0)
         .withBrownoutVoltageVolts(6.8)
@@ -112,12 +116,13 @@ public final class RobotSimulationSetup {
 {% endstep %}
 
 {% step %}
-### Run the verification suite
+### Run the verification suite (contributors only)
 
-Run Spotless, Checkstyle, Error Prone, NullAway, ArchUnit, JUnit 5, and Javadoc from the repository root.
+If you changed YAPS itself, run Spotless, Checkstyle, Error Prone, NullAway, ArchUnit, JUnit 5, and Javadoc from the repository root.
 
 ```sh
-gradle spotlessCheck checkstyleMain checkstyleTest test javadoc   -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so"
+./gradlew spotlessCheck checkstyleMain checkstyleTest test javadoc \
+  -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so"
 ```
 
 **Check it:** Gradle prints `BUILD SUCCESSFUL` across `yaps-spi`, `yaps-core`, and `yaps-adapters`.
@@ -126,6 +131,6 @@ gradle spotlessCheck checkstyleMain checkstyleTest test javadoc   -Dyaps.native.
 
 ## If it did not work
 
-* **`IllegalArgumentException: Cannot open library` on Windows**: Ensure the folder containing `mujoco.dll` and `yaps_native.dll` is on `PATH` (GradleRIO handles this automatically when running via `vendordep/YAPS.json`).
+* **`IllegalArgumentException: Cannot open library` on Windows**: Start the simulation with `./gradlew simulateJava` or **WPILib: Simulate Robot Code**. GradleRIO then finds `mujoco.dll` and `yaps_native.dll` for you.
 * **Restricted FFM access warning or error**: Add `--enable-native-access=ALL-UNNAMED` to your simulation JVM arguments.
 * **More fixes**: Check [Troubleshooting](../how-to/troubleshooting.md).

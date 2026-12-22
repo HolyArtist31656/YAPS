@@ -100,11 +100,11 @@ public final class YapsWorld implements AutoCloseable {
   /**
    * Static arena box obstacle.
    *
-   * @param minX minX
-   * @param minY minY
-   * @param maxX maxX
-   * @param maxY maxY
-   * @param heightMeters height
+   * @param minX lower X edge in Blue-origin meters
+   * @param minY lower Y edge in Blue-origin meters
+   * @param maxX upper X edge in Blue-origin meters
+   * @param maxY upper Y edge in Blue-origin meters
+   * @param heightMeters box height above the carpet in meters
    */
   public record ArenaObstacle(
       double minX, double minY, double maxX, double maxY, double heightMeters) {}
@@ -246,7 +246,11 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /**
-   * Synchronizes the 2D robot chassis pose across JVM state and native MuJoCo.
+   * Moves the primary robot to a 2D pose and keeps its current linear and angular velocity.
+   *
+   * <p>Use this to resync a moving robot with robot-code odometry. The height stays the same, and
+   * the robot is set level. To stop the robot as well, call {@link #setRobotPose(double, double,
+   * double, double, boolean)} with {@code zeroVelocity} set to {@code true}.
    *
    * @param xMeters world-frame X position in meters
    * @param yMeters world-frame Y position in meters
@@ -257,13 +261,14 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /**
-   * Synchronizes the 3D robot chassis pose across JVM state and native MuJoCo.
+   * Moves the primary robot to a 3D pose, and keeps or clears its velocity as requested.
    *
    * @param xMeters world-frame X position in meters
    * @param yMeters world-frame Y position in meters
    * @param zMeters world-frame Z position in meters
    * @param yawRad world-frame yaw angle in radians (CCW positive)
-   * @param zeroVelocity whether to zero linear and angular chassis velocities
+   * @param zeroVelocity {@code true} to stop the robot, {@code false} to keep its current linear
+   *     and angular velocity
    */
   public void setRobotPose(
       final double xMeters,
@@ -532,7 +537,8 @@ public final class YapsWorld implements AutoCloseable {
    * @param yMeters world Y position in meters
    * @param zMeters world Z position in meters
    * @param yawRad world yaw angle in radians
-   * @param zeroVelocity whether to zero linear and angular velocities
+   * @param zeroVelocity {@code true} to stop the robot, {@code false} to keep its current linear
+   *     and angular velocity
    */
   public void setRobotPose(
       final int robotIndex,
@@ -972,172 +978,203 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /**
-   * Creates a multi-robot + game-piece arena.
+   * Creates a live arena with several robots, a pool of game pieces and four rigid walls.
    *
-   * @param c config
-   * @param lib native lib
-   * @param r robot count
-   * @param g game piece count
-   * @param rad radius
-   * @param mass mass
-   * @param obs obstacles
-   * @return world
+   * <p>MuJoCo steps at 500 Hz when the arena has game pieces and at 1 kHz when it has none.
+   *
+   * @param config validated robot simulation configuration
+   * @param nativeLibraryPath absolute path to the {@code yaps_native} shared library
+   * @param robotCount number of simulated robots in {@code [1, 6]}
+   * @param gamePieceCount number of game pieces in the pool, all parked off the field at first
+   * @param gamePieceRadiusMeters radius of each spherical game piece in meters
+   * @param gamePieceMassKilograms nominal mass of each game piece in kilograms
+   * @param obstacles static boxes on the field, or null for none
+   * @return live arena world
    */
   public static YapsWorld createArena(
-      final RobotSimulationConfig c,
-      final Path lib,
-      final int r,
-      final int g,
-      final double rad,
-      final double mass,
-      final List<ArenaObstacle> obs) {
-    return createArena(c, lib, r, g, rad, mass, obs, null);
+      final RobotSimulationConfig config,
+      final Path nativeLibraryPath,
+      final int robotCount,
+      final int gamePieceCount,
+      final double gamePieceRadiusMeters,
+      final double gamePieceMassKilograms,
+      final List<ArenaObstacle> obstacles) {
+    return createArena(
+        config,
+        nativeLibraryPath,
+        robotCount,
+        gamePieceCount,
+        gamePieceRadiusMeters,
+        gamePieceMassKilograms,
+        obstacles,
+        null);
   }
 
   /**
-   * Creates a compliant-field arena.
+   * Creates a live arena with compliant walls, Bump ramps, Hub funnels and nets.
    *
-   * @param c config
-   * @param lib lib
-   * @param r robots
-   * @param g game pieces
-   * @param rad radius
-   * @param mass mass
-   * @param obs obstacles
-   * @param spec field spec
-   * @return world
+   * <p>MuJoCo steps at 500 Hz when the arena has game pieces and at 1 kHz when it has none.
+   *
+   * @param config validated robot simulation configuration
+   * @param nativeLibraryPath absolute path to the {@code yaps_native} shared library
+   * @param robotCount number of simulated robots in {@code [1, 6]}
+   * @param gamePieceCount number of game pieces in the pool, all parked off the field at first
+   * @param gamePieceRadiusMeters radius of each spherical game piece in meters
+   * @param gamePieceMassKilograms nominal mass of each game piece in kilograms
+   * @param obstacles static boxes on the field, or null for none
+   * @param fieldSpec compliant field structures, or null for four rigid walls
+   * @return live arena world
    */
   public static YapsWorld createArena(
-      final RobotSimulationConfig c,
-      final Path lib,
-      final int r,
-      final int g,
-      final double rad,
-      final double mass,
-      final List<ArenaObstacle> obs,
-      final @Nullable ArenaFieldSpec spec) {
-    validateRobotCount(r);
-    var prov = resolveFieldProvider(c.seasonFieldIdentifier());
-    double stepSeconds = g > 0 ? ARENA_STEP_SECONDS : SUBSTEP_SECONDS;
-    var nc =
+      final RobotSimulationConfig config,
+      final Path nativeLibraryPath,
+      final int robotCount,
+      final int gamePieceCount,
+      final double gamePieceRadiusMeters,
+      final double gamePieceMassKilograms,
+      final List<ArenaObstacle> obstacles,
+      final @Nullable ArenaFieldSpec fieldSpec) {
+    validateRobotCount(robotCount);
+    var provider = resolveFieldProvider(config.seasonFieldIdentifier());
+    double stepSeconds = gamePieceCount > 0 ? ARENA_STEP_SECONDS : SUBSTEP_SECONDS;
+    var nativeConfig =
         new SimulationWorldConfig(
             SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
             stepSeconds,
-            c.deterministicSeed(),
-            Math.max(64, r + g + 48),
+            config.deterministicSeed(),
+            Math.max(64, robotCount + gamePieceCount + 48),
             32);
-    var br = NativePhysicsBridge.open(lib, nc);
+    var bridge = NativePhysicsBridge.open(nativeLibraryPath, nativeConfig);
     try {
-      br.loadMjcf(
+      bridge.loadMjcf(
           new ArenaMjcf(
-                  prov.manifest(),
+                  provider.manifest(),
                   stepSeconds,
-                  c.chassisMassKilograms(),
-                  c.centerOfMassHeightMeters(),
-                  r,
-                  g,
-                  rad,
-                  mass,
-                  obs == null ? List.of() : obs,
-                  spec,
-                  c.gamePieceVariation(),
-                  c.deterministicSeed())
+                  config.chassisMassKilograms(),
+                  config.centerOfMassHeightMeters(),
+                  robotCount,
+                  gamePieceCount,
+                  gamePieceRadiusMeters,
+                  gamePieceMassKilograms,
+                  obstacles == null ? List.of() : obstacles,
+                  fieldSpec,
+                  config.gamePieceVariation(),
+                  config.deterministicSeed())
               .build());
-      return new YapsWorld(c, prov, br, r, g, rad, spec == null ? List.of() : spec.ramps(), null);
+      return new YapsWorld(
+          config,
+          provider,
+          bridge,
+          robotCount,
+          gamePieceCount,
+          gamePieceRadiusMeters,
+          fieldSpec == null ? List.of() : fieldSpec.ramps(),
+          null);
     } catch (RuntimeException ex) {
-      br.close();
+      bridge.close();
       throw ex;
     }
   }
 
   /**
-   * Creates a headless arena.
+   * Creates an arena without MuJoCo. Robots move on a flat carpet and nothing collides.
    *
-   * @param c config
-   * @param r robot count
-   * @param g game piece count
-   * @param rad radius
-   * @return world
+   * @param config validated robot simulation configuration
+   * @param robotCount number of simulated robots in {@code [1, 6]}
+   * @param gamePieceCount number of game pieces in the pool
+   * @param gamePieceRadiusMeters radius of each spherical game piece in meters
+   * @return headless arena world
    */
   public static YapsWorld createHeadlessArena(
-      final RobotSimulationConfig c, final int r, final int g, final double rad) {
-    validateRobotCount(r);
+      final RobotSimulationConfig config,
+      final int robotCount,
+      final int gamePieceCount,
+      final double gamePieceRadiusMeters) {
+    validateRobotCount(robotCount);
     return new YapsWorld(
-        c, resolveFieldProvider(c.seasonFieldIdentifier()), null, r, g, rad, List.of(), null);
+        config,
+        resolveFieldProvider(config.seasonFieldIdentifier()),
+        null,
+        robotCount,
+        gamePieceCount,
+        gamePieceRadiusMeters,
+        List.of(),
+        null);
   }
 
   /**
-   * Returns game piece radius.
+   * Returns the radius shared by all game pieces.
    *
-   * @return radius
+   * @return game piece radius in meters
    */
   public double gamePieceRadiusMeters() {
     return gamePieceRadiusMeters;
   }
 
   /**
-   * Returns game piece capacity.
+   * Returns the size of the game piece pool, counting parked pieces.
    *
-   * @return capacity
+   * @return number of game pieces in this world
    */
   public int gamePieceCount() {
     return gamePieceCount;
   }
 
   /**
-   * Returns whether game piece is active.
+   * Returns whether a game piece is in play rather than parked.
    *
-   * @param i index
-   * @return active
+   * @param index zero-based game piece index
+   * @return {@code true} when the piece is in play, {@code false} when parked or out of range
    */
-  public boolean isGamePieceActive(final int i) {
-    return i >= 0 && i < gamePieceCount && gpActive[i];
+  public boolean isGamePieceActive(final int index) {
+    return index >= 0 && index < gamePieceCount && gpActive[index];
   }
 
   /**
    * Places a game piece in play.
    *
-   * @param i index
-   * @param x x
-   * @param y y
-   * @param z z
-   * @param zv zero velocity
+   * @param index zero-based game piece index
+   * @param x Blue-origin X of the piece center in meters
+   * @param y Blue-origin Y of the piece center in meters
+   * @param z height of the piece center above the carpet in meters
+   * @param zeroVelocity {@code true} to stop the piece, {@code false} to keep its current velocity
    */
   public void setGamePiecePose(
-      final int i, final double x, final double y, final double z, final boolean zv) {
-    if (i < 0 || i >= gamePieceCount) throw new IllegalArgumentException("gp: " + i);
-    gpActive[i] = true;
-    gpX[i] = x;
-    gpY[i] = y;
-    gpZ[i] = z;
-    if (zv) {
-      gpVx[i] = 0;
-      gpVy[i] = 0;
-      gpVz[i] = 0;
+      final int index, final double x, final double y, final double z, final boolean zeroVelocity) {
+    if (index < 0 || index >= gamePieceCount) throw new IllegalArgumentException("gp: " + index);
+    gpActive[index] = true;
+    gpX[index] = x;
+    gpY[index] = y;
+    gpZ[index] = z;
+    if (zeroVelocity) {
+      gpVx[index] = 0;
+      gpVy[index] = 0;
+      gpVz[index] = 0;
     }
-    if (nativeBridge != null) nativeBridge.setBodyPose(gamePieceBody[i], x, y, z, 1, 0, 0, 0, zv);
+    if (nativeBridge != null)
+      nativeBridge.setBodyPose(gamePieceBody[index], x, y, z, 1, 0, 0, 0, zeroVelocity);
   }
 
   /**
    * Launches a game piece without spin.
    *
-   * @param i index
-   * @param x x
-   * @param y y
-   * @param z z
-   * @param vx vx
-   * @param vy vy
-   * @param vz vz
+   * @param index zero-based game piece index
+   * @param x start X in Blue-origin meters
+   * @param y start Y in Blue-origin meters
+   * @param z start height above the carpet in meters
+   * @param vx X velocity in m/s
+   * @param vy Y velocity in m/s
+   * @param vz Z velocity in m/s
    */
   public void launchGamePiece(
-      final int i,
+      final int index,
       final double x,
       final double y,
       final double z,
       final double vx,
       final double vy,
       final double vz) {
-    launchGamePiece(i, x, y, z, vx, vy, vz, 0.0, 0.0, 0.0);
+    launchGamePiece(index, x, y, z, vx, vy, vz, 0.0, 0.0, 0.0);
   }
 
   /**
@@ -1145,10 +1182,10 @@ public final class YapsWorld implements AutoCloseable {
    *
    * <p>All axes are Blue-origin world axes. For a shot along +X, backspin is a negative {@code wy}.
    *
-   * @param i index
-   * @param x start X in meters
-   * @param y start Y in meters
-   * @param z start Z in meters
+   * @param index zero-based game piece index
+   * @param x start X in Blue-origin meters
+   * @param y start Y in Blue-origin meters
+   * @param z start height above the carpet in meters
    * @param vx X velocity in m/s
    * @param vy Y velocity in m/s
    * @param vz Z velocity in m/s
@@ -1157,7 +1194,7 @@ public final class YapsWorld implements AutoCloseable {
    * @param wz angular velocity about Z in rad/s
    */
   public void launchGamePiece(
-      final int i,
+      final int index,
       final double x,
       final double y,
       final double z,
@@ -1167,48 +1204,52 @@ public final class YapsWorld implements AutoCloseable {
       final double wx,
       final double wy,
       final double wz) {
-    setGamePiecePose(i, x, y, z, false);
-    gpVx[i] = vx;
-    gpVy[i] = vy;
-    gpVz[i] = vz;
+    setGamePiecePose(index, x, y, z, false);
+    gpVx[index] = vx;
+    gpVy[index] = vy;
+    gpVz[index] = vz;
     if (nativeBridge != null)
-      nativeBridge.setBodyVelocity(gamePieceBody[i], vx, vy, vz, wx, wy, wz);
+      nativeBridge.setBodyVelocity(gamePieceBody[index], vx, vy, vz, wx, wy, wz);
   }
 
   /**
-   * Parks a held game piece.
+   * Takes a game piece out of play and moves it to the shelf far outside the field.
    *
-   * @param i index
+   * <p>The center of the piece goes to {@code z = +50.05 m}, just above the {@code parking_floor}
+   * box at {@code z = +49.85 m}. An index out of range does nothing.
+   *
+   * @param index zero-based game piece index
    */
-  public void parkGamePiece(final int i) {
-    if (i < 0 || i >= gamePieceCount) return;
-    gpActive[i] = false;
-    double[] parked = ArenaMjcf.parkingPosition(i);
+  public void parkGamePiece(final int index) {
+    if (index < 0 || index >= gamePieceCount) return;
+    gpActive[index] = false;
+    double[] parked = ArenaMjcf.parkingPosition(index);
     double px = parked[0], py = parked[1], pz = parked[2];
-    gpX[i] = px;
-    gpY[i] = py;
-    gpZ[i] = pz;
-    gpVx[i] = 0;
-    gpVy[i] = 0;
-    gpVz[i] = 0;
+    gpX[index] = px;
+    gpY[index] = py;
+    gpZ[index] = pz;
+    gpVx[index] = 0;
+    gpVy[index] = 0;
+    gpVz[index] = 0;
     if (nativeBridge != null)
-      nativeBridge.setBodyPose(gamePieceBody[i], px, py, pz, 1, 0, 0, 0, true);
+      nativeBridge.setBodyPose(gamePieceBody[index], px, py, pz, 1, 0, 0, 0, true);
   }
 
   /**
-   * Returns Blue-origin pose.
+   * Returns the latest position of a game piece. The rotation is always the identity.
    *
-   * @param i index
-   * @return pose
+   * @param index zero-based game piece index
+   * @return Blue-origin telemetry pose
    */
-  public AdvantageScopePoseBridge.TelemetryPose gamePiecePoseBlueOrigin(final int i) {
-    return new AdvantageScopePoseBridge.TelemetryPose(gpX[i], gpY[i], gpZ[i], 1, 0, 0, 0);
+  public AdvantageScopePoseBridge.TelemetryPose gamePiecePoseBlueOrigin(final int index) {
+    return new AdvantageScopePoseBridge.TelemetryPose(
+        gpX[index], gpY[index], gpZ[index], 1, 0, 0, 0);
   }
 
   /**
-   * Returns active Blue-origin poses.
+   * Returns the Blue-origin poses of all game pieces in play.
    *
-   * @return poses
+   * @return active game piece poses
    */
   public List<AdvantageScopePoseBridge.TelemetryPose> activeGamePiecePosesBlueOrigin() {
     var o = new ArrayList<AdvantageScopePoseBridge.TelemetryPose>();
@@ -1217,18 +1258,18 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /**
-   * Returns active Center-origin poses.
+   * Returns the Center-origin poses of all game pieces in play.
    *
-   * @return poses
+   * @return active game piece poses
    */
   public List<AdvantageScopePoseBridge.TelemetryPose> activeGamePiecePosesCenterOrigin() {
     return activeGamePiecePosesBlueOrigin().stream().map(poseBridge::toCenterOrigin).toList();
   }
 
   /**
-   * Returns all robot Blue-origin poses.
+   * Returns the Blue-origin poses of all robots.
    *
-   * @return poses
+   * @return one pose per robot, in index order
    */
   public List<AdvantageScopePoseBridge.TelemetryPose> allRobotPosesBlueOrigin() {
     var o = new ArrayList<AdvantageScopePoseBridge.TelemetryPose>(robotCount);
@@ -1237,20 +1278,26 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /**
-   * Returns all robot Center-origin poses.
+   * Returns the Center-origin poses of all robots.
    *
-   * @return poses
+   * @return one pose per robot, in index order
    */
   public List<AdvantageScopePoseBridge.TelemetryPose> allRobotPosesCenterOrigin() {
     return allRobotPosesBlueOrigin().stream().map(poseBridge::toCenterOrigin).toList();
   }
 
   /**
-   * Parks active balls that dropped through a Hub funnel throat or escaped field bounds.
+   * Parks active balls that dropped into a Hub funnel throat, and balls that left the field.
    *
-   * @param funnels hub funnels
-   * @param outAlliances receives alliance per captured ball
-   * @return total parked count
+   * <p>A ball counts as out of bounds when it is more than 0.25 m outside the field rectangle. It
+   * adds to the returned count but not to {@code outAlliances}, so read the number of scored balls
+   * from the entries this call adds to {@code outAlliances}.
+   *
+   * @param funnels Hub funnels to check
+   * @param outAlliances receives {@link ArenaFieldSpec.HubFunnel#alliance()} for each captured
+   *     ball, which is {@code "BLUE"} or {@code "RED"} for {@link
+   *     ArenaFieldSpec#rebuilt2026Default}
+   * @return number of funnel-captured balls plus number of out-of-bounds balls parked by this call
    */
   public int pollFunnelCaptures(
       final List<ArenaFieldSpec.HubFunnel> funnels, final List<String> outAlliances) {

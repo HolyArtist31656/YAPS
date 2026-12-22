@@ -57,8 +57,8 @@ final class GamePieceHighSpeedContainmentTest {
       double halfUp,
       double halfThickness) {}
 
-  private static double dot(final AerodynamicVector a, final AerodynamicVector b) {
-    return a.x() * b.x() + a.y() * b.y() + a.z() * b.z();
+  private static double dot(final AerodynamicVector left, final AerodynamicVector right) {
+    return left.x() * right.x() + left.y() * right.y() + left.z() * right.z();
   }
 
   private static AerodynamicVector position(final RigidBodySnapshot body) {
