@@ -32,7 +32,8 @@ Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.native
 
 * **`YapsWorld.ArenaObstacle(double minX, double minY, double maxX, double maxY, double heightMeters)`**: Axis-aligned static box obstacle in Blue-origin meters.
 * **`setGamePiecePose(int index, double x, double y, double z, boolean zeroVelocity)`** (`void`): Places game piece `index` onto the field.
-* **`launchGamePiece(int index, double x, double y, double z, double vx, double vy, double vz)`** (`void`): Spawns and launches game piece `index` with 3D world velocity (`m/s`).
+* **`launchGamePiece(int index, double x, double y, double z, double vx, double vy, double vz)`** (`void`): Spawns and launches game piece `index` with 3D world velocity (`m/s`) and no spin.
+* **`launchGamePiece(int index, double x, double y, double z, double vx, double vy, double vz, double wx, double wy, double wz)`** (`void`): Same launch with world-frame spin (`rad/s`). Backspin on a shot toward `+X` is a negative `wy`.
 * **`parkGamePiece(int index)`** (`void`): Moves a held or scored game piece to the elevated off-field parking shelf (`z = +49.85 m`).
 * **`isGamePieceActive(int index)`** (`boolean`): Returns `true` when game piece `index` is active on the arena floor or in flight.
 * **`pollFunnelCaptures(List<ArenaFieldSpec.HubFunnel> funnels, List<String> outAlliances)`** (`int`): Parks any active game piece captured inside a Hub funnel throat, appends each funnel's alliance string to `outAlliances`, and returns the capture count.

@@ -19,7 +19,7 @@ Call `ArenaFieldSpec.rebuilt2026Default(16.54, 8.07)` (or construct your own `Ar
 {% step %}
 ### Open the 6-robot, 504-game-piece `YapsWorld` arena
 
-Pass your [`RobotSimulationConfig`](../../api-reference/config-and-verification.md), resolved native library path, robot count (`6`), game-piece pool size (`504`), ball radius (`0.075 m`), ball mass (`0.227 kg`), static tower obstacles, and `fieldSpec` into `YapsWorld.createArena(...)`. YAPS automatically sizes a MuJoCo 4.1.0 `mju_threadpool` worker pool (`clamp(cores / 2, 1, 8)`).
+Pass your [`RobotSimulationConfig`](../../api-reference/config-and-verification.md), resolved native library path, robot count (`6`), game-piece pool size (`504`), ball radius (`0.075 m`), ball mass (`0.2155 kg`), static tower obstacles, and `fieldSpec` into `YapsWorld.createArena(...)`. YAPS automatically sizes a MuJoCo 4.1.0 `mju_threadpool` worker pool (`clamp(cores / 2, 1, 8)`).
 
 **Check it:** `world.robotCount()` returns `6` and `world.gamePieceCount()` returns `504`.
 {% endstep %}
@@ -27,7 +27,7 @@ Pass your [`RobotSimulationConfig`](../../api-reference/config-and-verification.
 {% step %}
 ### Spawn, launch, and poll scored game pieces
 
-Stage active field balls with `world.setGamePiecePose(index, x, y, z, true)`, park held or reserve balls out of play with `world.parkGamePiece(index)`, launch shots in 3D with `world.launchGamePiece(index, x, y, z, vx, vy, vz)`, and detect Hub funnel captures each tick with `world.pollFunnelCaptures(fieldSpec.funnels(), capturedAlliances)`.
+Stage active field balls with `world.setGamePiecePose(index, x, y, z, true)`, park held or reserve balls out of play with `world.parkGamePiece(index)`, launch shots in 3D with `world.launchGamePiece(index, x, y, z, vx, vy, vz)` (add `wx, wy, wz` in rad/s for spin), and detect Hub funnel captures each tick with `world.pollFunnelCaptures(fieldSpec.funnels(), capturedAlliances)`.
 
 **Check it:** Captured balls park cleanly at `z = +50 m` and append `"blue"` or `"red"` to `capturedAlliances`.
 {% endstep %}
@@ -78,7 +78,7 @@ public final class CompliantArenaSim implements AutoCloseable {
             new YapsWorld.ArenaObstacle(15.09, 3.55, 15.64, 4.52, 1.98));
     this.world =
         YapsNativeLoader.resolveLibraryPath()
-            .map(lib -> YapsWorld.createArena(config, lib, 6, 504, 0.075, 0.227, towers, fieldSpec))
+            .map(lib -> YapsWorld.createArena(config, lib, 6, 504, 0.075, 0.2155, towers, fieldSpec))
             .orElseGet(() -> YapsWorld.createHeadlessArena(config, 6, 504, 0.075));
     this.telemetry =
         YapsAdvantageScopeTelemetry.create(NetworkTableInstance.getDefault(), "YAPS")

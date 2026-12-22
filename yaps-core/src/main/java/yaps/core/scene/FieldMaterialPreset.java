@@ -3,29 +3,47 @@
 
 package yaps.core.scene;
 
-/** Reusable FRC field construction material contact profiles for MuJoCo 4.1.0. */
+/**
+ * Reusable FRC field construction materials for MuJoCo 4.1.0.
+ *
+ * <p>Each preset names a {@link SurfaceMaterial}, which holds the numbers.
+ */
 public enum FieldMaterialPreset {
   /** 1/4-inch polycarbonate sheets (alliance glass, side walls, Hub funnels). */
-  POLYCARBONATE("0.35 0.005 0.002", "0.035 0.55", "0.82 0.94 0.012"),
+  POLYCARBONATE(SurfaceMaterial.POLYCARBONATE),
   /** Low-friction HDPE chutes and hoppers. */
-  HDPE("0.22 0.004 0.002", "0.025 0.65", "0.86 0.95 0.008"),
+  HDPE(SurfaceMaterial.HDPE),
   /** Rigid aluminum framing and extrusions. */
-  ALUMINUM("0.45 0.005 0.003", "0.008 0.85", "0.92 0.98 0.002"),
+  ALUMINUM(SurfaceMaterial.ALUMINUM),
   /** Carpeted plywood driveable ramps and Bumps. */
-  PLYWOOD_BUMP("0.72 0.010 0.005", "0.015 0.80", "0.90 0.96 0.003"),
+  PLYWOOD_BUMP(SurfaceMaterial.PLYWOOD_BUMP),
   /** Official FRC arena carpet with rolling resistance. */
-  FRC_CARPET("0.55 0.015 0.035", "0.015 0.72", "0.90 0.95 0.001"),
-  /** Soft energy-absorbing Hub backstop netting. */
-  NETTING("0.80 0.010 0.010", "0.090 0.95", "0.45 0.75 0.040");
+  FRC_CARPET(SurfaceMaterial.FRC_CARPET),
+  /** Energy-absorbing Hub backstop netting. */
+  NETTING(SurfaceMaterial.NETTING);
 
-  private final String friction;
-  private final String solref;
-  private final String solimp;
+  /**
+   * MuJoCo contact priority of field geoms. It is above the default of 0 used by game pieces, so
+   * the field material alone decides how a ball reacts to it. Robots use a higher priority still.
+   */
+  public static final int CONTACT_PRIORITY = 1;
 
-  FieldMaterialPreset(final String friction, final String solref, final String solimp) {
-    this.friction = friction;
-    this.solref = solref;
-    this.solimp = solimp;
+  // A record of a String and doubles is immutable, but Error Prone wants an annotation to know
+  // that.
+  @SuppressWarnings("ImmutableEnumChecker")
+  private final SurfaceMaterial surface;
+
+  FieldMaterialPreset(final SurfaceMaterial surface) {
+    this.surface = surface;
+  }
+
+  /**
+   * Returns the contact properties behind this preset.
+   *
+   * @return surface material
+   */
+  public SurfaceMaterial surface() {
+    return surface;
   }
 
   /**
@@ -34,7 +52,7 @@ public enum FieldMaterialPreset {
    * @return friction
    */
   public String friction() {
-    return friction;
+    return surface.friction();
   }
 
   /**
@@ -43,7 +61,7 @@ public enum FieldMaterialPreset {
    * @return solref
    */
   public String solref() {
-    return solref;
+    return surface.solref();
   }
 
   /**
@@ -52,6 +70,27 @@ public enum FieldMaterialPreset {
    * @return solimp
    */
   public String solimp() {
-    return solimp;
+    return surface.solimp();
+  }
+
+  /**
+   * Returns the priority, friction, solref and solimp attributes of a field geom made of this
+   * material.
+   *
+   * @return MJCF geom attributes, without leading or trailing space
+   */
+  public String contactAttributes() {
+    return contactAttributes(surface);
+  }
+
+  /**
+   * Returns the attributes of a field geom made of an adjusted material, such as carpet with the
+   * friction of a season field manifest.
+   *
+   * @param material surface material
+   * @return MJCF geom attributes, without leading or trailing space
+   */
+  public static String contactAttributes(final SurfaceMaterial material) {
+    return "priority=\"" + CONTACT_PRIORITY + "\" " + material.contactAttributes();
   }
 }

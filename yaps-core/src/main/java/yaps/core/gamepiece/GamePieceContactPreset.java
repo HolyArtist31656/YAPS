@@ -33,6 +33,19 @@ public record GamePieceContactPreset(
   public static final GamePieceContactPreset URETHANE_SPHERE =
       new GamePieceContactPreset("urethane_sphere", 35_000.0, 1.5, 0.58, 4.0, 0.80, 0.65);
 
+  /**
+   * 2026 REBUILT {@code FUEL} ball on carpet. Mass and diameter (0.2155 kg, 0.150 m) are in {@link
+   * yaps.core.aerodynamics.ProjectileAerodynamicsPreset#FUEL_SPHERE}, with their source, the <a
+   * href="https://community.firstinspires.org/hubfs/blog/frc/2026-scoring-element-whitepaper-am.pdf">AndyMark
+   * and FIRST scoring element report</a>.
+   *
+   * <p>The restitution is the FuelSim drop test ratio {@code sqrt(22 / 51.5)} at the impact speed
+   * of a 1 m drop. The stiffness is derived, not measured: it stores the same energy at that speed
+   * as the FUEL-on-carpet contact of the MuJoCo arena. Friction is an engineering estimate.
+   */
+  public static final GamePieceContactPreset FUEL_SPHERE =
+      new GamePieceContactPreset("fuel_sphere", 72_000.0, 1.5, 0.65, 4.43, 0.60, 0.55);
+
   /** Rigid polymer tube preset. */
   public static final GamePieceContactPreset RIGID_POLYMER_TUBE =
       new GamePieceContactPreset("rigid_polymer_tube", 250_000.0, 1.5, 0.35, 2.5, 0.40, 0.32);

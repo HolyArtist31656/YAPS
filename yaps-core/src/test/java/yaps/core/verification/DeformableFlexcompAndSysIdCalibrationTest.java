@@ -21,10 +21,19 @@ final class DeformableFlexcompAndSysIdCalibrationTest {
 
   @Test
   void flexcompDeformableGamePieceCompilesAndStepsStablyInMujoco() {
+    assertStepsStably(FoamMaterialPreset.MEDIUM_FOAM_SPHERE, 0.09);
+  }
+
+  @Test
+  void flexcompFuelPresetStepsStablyInMujoco() {
+    assertStepsStably(FoamMaterialPreset.FUEL_SPHERE, 0.075);
+  }
+
+  private static void assertStepsStably(final FoamMaterialPreset preset, final double radius) {
     String mjcf =
         DeformableGamePieceMjcfBuilder.create()
-            .withMaterialPreset(FoamMaterialPreset.MEDIUM_FOAM_SPHERE)
-            .withGeometry(0.09, 0.50)
+            .withMaterialPreset(preset)
+            .withGeometry(radius, 0.50)
             .withGridResolution(3)
             .buildMjcf();
     assertTrue(mjcf.contains("<flexcomp name=\"foam_piece\""));

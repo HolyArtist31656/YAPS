@@ -6,7 +6,6 @@ package yaps.core.runtime;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
@@ -39,6 +38,8 @@ public final class YapsWorld implements AutoCloseable {
   private static final double SUBSTEP_SECONDS = 0.001;
   private static final double ARENA_STEP_SECONDS = 0.002;
   private static final int MAX_ARENA_ROBOTS = 6;
+  private static final double DEFAULT_GAME_PIECE_RADIUS_METERS =
+      ProjectileAerodynamicsPreset.FUEL_SPHERE.radiusMeters();
 
   private final RobotSimulationConfig config;
   private final SeasonFieldProvider fieldProvider;
@@ -136,7 +137,7 @@ public final class YapsWorld implements AutoCloseable {
       final SeasonFieldProvider fieldProvider,
       final @Nullable NativePhysicsBridge nativeBridge,
       final int robotCount) {
-    this(config, fieldProvider, nativeBridge, robotCount, 0, 0.075);
+    this(config, fieldProvider, nativeBridge, robotCount, 0, DEFAULT_GAME_PIECE_RADIUS_METERS);
   }
 
   private YapsWorld(
@@ -197,18 +198,18 @@ public final class YapsWorld implements AutoCloseable {
     }
     this.imuModel = new BodyFrameImuModel(config.imuPreset(), config.deterministicSeed());
     this.aerodynamicsModel =
-        new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FOAM_SPHERE);
+        new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FUEL_SPHERE);
     SeasonFieldManifest manifest = fieldProvider.manifest();
     this.poseBridge =
         new AdvantageScopePoseBridge(manifest.fieldLengthMeters(), manifest.fieldWidthMeters());
     this.robotXMeters = 2.0;
     this.robotYMeters = 0.5 * manifest.fieldWidthMeters();
-    this.robotZMeters = 0.25;
-    double[][] spawns = defaultSpawnPositions(manifest);
+    this.robotZMeters = ArenaMjcf.SPAWN_HEIGHT_METERS;
+    double[][] spawns = ArenaMjcf.spawnPositions(manifest);
     for (int i = 0; i < robotCount; i++) {
       this.extraX[i] = spawns[i][0];
       this.extraY[i] = spawns[i][1];
-      this.extraZ[i] = 0.25;
+      this.extraZ[i] = ArenaMjcf.SPAWN_HEIGHT_METERS;
       this.extraQw[i] = 1.0;
     }
     this.lastBusVoltageVolts = battery.terminalVoltageVolts();
@@ -346,7 +347,19 @@ public final class YapsWorld implements AutoCloseable {
     NativePhysicsBridge bridge = NativePhysicsBridge.open(nativeLibraryPath, nativeConfig);
     try {
       bridge.loadMjcf(
-          buildRobotArenaMjcf(config.chassisMassKilograms(), provider.manifest(), robotCount));
+          new ArenaMjcf(
+                  provider.manifest(),
+                  SUBSTEP_SECONDS,
+                  config.chassisMassKilograms(),
+                  robotCount,
+                  0,
+                  DEFAULT_GAME_PIECE_RADIUS_METERS,
+                  ProjectileAerodynamicsPreset.FUEL_SPHERE.massKilograms(),
+                  List.of(),
+                  null,
+                  config.gamePieceVariation(),
+                  config.deterministicSeed())
+              .build());
       return new YapsWorld(config, provider, bridge, robotCount);
     } catch (RuntimeException ex) {
       bridge.close();
@@ -921,67 +934,15 @@ public final class YapsWorld implements AutoCloseable {
     }
   }
 
-  private static double[][] defaultSpawnPositions(final SeasonFieldManifest manifest) {
-    double l = manifest.fieldLengthMeters();
-    double hw = 0.5 * manifest.fieldWidthMeters();
-    return new double[][] {
-      {2.0, hw},
-      {2.0, Math.max(1.0, hw - 1.8)},
-      {2.0, Math.min(manifest.fieldWidthMeters() - 1.0, hw + 1.8)},
-      {Math.max(4.0, l - 2.0), hw},
-      {Math.max(4.0, l - 2.0), Math.max(1.0, hw - 1.8)},
-      {Math.max(4.0, l - 2.0), Math.min(manifest.fieldWidthMeters() - 1.0, hw + 1.8)}
-    };
-  }
-
-  private static String buildRobotArenaMjcf(
-      final double chassisMassKg, final SeasonFieldManifest manifest, final int count) {
-    double halfL = 0.5 * manifest.fieldLengthMeters();
-    double halfW = 0.5 * manifest.fieldWidthMeters();
-    double[][] spawns = defaultSpawnPositions(manifest);
-    StringBuilder xml = new StringBuilder(1024);
-    xml.append(
-        String.format(
-            Locale.ROOT,
-            "<mujoco model=\"yaps_world\">"
-                + "<option timestep=\"0.001\" gravity=\"0 0 -9.80665\"/>"
-                + "<worldbody>"
-                + "<geom name=\"carpet\" type=\"plane\" size=\"%.2f %.2f 0.1\""
-                + " friction=\"%.2f 0.005 0.0001\"/>"
-                + "<geom name=\"wall_blue\" type=\"box\" pos=\"-0.05 %.3f 0.50\" size=\"0.05 %.3f 0.50\"/>"
-                + "<geom name=\"wall_red\" type=\"box\" pos=\"%.3f %.3f 0.50\" size=\"0.05 %.3f 0.50\"/>"
-                + "<geom name=\"wall_south\" type=\"box\" pos=\"%.3f -0.05 0.50\" size=\"%.3f 0.05 0.50\"/>"
-                + "<geom name=\"wall_north\" type=\"box\" pos=\"%.3f %.3f 0.50\" size=\"%.3f 0.05 0.50\"/>",
-            manifest.fieldLengthMeters(),
-            manifest.fieldWidthMeters(),
-            manifest.carpetFrictionCoefficient(),
-            halfW,
-            halfW,
-            manifest.fieldLengthMeters() + 0.05,
-            halfW,
-            halfW,
-            halfL,
-            halfL,
-            halfL,
-            manifest.fieldWidthMeters() + 0.05,
-            halfL));
-    for (int i = 0; i < count; i++) {
-      String bodyName = i == 0 ? "robot_chassis" : ("robot_" + i);
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              "<body name=\"%s\" pos=\"%.3f %.3f 0.25\">"
-                  + "<freejoint/>"
-                  + "<geom type=\"box\" size=\"0.35 0.35 0.15\" mass=\"%.2f\""
-                  + " friction=\"0.02 0.001 0.0001\" priority=\"1\"/>"
-                  + "</body>",
-              bodyName,
-              spawns[i][0],
-              spawns[i][1],
-              chassisMassKg));
-    }
-    xml.append("</worldbody></mujoco>");
-    return xml.toString();
+  /**
+   * Returns how often MuJoCo dropped contacts or constraints because a buffer was full.
+   *
+   * @return warning count since the world was created
+   */
+  int bufferFullWarnings() {
+    return nativeBridge == null
+        ? 0
+        : nativeBridge.contactBufferFullWarnings() + nativeBridge.constraintBufferFullWarnings();
   }
 
   private static double requireFinite(final double value, final String fieldName) {
@@ -1038,17 +999,30 @@ public final class YapsWorld implements AutoCloseable {
       final @Nullable ArenaFieldSpec spec) {
     validateRobotCount(r);
     var prov = resolveFieldProvider(c.seasonFieldIdentifier());
+    double stepSeconds = g > 0 ? ARENA_STEP_SECONDS : SUBSTEP_SECONDS;
     var nc =
         new SimulationWorldConfig(
             SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
-            g > 0 ? ARENA_STEP_SECONDS : SUBSTEP_SECONDS,
+            stepSeconds,
             c.deterministicSeed(),
             Math.max(64, r + g + 48),
             32);
     var br = NativePhysicsBridge.open(lib, nc);
     try {
       br.loadMjcf(
-          buildArenaMjcf(c.chassisMassKilograms(), prov.manifest(), r, g, rad, mass, obs, spec));
+          new ArenaMjcf(
+                  prov.manifest(),
+                  stepSeconds,
+                  c.chassisMassKilograms(),
+                  r,
+                  g,
+                  rad,
+                  mass,
+                  obs == null ? List.of() : obs,
+                  spec,
+                  c.gamePieceVariation(),
+                  c.deterministicSeed())
+              .build());
       return new YapsWorld(c, prov, br, r, g, rad);
     } catch (RuntimeException ex) {
       br.close();
@@ -1124,7 +1098,7 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /**
-   * Launches a game piece.
+   * Launches a game piece without spin.
    *
    * @param i index
    * @param x x
@@ -1142,11 +1116,41 @@ public final class YapsWorld implements AutoCloseable {
       final double vx,
       final double vy,
       final double vz) {
+    launchGamePiece(i, x, y, z, vx, vy, vz, 0.0, 0.0, 0.0);
+  }
+
+  /**
+   * Launches a spinning game piece. Spin bends the flight through Magnus lift.
+   *
+   * <p>All axes are Blue-origin world axes. For a shot along +X, backspin is a negative {@code wy}.
+   *
+   * @param i index
+   * @param x start X in meters
+   * @param y start Y in meters
+   * @param z start Z in meters
+   * @param vx X velocity in m/s
+   * @param vy Y velocity in m/s
+   * @param vz Z velocity in m/s
+   * @param wx angular velocity about X in rad/s
+   * @param wy angular velocity about Y in rad/s
+   * @param wz angular velocity about Z in rad/s
+   */
+  public void launchGamePiece(
+      final int i,
+      final double x,
+      final double y,
+      final double z,
+      final double vx,
+      final double vy,
+      final double vz,
+      final double wx,
+      final double wy,
+      final double wz) {
     setGamePiecePose(i, x, y, z, false);
     gpVx[i] = vx;
     gpVy[i] = vy;
     gpVz[i] = vz;
-    if (nativeBridge != null) nativeBridge.setBodyVelocity(robotCount + i, vx, vy, vz, 0, 0, 0);
+    if (nativeBridge != null) nativeBridge.setBodyVelocity(robotCount + i, vx, vy, vz, wx, wy, wz);
   }
 
   /**
@@ -1157,7 +1161,8 @@ public final class YapsWorld implements AutoCloseable {
   public void parkGamePiece(final int i) {
     if (i < 0 || i >= gamePieceCount) return;
     gpActive[i] = false;
-    double px = -42.0 - 0.45 * (i % 20), py = -42.0 - 0.45 * Math.floorDiv(i, 20), pz = 50.05;
+    double[] parked = ArenaMjcf.parkingPosition(i);
+    double px = parked[0], py = parked[1], pz = parked[2];
     gpX[i] = px;
     gpY[i] = py;
     gpZ[i] = pz;
@@ -1216,90 +1221,6 @@ public final class YapsWorld implements AutoCloseable {
    */
   public List<AdvantageScopePoseBridge.TelemetryPose> allRobotPosesCenterOrigin() {
     return allRobotPosesBlueOrigin().stream().map(poseBridge::toCenterOrigin).toList();
-  }
-
-  private static String buildArenaMjcf(
-      final double massKg,
-      final SeasonFieldManifest m,
-      final int rCount,
-      final int gpCount,
-      final double gpR,
-      final double gpMass,
-      final List<ArenaObstacle> obs,
-      final @Nullable ArenaFieldSpec spec) {
-    String base = buildRobotArenaMjcf(spec != null ? 0.80 * massKg : massKg, m, rCount);
-    var sb = new StringBuilder(base.length() + gpCount * 140);
-    if (spec != null) {
-      base =
-          base.replace(
-              "timestep=\"0.001\" gravity=\"0 0 -9.80665\"/>",
-              "timestep=\"0.002\" gravity=\"0 0 -9.80665\" density=\"1.225\""
-                  + " viscosity=\"1.8e-5\" solver=\"Newton\" jacobian=\"sparse\""
-                  + " iterations=\"24\"/>");
-      base =
-          base.replace(
-              " 0.005 0.0001\"/>",
-              " 0.025 0.025\" priority=\"1\" condim=\"6\" solref=\"0.018 0.88\"/>");
-      String wGeom =
-          String.format(
-              Locale.ROOT,
-              "size=\"0.0508\" mass=\"%.2f\" friction=\"0.02 0.001 0.0001\""
-                  + " priority=\"2\" solref=\"0.024 1.0\"/>",
-              0.05 * massKg);
-      base =
-          base.replace(
-                  "friction=\"0.02 0.001 0.0001\" priority=\"1\"/>",
-                  "friction=\"0.02 0.001 0.0001\" priority=\"2\" solref=\"0.024 1.0\"/>")
-              .replace(
-                  "<geom type=\"box\" size=\"0.35 0.35 0.15\"",
-                  "<geom type=\"sphere\" pos=\"0.32 0.32 -0.0992\" "
-                      + wGeom
-                      + "<geom type=\"sphere\" pos=\"0.32 -0.32 -0.0992\" "
-                      + wGeom
-                      + "<geom type=\"sphere\" pos=\"-0.32 0.32 -0.0992\" "
-                      + wGeom
-                      + "<geom type=\"sphere\" pos=\"-0.32 -0.32 -0.0992\" "
-                      + wGeom
-                      + "<geom type=\"box\" pos=\"0 0 0.03\" size=\"0.42 0.42 0.10\"");
-      if (spec.perimeter() != null) {
-        base = base.replaceAll("<geom name=\"wall_(blue|red|south|north)\"[^/]*/>", "");
-      }
-    }
-    sb.append(base, 0, base.length() - "</worldbody></mujoco>".length());
-    sb.append(
-        "<geom name=\"parking_floor\" type=\"box\" pos=\"-50 -50 49.85\" size=\"18 18 0.05\""
-            + " priority=\"2\" condim=\"1\" friction=\"0 0 0\" solref=\"0.02 1.0\"/>");
-    if (obs != null)
-      for (int k = 0; k < obs.size(); k++) {
-        var o = obs.get(k);
-        sb.append(
-            String.format(
-                Locale.ROOT,
-                "<geom name=\"obs_%d\" type=\"box\" pos=\"%.3f %.3f %.3f\" size=\"%.3f %.3f %.3f\"/>",
-                k,
-                0.5 * (o.minX() + o.maxX()),
-                0.5 * (o.minY() + o.maxY()),
-                0.5 * o.heightMeters(),
-                0.5 * (o.maxX() - o.minX()),
-                0.5 * (o.maxY() - o.minY()),
-                0.5 * o.heightMeters()));
-      }
-    for (int i = 0; i < gpCount; i++)
-      sb.append(
-          String.format(
-              Locale.ROOT,
-              "<body name=\"fuel_%d\" pos=\"%.3f %.3f 50.05\"><freejoint/>"
-                  + "<geom type=\"sphere\" size=\"%.4f\" mass=\"%.4f\""
-                  + " condim=\"3\" friction=\"0.55 0.005 0.0001\" solref=\"0.018 0.88\""
-                  + " solimp=\"0.9 0.95 0.001\"/></body>",
-              i,
-              -42.0 - 0.45 * (i % 20),
-              -42.0 - 0.45 * Math.floorDiv(i, 20),
-              gpR,
-              gpMass));
-    if (spec != null)
-      ArenaFieldSpec.appendMjcfElements(sb, spec, m.fieldLengthMeters(), m.fieldWidthMeters());
-    return sb.append("</worldbody></mujoco>").toString();
   }
 
   /**

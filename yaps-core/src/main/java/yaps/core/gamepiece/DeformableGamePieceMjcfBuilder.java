@@ -8,7 +8,10 @@ import java.util.Objects;
 
 /**
  * Generates MuJoCo 4.1.0 {@code <flexcomp>} deformable foam game-piece MJCF scenes for deep
- * intake-compression and bounce-fidelity verification.
+ * intake-compression checks.
+ *
+ * <p>The body is a cube-shaped lattice of nodes with an edge of twice the radius, not a sphere. Use
+ * it to study compression. For rolling, bouncing and flight, use the spheres of {@code YapsWorld}.
  */
 public final class DeformableGamePieceMjcfBuilder {
 
@@ -16,8 +19,16 @@ public final class DeformableGamePieceMjcfBuilder {
   public enum FoamMaterialPreset {
     /** Soft open-cell foam (e.g. 2024 Note-like compression). */
     SOFT_FOAM(1.8e4, 0.30, 0.04, 0.235),
-    /** Medium-density closed-cell foam sphere (e.g. 2026 FUEL-like ball). */
+    /** Generic medium-density closed-cell foam piece of 0.270 kg. For FUEL, use FUEL_SPHERE. */
     MEDIUM_FOAM_SPHERE(4.5e4, 0.35, 0.02, 0.270),
+    /**
+     * Foam of the 2026 REBUILT FUEL ball, with the mass of {@code
+     * ProjectileAerodynamicsPreset.FUEL_SPHERE}. Combine it with a radius of 0.075 m.
+     *
+     * <p>Young's modulus is derived, not measured: it is the value for which a Hertz contact has
+     * the stiffness of {@link GamePieceContactPreset#FUEL_SPHERE}.
+     */
+    FUEL_SPHERE(1.7e5, 0.35, 0.02, 0.2155),
     /** Stiffer compliant elastomer cube/cone. */
     STIFF_ELASTOMER(1.2e5, 0.38, 0.015, 0.350);
 

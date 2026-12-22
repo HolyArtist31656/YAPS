@@ -3,6 +3,7 @@
 
 package yaps.core.aerodynamics;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,21 @@ final class ProjectileAerodynamicsTest {
 
     assertTrue(rangeBackspin > rangeNoSpin + 0.5);
     assertTrue(rangeNoSpin > rangeTopspin + 0.5);
+  }
+
+  @Test
+  void fuelSphereIsASolidBallWithTheFuelSimDragCoefficient() {
+    ProjectileAerodynamicsPreset fuel = ProjectileAerodynamicsPreset.FUEL_SPHERE;
+    assertEquals(0.2155, fuel.massKilograms(), 0.0);
+    assertEquals(0.075, fuel.radiusMeters(), 0.0);
+    double solidSphere = 0.4 * fuel.massKilograms() * fuel.radiusMeters() * fuel.radiusMeters();
+    assertEquals(solidSphere, fuel.momentOfInertiaKgMetersSquared(), 1e-9);
+    AerodynamicForceResult forces =
+        new ProjectileAerodynamicsModel(fuel)
+            .evaluate(new AerodynamicVector(10.0, 0.0, 0.0), AerodynamicVector.ZERO);
+    // Quadratic drag with Cd = 0.47 on a 0.150 m sphere at 10 m/s.
+    double expected = 0.5 * 1.225 * 0.47 * Math.PI * 0.075 * 0.075 * 100.0;
+    assertEquals(-expected, forces.dragForceNewtons().x(), 0.01 * expected);
   }
 
   @Test

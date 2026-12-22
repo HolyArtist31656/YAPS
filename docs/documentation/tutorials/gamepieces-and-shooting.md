@@ -18,8 +18,33 @@ Look at the right-hand panel above:
 
 * **`HuntCrossleyContactModel`**: Computes nonlinear Hertzian indentation with hysteresis damping and zero artificial sticky tension when separating.
 * **`CompliantIntakeRollerModel`**: Couples roller gap compression, surface slip speed, and opposing reaction torque on the intake shaft.
-* **Native arena carpet rolling**: Inside `YapsWorld.createArena(...)`, game pieces collide against an analytic `carpet` plane (`priority="1" condim="6"`) so rolling balls settle smoothly without tunneling below `z = 0`.
+* **Native arena carpet rolling**: Inside `YapsWorld.createArena(...)`, game pieces collide against an analytic `carpet` plane (`priority="1" condim="6"`) so rolling balls settle smoothly without tunneling below `z = 0`. A FUEL ball dropped from 1 m comes back up to about 0.4 m, and a rolling one loses about 1 m/s every second.
 * **`DeformableGamePieceMjcfBuilder`**: Generates MuJoCo 4.1.0 `<flexcomp type="grid">` discrete-elasticity MJCF bodies for deep compression and pinch testing when rigid spheres are not enough.
+
+## Spin a ball in the arena
+
+MuJoCo applies the same drag and spin lift to every arena ball. Give the launch a world-frame spin in rad/s:
+
+```java
+// Shoot toward +X at 10 m/s and 45 degrees with 40 rad/s of backspin.
+world.launchGamePiece(0, 3.0, 4.0, 0.6, 7.07, 0.0, 7.07, 0.0, -40.0, 0.0);
+```
+
+At 10 m/s and 45 degrees the arena range stays within 2% of `ProjectileAerodynamicsModel` up to about 75 rad/s of backspin. MuJoCo's lift keeps growing with spin while the model's lift flattens out, so the arena ball flies farther than the model above that.
+
+## Make every ball a little different
+
+Real FUEL is not uniform. The [2026 Scoring Element Whitepaper](https://community.firstinspires.org/hubfs/blog/frc/2026-scoring-element-whitepaper-am.pdf) measured production spread and how the foam changes with use. Turn that on in the robot config:
+
+```java
+RobotSimulationConfig config =
+    RobotSimulationConfig.builder()
+        .withDeterministicSeed(2026L)
+        .withGamePieceVariation(GamePieceVariationSpec.rebuiltProductionAndAging())
+        .build();
+```
+
+**Check it:** Two runs with the same seed give identical ball positions. Change the seed and the shots land in slightly different places.
 
 ## Complete 3D flight example
 
@@ -35,7 +60,7 @@ public final class ShooterArcExample {
 
   public static double predictBackspinRangeMeters() {
     ProjectileAerodynamicsModel model =
-        new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FOAM_SPHERE);
+        new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FUEL_SPHERE);
     ProjectileAerodynamicsModel.ProjectileFlightState state =
         new ProjectileAerodynamicsModel.ProjectileFlightState(
             new AerodynamicVector(0.0, 0.0, 1.0),

@@ -5,9 +5,11 @@ package yaps.core.scene;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import yaps.core.config.SimulationWorldConfig;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
@@ -73,11 +75,43 @@ final class MjcfSceneBuilderPhysicsTest {
     try (NativePhysicsBridge bridge = open(mjcf)) {
       // Rolling without slipping, so sliding friction has nothing to remove.
       bridge.setBodyVelocity(0, 1.0, 0.0, 0.0, 0.0, 1.0 / radius, 0.0);
-      bridge.step(2.0);
+      bridge.step(1.0);
       double speed = bridge.readBodySnapshot(0).linearVelocityXMps();
-      // Rolling resistance: a = (5/7) * g * (0.003 m / r) = 0.175 m/s^2.
-      assertEquals(1.0 - 2.0 * 0.175, speed, 0.07);
+      // MuJoCo uses the larger rolling friction of the two, which is the 0.010 m of the carpet:
+      // a = (5/7) * g * (0.010 m / r) = 0.584 m/s^2.
+      assertEquals(1.0 - 0.584, speed, 0.07);
     }
+  }
+
+  /** The field presets and the surface materials used to disagree, for example on polycarbonate. */
+  @Test
+  void fieldPresetsReadTheirValuesFromTheSurfaceMaterials() {
+    for (FieldMaterialPreset preset : FieldMaterialPreset.values()) {
+      SurfaceMaterial surface = preset.surface();
+      assertEquals(preset.name().toLowerCase(Locale.ROOT), surface.name());
+      assertEquals(surface.friction(), preset.friction());
+      assertEquals(surface.solref(), preset.solref());
+      assertEquals(surface.solimp(), preset.solimp());
+      assertEquals("priority=\"1\" " + surface.contactAttributes(), preset.contactAttributes());
+    }
+    assertSame(SurfaceMaterial.POLYCARBONATE, FieldMaterialPreset.POLYCARBONATE.surface());
+    assertSame(SurfaceMaterial.FRC_CARPET, FieldMaterialPreset.FRC_CARPET.surface());
+  }
+
+  @Test
+  void stiffnessScaleShortensTheTimeConstantAndKeepsTheDamping() {
+    SurfaceMaterial stiffer = SurfaceMaterial.FUEL_FOAM.withStiffnessScale(1.21);
+    assertEquals(
+        SurfaceMaterial.FUEL_FOAM.contactTimeConstantSeconds() / 1.1,
+        stiffer.contactTimeConstantSeconds(),
+        1e-12);
+    assertEquals(
+        SurfaceMaterial.FUEL_FOAM.contactDampingRatio(), stiffer.contactDampingRatio(), 0.0);
+    assertThrows(
+        IllegalArgumentException.class, () -> SurfaceMaterial.FUEL_FOAM.withStiffnessScale(0.0));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new SurfaceMaterial("bad", 1.0, 0.0, 0.0, 0.02, 1.0, 0.9, 1.0, 0.001));
   }
 
   @Test
