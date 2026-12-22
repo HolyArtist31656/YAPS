@@ -15,6 +15,12 @@ import org.jspecify.annotations.Nullable;
  */
 public final class MjcfSceneBuilder {
 
+  /**
+   * Time constant of mechanism equality constraints. MuJoCo raises anything below twice the
+   * timestep to that value, so this is the stiffest setting that holds at 500 Hz and faster.
+   */
+  private static final double EQUALITY_TIME_CONSTANT_SECONDS = 0.004;
+
   private final String modelName;
   private String integrator = "RK4";
   private @Nullable FieldBoundarySpec fieldBoundary;
@@ -42,6 +48,9 @@ public final class MjcfSceneBuilder {
 
   /**
    * Selects the MuJoCo numerical integrator (for example, {@code "RK4"} or {@code "Euler"}).
+   *
+   * <p>The default is {@code "RK4"}, which suits energy checks. The {@code YapsWorld} arena runs
+   * {@code "Euler"}.
    *
    * @param integratorName MuJoCo integrator name
    * @return this builder
@@ -93,7 +102,7 @@ public final class MjcfSceneBuilder {
             Locale.ROOT,
             "    <body name=\"%s\" pos=\"%.6f %.6f %.6f\">\n"
                 + "      <freejoint/>\n"
-                + "      <geom type=\"sphere\" size=\"%.6f\" mass=\"%.6f\""
+                + "      <geom type=\"sphere\" size=\"%.6f\" mass=\"%.6f\" condim=\"6\""
                 + " friction=\"%.6f %.6f %.6f\" solref=\"%.6f %.6f\"/>\n"
                 + "    </body>\n",
             name,
@@ -160,9 +169,10 @@ public final class MjcfSceneBuilder {
         String.format(
             Locale.ROOT,
             "    <joint joint1=\"%s\" joint2=\"%s\" polycoef=\"0 2 0 0 0\""
-                + " solref=\"0.002 1.0\"/>\n",
+                + " solref=\"%.3f 1.0\"/>\n",
             j2,
-            j1));
+            j1,
+            EQUALITY_TIME_CONSTANT_SECONDS));
 
     actuatorFragments.add(
         String.format(
@@ -177,17 +187,28 @@ public final class MjcfSceneBuilder {
    * Adds a single-jointed articulated FRC arm modeled as a point mass at the arm tip rotating
    * around the Y-axis in the XZ plane.
    *
+   * <p>The hinge gets hard stops when the specification has angle limits, and turns freely
+   * otherwise.
+   *
    * @param spec validated articulated arm specification
    * @return this builder
    */
   public MjcfSceneBuilder withArticulatedArm(final ArticulatedArmSpec spec) {
     Objects.requireNonNull(spec, "spec");
     final String jointName = spec.name() + "_hinge";
+    final String limits =
+        spec.hasAngleLimits()
+            ? String.format(
+                Locale.ROOT,
+                " limited=\"true\" range=\"%.6f %.6f\"",
+                spec.minAngleRadians(),
+                spec.maxAngleRadians())
+            : "";
     bodyFragments.add(
         String.format(
             Locale.ROOT,
             "    <body name=\"%s\" pos=\"%.6f %.6f %.6f\">\n"
-                + "      <joint name=\"%s\" type=\"hinge\" axis=\"0 1 0\""
+                + "      <joint name=\"%s\" type=\"hinge\" axis=\"0 1 0\"%s"
                 + " armature=\"%.6f\" damping=\"%.6f\"/>\n"
                 + "      <inertial pos=\"%.6f 0 0\" mass=\"%.6f\""
                 + " diaginertia=\"1e-6 1e-6 1e-6\"/>\n"
@@ -199,6 +220,7 @@ public final class MjcfSceneBuilder {
             spec.pivotYMeters(),
             spec.pivotZMeters(),
             jointName,
+            limits,
             spec.reflectedArmatureKgMetersSq(),
             spec.dampingNmPerRadPerSec(),
             spec.lengthMeters(),
@@ -221,6 +243,7 @@ public final class MjcfSceneBuilder {
   public String build() {
     final StringBuilder xml = new StringBuilder(1024);
     xml.append("<mujoco model=\"").append(modelName).append("\">\n");
+    xml.append("  <compiler angle=\"radian\"/>\n");
     xml.append("  <option integrator=\"").append(integrator).append("\"/>\n");
     xml.append("  <worldbody>\n");
 
@@ -264,7 +287,7 @@ public final class MjcfSceneBuilder {
     xml.append(
         String.format(
             Locale.ROOT,
-            "    <geom name=\"field_carpet\" type=\"plane\" size=\"%.6f %.6f 0.1\""
+            "    <geom name=\"field_carpet\" type=\"plane\" size=\"%.6f %.6f 0.1\" condim=\"6\""
                 + " friction=\"%.6f %.6f %.6f\" solref=\"%.6f %.6f\"/>\n",
             halfLength,
             halfWidth,
@@ -330,7 +353,7 @@ public final class MjcfSceneBuilder {
         String.format(
             Locale.ROOT,
             "    <geom name=\"%s\" type=\"box\" pos=\"%.6f %.6f %.6f\""
-                + " size=\"%.6f %.6f %.6f\" friction=\"%.6f %.6f %.6f\""
+                + " size=\"%.6f %.6f %.6f\" condim=\"6\" friction=\"%.6f %.6f %.6f\""
                 + " solref=\"%.6f %.6f\"/>\n",
             name,
             posX,

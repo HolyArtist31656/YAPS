@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -72,6 +73,36 @@ public final class SwerveTirePhysicsTest {
     assertEquals(0.0, result.longitudinalForceNewtons(), 1e-12);
     assertEquals(0.0, result.lateralForceNewtons(), 1e-12);
     assertEquals(0.0, result.scrubTorqueNm(), 1e-12);
+  }
+
+  @Test
+  void pullTestPresetsKeepMeasuredFrictionAndLimitTireForce() {
+    // Static coefficients of the Spectrum 3847 pull tests, as recorded in maple-sim COTS.java.
+    assertEquals(1.426, SwerveWheelPreset.NEOPRENE_TREAD.staticFrictionLongitudinal());
+    assertEquals(
+        1.542, SwerveWheelPreset.BILLET_BLUE_NITRILE_SPECTRUM.staticFrictionLongitudinal());
+    assertEquals(1.916, SwerveWheelPreset.VEX_GRIP_V2.staticFrictionLongitudinal());
+    assertEquals(2.106, SwerveWheelPreset.PRINTED_TPU_90A.staticFrictionLongitudinal());
+    assertEquals(1.15, SwerveWheelPreset.BILLET_BLUE_NITRILE.staticFrictionLongitudinal());
+
+    final double normalLoad = 150.0;
+    for (final SwerveWheelPreset wheel :
+        List.of(
+            SwerveWheelPreset.NEOPRENE_TREAD,
+            SwerveWheelPreset.BILLET_BLUE_NITRILE_SPECTRUM,
+            SwerveWheelPreset.VEX_GRIP_V2,
+            SwerveWheelPreset.PRINTED_TPU_90A)) {
+      assertTrue(wheel.kineticFrictionLongitudinal() < wheel.staticFrictionLongitudinal());
+      assertTrue(wheel.staticFrictionLateral() < wheel.staticFrictionLongitudinal());
+      assertTrue(wheel.kineticFrictionLateral() < wheel.staticFrictionLateral());
+
+      final TireForceResult result = new TireForceResult();
+      new AnisotropicFrictionCircleTireModel(wheel)
+          .computeContactForce(normalLoad, -2.0, 0.0, 1.0, 0.0, 0.001, result);
+      final double coefficient = result.longitudinalForceNewtons() / normalLoad;
+      assertTrue(coefficient <= wheel.staticFrictionLongitudinal() + 1e-12, wheel.name());
+      assertTrue(coefficient >= wheel.kineticFrictionLongitudinal() - 1e-12, wheel.name());
+    }
   }
 
   @Test

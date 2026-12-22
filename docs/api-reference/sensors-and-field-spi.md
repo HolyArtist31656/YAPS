@@ -3,7 +3,7 @@
 ## `yaps.core.sensors`
 
 * **`BodyFrameImuPreset`**: `PIGEON_TWO`, `NAVX_MXP`, and `SYSTEMCORE_IMU` noise presets.
-* **`BodyFrameImuModel`**: True 3D quaternion gravity projection with deterministic seeded noise and gyro bias random walk (`sample(...)`).
+* **`BodyFrameImuModel`**: True 3D quaternion gravity projection with deterministic seeded noise and gyro bias random walk. `sample(...)` takes world-frame acceleration and body-frame angular velocity; `sampleWorldMotion(...)` takes both in the world frame.
 * **`AprilTagCameraModel`**: Brown-Conrady radial/tangential distortion, motion-blur rejection, and range-dependent covariance (`LIMELIGHT_FOUR`, `PHOTON_GLOBAL_SHUTTER`).
 * **`RaycastTimeOfFlightModel`**: 3D slab-intersection AABB raycast for CANrange and LiDAR (`castAgainstBox(...)`).
 * **`VisualInertialOdometryModel`**: QuestNav-style distance drift, shock tracking dropout, and `relocalize()`.

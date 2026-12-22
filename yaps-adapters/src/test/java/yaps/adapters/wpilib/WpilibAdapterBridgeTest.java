@@ -6,9 +6,12 @@ package yaps.adapters.wpilib;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.wpilib.math.system.DCMotor;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
+import yaps.core.electrical.BrushlessMotorPreset;
 import yaps.core.runtime.YapsWorld;
 import yaps.core.runtime.YapsWorldSnapshot;
 
@@ -53,6 +56,30 @@ final class WpilibAdapterBridgeTest {
       assertEquals(7, lastPoseLength[0]);
       assertTrue(snap.robotPoseBlueOrigin().xMeters() > 2.05);
     }
+  }
+
+  @Test
+  void motorPresetsMatchThePublishedWpilibArtifact() {
+    // The published alpha-8 artifact has no NEO 2.0 factory yet, so NEO_2 is not listed here.
+    Map<BrushlessMotorPreset, DCMotor> motors =
+        Map.of(
+            BrushlessMotorPreset.KRAKEN_X60_TRAPEZOIDAL, DCMotor.getKrakenX60(1),
+            BrushlessMotorPreset.KRAKEN_X60_FOC, DCMotor.getKrakenX60Foc(1),
+            BrushlessMotorPreset.KRAKEN_X44_TRAPEZOIDAL, DCMotor.getKrakenX44(1),
+            BrushlessMotorPreset.KRAKEN_X44_FOC, DCMotor.getKrakenX44Foc(1),
+            BrushlessMotorPreset.MINION, DCMotor.getMinion(1),
+            BrushlessMotorPreset.NEO, DCMotor.getNEO(1),
+            BrushlessMotorPreset.NEO_VORTEX, DCMotor.getNeoVortex(1),
+            BrushlessMotorPreset.FALCON_500_TRAPEZOIDAL, DCMotor.getFalcon500(1),
+            BrushlessMotorPreset.FALCON_500_FOC, DCMotor.getFalcon500Foc(1));
+    motors.forEach(
+        (preset, motor) -> {
+          assertEquals(1.0, preset.nominalResistanceOhms() / motor.R, 0.001, preset.name());
+          assertEquals(1.0, preset.torqueConstantNmPerAmp() / motor.Kt, 0.001, preset.name());
+          assertEquals(1.0, preset.kvRadPerSecPerVolt() / motor.Kv, 0.001, preset.name());
+          assertEquals(1.0, preset.freeCurrentAmps() / motor.freeCurrent, 0.001, preset.name());
+          assertEquals(1.0, preset.stallTorqueNm() / motor.stallTorque, 0.001, preset.name());
+        });
   }
 
   @Test

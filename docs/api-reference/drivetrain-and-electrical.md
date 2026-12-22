@@ -2,16 +2,19 @@
 
 ## `yaps.core.drivetrain`
 
-* **`SwerveWheelPreset`**: Presets `BILLET_BLUE_NITRILE`, `BILLET_SPIKE_TREAD`, `COLSON_PERFORMA_FRESH`, `COLSON_PERFORMA_WORN`, and `ANDYMARK_HIGRIP`.
+* **`SwerveWheelPreset`**: Tread friction presets. `YapsWorld` limits drive force with the static longitudinal value.
+  * Spectrum 3847 pull-test values: `NEOPRENE_TREAD` (1.426), `BILLET_BLUE_NITRILE_SPECTRUM` (1.542), `VEX_GRIP_V2` (1.916), and `PRINTED_TPU_90A` (2.106).
+  * Engineering estimates: `BILLET_BLUE_NITRILE` (1.15, the default), `BILLET_SPIKE_TREAD`, `COLSON_PERFORMA_FRESH`, `COLSON_PERFORMA_WORN`, and `ANDYMARK_HIGRIP`.
 * **`AnisotropicFrictionCircleTireModel`**: Elliptical longitudinal and lateral tire-to-carpet grip limiter.
 * **`DynamicLugreTireModel`**: Stateful 2D bristle friction model for transient slip and scrub torque.
 * **`WeightTransferModel`**: 3D center-of-gravity load shift across all four swerve corners during acceleration and cornering.
 
 ## `yaps.core.electrical`
 
-* **`LeadAcidBatteryModel`**: 2-RC Peukert lead-acid battery model (`step(loadCurrentAmps, dtSeconds)`, `terminalVoltageVolts()`, `stateOfCharge()`).
-* **`BrushlessMotorPreset`**: Presets `KRAKEN_X60_FOC`, `KRAKEN_X60_TRAPEZOIDAL`, `KRAKEN_X44_FOC`, `NEO_VORTEX`, `NEO`, and `FALCON_500_FOC`.
-* **`BrushlessMotorThermalModel`**: Zero-GC `stepVoltage(...)` and `stepTorqueCurrentFoc(...)` with stator/supply current limits and copper winding temperature rise.
+* **`LeadAcidBatteryModel`**: 2-RC Peukert lead-acid battery model (`step(loadCurrentAmps, dtSeconds)`, `terminalVoltageVolts()`, `stateOfCharge()`). Resistance rises as the pack empties.
+* **`LeadAcidBatteryPreset`**: Packs `COMPETITION` (default), `FRESH`, and `AGED`. Use `withInitialStateOfCharge(...)` to start a match on a partly used pack.
+* **`BrushlessMotorPreset`**: Presets `KRAKEN_X60_FOC`, `KRAKEN_X60_TRAPEZOIDAL`, `KRAKEN_X44_FOC`, `KRAKEN_X44_TRAPEZOIDAL`, `MINION`, `NEO_VORTEX`, `NEO`, `NEO_2`, `FALCON_500_FOC`, and `FALCON_500_TRAPEZOIDAL`. Electrical constants match WPILib `DCMotor`. Thermal constants are estimates.
+* **`BrushlessMotorThermalModel`**: Zero-GC `stepVoltage(...)` and `stepTorqueCurrentFoc(...)` with stator/supply current limits, copper loss heating the winding, and free-running loss heating the housing.
 * **`ThermalCircuitBreaker`**: SAE J553 thermal trip curve and `manualReset()`.
 * **`WireGauge`**: Round-trip copper resistance by AWG gauge and temperature.
 

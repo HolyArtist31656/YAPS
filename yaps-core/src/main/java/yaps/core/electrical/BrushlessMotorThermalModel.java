@@ -9,6 +9,10 @@ import java.util.Objects;
  * Stateful brushless motor + ESC model supporting Voltage and FOC Torque-Current control modes,
  * synchronous buck-converter stator/supply current limits, copper resistance heating, and 2-node
  * thermal derating.
+ *
+ * <p>Copper loss heats the winding. The free-running loss (bearing drag, windage and iron loss,
+ * seen as free current) heats the housing. ESC losses are not part of the motor and heat neither
+ * node.
  */
 public final class BrushlessMotorThermalModel {
 
@@ -28,7 +32,7 @@ public final class BrushlessMotorThermalModel {
   /**
    * Creates a stateful brushless motor electrical and thermal model.
    *
-   * @param preset verified motor preset
+   * @param preset motor preset
    * @param statorCurrentLimitAmps maximum stator current magnitude in amps
    * @param supplyCurrentLimitAmps maximum DC bus supply current magnitude in amps
    * @param ambientTemperatureCelsius ambient air temperature in degrees Celsius
@@ -162,6 +166,10 @@ public final class BrushlessMotorThermalModel {
             : 0.0;
     final double shaftTorque = preset.torqueConstantNmPerAmp() * (statorCurrent - frictionCurrent);
 
+    // Drag power is removed from the shaft, so it must end up as heat. Taking it from back-EMF
+    // makes copper loss plus drag equal the datasheet no-load input power for every motor.
+    final double freeRunningLossWatts = backEmf * frictionCurrent;
+
     // 2-node thermal ODE integration (winding + housing).
     final double copperLossWatts = statorCurrent * statorCurrent * resistance;
     final double heatWindingToHousing =
@@ -174,7 +182,8 @@ public final class BrushlessMotorThermalModel {
     windingTemperatureCelsius +=
         ((copperLossWatts - heatWindingToHousing) / preset.windingThermalCapJPerK()) * dtSeconds;
     housingTemperatureCelsius +=
-        ((heatWindingToHousing - heatHousingToAmbient) / preset.housingThermalCapJPerK())
+        ((heatWindingToHousing + freeRunningLossWatts - heatHousingToAmbient)
+                / preset.housingThermalCapJPerK())
             * dtSeconds;
 
     output.set(

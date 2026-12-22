@@ -68,7 +68,7 @@ public final class MatchReplayVerifier {
     }
 
     LeadAcidBatteryModel battery =
-        new LeadAcidBatteryModel(0.015, 0.008, 2.5, 0.012, 45.0, 1.0, AMBIENT_TEMP_CELSIUS);
+        new LeadAcidBatteryModel(config.batteryPack(), AMBIENT_TEMP_CELSIUS);
     BrushlessMotorThermalModel motor =
         new BrushlessMotorThermalModel(config.driveMotorPreset(), 80.0, 60.0, AMBIENT_TEMP_CELSIUS);
     MotorElectricalState motorState = new MotorElectricalState();

@@ -38,7 +38,7 @@ public final class ElectricalSystemPhysicsTest {
     }
     assertTrue(battery.terminalVoltageVolts() > afterOneSecLoad + 3.0);
 
-    // Severe overload triggers 6.3 V brownout detection.
+    // Severe overload triggers 6.8 V brownout detection.
     battery.step(450.0, 0.001);
     assertTrue(battery.isBrownedOut());
   }

@@ -3,9 +3,16 @@
 
 package yaps.core.electrical;
 
+import java.util.Objects;
+
 /**
  * 2-RC Thevenin + Peukert State-of-Charge equivalent-circuit model of an FRC 12V 18Ah sealed
  * lead-acid (MK ES17-12) competition battery.
+ *
+ * <p>All three resistances rise as the pack empties, by {@code 1 + (m - 1) * (1 - SoC)^3} where
+ * {@code m} is {@link LeadAcidBatteryPreset#emptyResistanceMultiplier()}. The curve is nearly flat
+ * above half charge and steep near empty. Its shape is an engineering estimate, not a fit to
+ * measured data.
  */
 public final class LeadAcidBatteryModel {
 
@@ -14,13 +21,11 @@ public final class LeadAcidBatteryModel {
   private static final double PEUKERT_EXPONENT = 1.26;
   private static final double PACK_OCV_TEMPCO_V_PER_C = -0.018;
   private static final double RESISTANCE_COLD_COEFF_PER_C = 0.015;
-  private static final double DEFAULT_BROWNOUT_VOLTS = 6.3;
 
-  private final double baseInternalResistanceOhms;
-  private final double fastPolarizationOhms;
-  private final double fastTimeConstantSeconds;
-  private final double slowPolarizationOhms;
-  private final double slowTimeConstantSeconds;
+  /** Default controller brownout threshold in volts, shared with {@code RobotSimulationConfig}. */
+  public static final double DEFAULT_BROWNOUT_VOLTAGE_VOLTS = 6.8;
+
+  private final LeadAcidBatteryPreset pack;
   private final double ambientTemperatureCelsius;
 
   private double stateOfCharge;
@@ -29,7 +34,8 @@ public final class LeadAcidBatteryModel {
   private double terminalVoltageVolts;
 
   /**
-   * Creates a configurable 2-RC Thevenin + Peukert SLA battery model.
+   * Creates a configurable 2-RC Thevenin + Peukert SLA battery model with the default rise in
+   * resistance at low charge.
    *
    * @param baseInternalResistanceOhms instantaneous ohmic resistance R0 (pack + SB50) in ohms
    * @param fastPolarizationOhms fast activation RC resistance R1 in ohms
@@ -47,26 +53,33 @@ public final class LeadAcidBatteryModel {
       final double slowTimeConstantSeconds,
       final double initialStateOfCharge,
       final double ambientTemperatureCelsius) {
-    requirePositive("baseInternalResistanceOhms", baseInternalResistanceOhms);
-    requirePositive("fastPolarizationOhms", fastPolarizationOhms);
-    requirePositive("fastTimeConstantSeconds", fastTimeConstantSeconds);
-    requirePositive("slowPolarizationOhms", slowPolarizationOhms);
-    requirePositive("slowTimeConstantSeconds", slowTimeConstantSeconds);
-    if (!Double.isFinite(initialStateOfCharge)
-        || initialStateOfCharge < 0.0
-        || initialStateOfCharge > 1.0) {
-      throw new IllegalArgumentException("initialStateOfCharge must be finite in [0, 1]");
-    }
+    this(
+        new LeadAcidBatteryPreset(
+            "custom",
+            baseInternalResistanceOhms,
+            fastPolarizationOhms,
+            fastTimeConstantSeconds,
+            slowPolarizationOhms,
+            slowTimeConstantSeconds,
+            initialStateOfCharge,
+            LeadAcidBatteryPreset.DEFAULT_EMPTY_RESISTANCE_MULTIPLIER),
+        ambientTemperatureCelsius);
+  }
+
+  /**
+   * Creates a battery model from a pack description.
+   *
+   * @param pack pack resistances, time constants and starting charge
+   * @param ambientTemperatureCelsius battery temperature in degrees Celsius
+   */
+  public LeadAcidBatteryModel(
+      final LeadAcidBatteryPreset pack, final double ambientTemperatureCelsius) {
+    this.pack = Objects.requireNonNull(pack, "pack");
     if (!Double.isFinite(ambientTemperatureCelsius)) {
       throw new IllegalArgumentException("ambientTemperatureCelsius must be finite");
     }
-    this.baseInternalResistanceOhms = baseInternalResistanceOhms;
-    this.fastPolarizationOhms = fastPolarizationOhms;
-    this.fastTimeConstantSeconds = fastTimeConstantSeconds;
-    this.slowPolarizationOhms = slowPolarizationOhms;
-    this.slowTimeConstantSeconds = slowTimeConstantSeconds;
     this.ambientTemperatureCelsius = ambientTemperatureCelsius;
-    this.stateOfCharge = initialStateOfCharge;
+    this.stateOfCharge = pack.initialStateOfCharge();
     this.terminalVoltageVolts = openCircuitVoltageVolts();
   }
 
@@ -76,7 +89,7 @@ public final class LeadAcidBatteryModel {
    * @return fresh competition battery model
    */
   public static LeadAcidBatteryModel freshCompetitionPack() {
-    return new LeadAcidBatteryModel(0.016, 0.004, 1.0, 0.006, 60.0, 1.0, 20.0);
+    return new LeadAcidBatteryModel(LeadAcidBatteryPreset.FRESH, 20.0);
   }
 
   /**
@@ -85,7 +98,7 @@ public final class LeadAcidBatteryModel {
    * @return aged competition battery model
    */
   public static LeadAcidBatteryModel agedCompetitionPack() {
-    return new LeadAcidBatteryModel(0.025, 0.006, 1.0, 0.009, 60.0, 0.95, 20.0);
+    return new LeadAcidBatteryModel(LeadAcidBatteryPreset.AGED, 20.0);
   }
 
   /**
@@ -112,19 +125,27 @@ public final class LeadAcidBatteryModel {
       stateOfCharge = StrictMath.min(1.0, stateOfCharge + regenSoc);
     }
 
-    final double fastDecay = StrictMath.exp(-dtSeconds / fastTimeConstantSeconds);
+    final double chargeResistanceScale = chargeResistanceScale();
+    final double fastDecay = StrictMath.exp(-dtSeconds / pack.fastTimeConstantSeconds());
     fastPolarizationVolts =
         fastPolarizationVolts * fastDecay
-            + loadCurrentAmps * fastPolarizationOhms * (1.0 - fastDecay);
+            + loadCurrentAmps
+                * pack.fastPolarizationOhms()
+                * chargeResistanceScale
+                * (1.0 - fastDecay);
 
-    final double slowDecay = StrictMath.exp(-dtSeconds / slowTimeConstantSeconds);
+    final double slowDecay = StrictMath.exp(-dtSeconds / pack.slowTimeConstantSeconds());
     slowPolarizationVolts =
         slowPolarizationVolts * slowDecay
-            + loadCurrentAmps * slowPolarizationOhms * (1.0 - slowDecay);
+            + loadCurrentAmps
+                * pack.slowPolarizationOhms()
+                * chargeResistanceScale
+                * (1.0 - slowDecay);
 
     final double tempResistanceScale =
         StrictMath.max(0.5, 1.0 + RESISTANCE_COLD_COEFF_PER_C * (20.0 - ambientTemperatureCelsius));
-    final double effectiveR0 = baseInternalResistanceOhms * tempResistanceScale;
+    final double effectiveR0 =
+        pack.baseInternalResistanceOhms() * tempResistanceScale * chargeResistanceScale;
 
     terminalVoltageVolts =
         StrictMath.max(
@@ -134,6 +155,11 @@ public final class LeadAcidBatteryModel {
                 - fastPolarizationVolts
                 - slowPolarizationVolts);
     return terminalVoltageVolts;
+  }
+
+  private double chargeResistanceScale() {
+    final double discharged = 1.0 - stateOfCharge;
+    return 1.0 + (pack.emptyResistanceMultiplier() - 1.0) * discharged * discharged * discharged;
   }
 
   /**
@@ -173,12 +199,12 @@ public final class LeadAcidBatteryModel {
   }
 
   /**
-   * Returns whether terminal voltage has dropped below the default 6.3 V Stage 2 brownout cutoff.
+   * Returns whether terminal voltage has dropped below {@link #DEFAULT_BROWNOUT_VOLTAGE_VOLTS}.
    *
    * @return {@code true} if browned out
    */
   public boolean isBrownedOut() {
-    return isBrownedOut(DEFAULT_BROWNOUT_VOLTS);
+    return isBrownedOut(DEFAULT_BROWNOUT_VOLTAGE_VOLTS);
   }
 
   /**
@@ -189,11 +215,5 @@ public final class LeadAcidBatteryModel {
    */
   public boolean isBrownedOut(final double thresholdVolts) {
     return terminalVoltageVolts < thresholdVolts;
-  }
-
-  private static void requirePositive(final String field, final double value) {
-    if (!Double.isFinite(value) || value <= 0.0) {
-      throw new IllegalArgumentException(field + " must be finite and positive");
-    }
   }
 }

@@ -3,6 +3,7 @@
 
 package yaps.core.scene;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -14,6 +15,10 @@ import yaps.core.nativebridge.RigidBodySnapshot;
 
 final class ArticulatedMechanismAndTendonSimulationTest {
 
+  // Chassis, elevator stage, carriage, turret, arm. Actuators: elevator, turret, arm.
+  private static final int TURRET_BODY = 3;
+  private static final int TURRET_ACTUATOR = 1;
+
   @Test
   void compilesAndStepsFullArticulatedTendonAndEllipticSwerveRobotInMujoco() {
     String mjcf =
@@ -24,7 +29,9 @@ final class ArticulatedMechanismAndTendonSimulationTest {
             .withTurret(2.8, -Math.PI, Math.PI, 0.025)
             .withPivotingArm(3.2, 0.65, -0.35, 1.75, 0.05)
             .buildMjcf();
-    assertTrue(mjcf.contains("cone=\"elliptic\""));
+    assertTrue(mjcf.contains("<compiler angle=\"radian\"/>"));
+    assertTrue(mjcf.contains("cone=\"elliptic\" impratio=\"10\""));
+    assertFalse(mjcf.contains("noslip"), "Elliptic NoSlip is unreliable in MuJoCo 4.1.0");
     assertTrue(mjcf.contains("<tendon><spatial name=\"elevator_rigging\""));
     assertTrue(mjcf.contains("swerve_fl"));
     assertTrue(mjcf.contains("pivoting_arm"));
@@ -52,6 +59,25 @@ final class ArticulatedMechanismAndTendonSimulationTest {
                   + chassis.quaternionY() * chassis.quaternionY()
                   + chassis.quaternionZ() * chassis.quaternionZ());
       assertTrue(Math.abs(qNorm - 1.0) < 1e-6, "Quaternion drifted: " + qNorm);
+
+      // The turret must also turn past 90 degrees when it is stacked on the elevator.
+      double chassisYaw = yawRadians(chassis);
+      double maxTurretYaw = 0.0;
+      for (int step = 0; step < 100; step++) {
+        bridge.queueActuatorCommand(TURRET_ACTUATOR, 1, 1.0, 12.0);
+        bridge.step(0.01);
+        double turretYaw = yawRadians(bridge.readBodySnapshot(TURRET_BODY)) - chassisYaw;
+        maxTurretYaw = Math.max(maxTurretYaw, Math.IEEEremainder(turretYaw, 2.0 * Math.PI));
+      }
+      assertTrue(maxTurretYaw > 1.57, "Turret stopped at " + maxTurretYaw + " rad");
     }
+  }
+
+  private static double yawRadians(final RigidBodySnapshot body) {
+    double w = body.quaternionW();
+    double x = body.quaternionX();
+    double y = body.quaternionY();
+    double z = body.quaternionZ();
+    return Math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z));
   }
 }

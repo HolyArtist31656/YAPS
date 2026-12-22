@@ -11,6 +11,8 @@ Immutable `record` created via `RobotSimulationConfig.builder()`.
 * **`DEFAULT_DRIVE_STATOR_CURRENT_LIMIT_AMPS`** (`80.0`): Default per-motor stator current limit in amps.
 * **`DEFAULT_DRIVE_SUPPLY_CURRENT_LIMIT_AMPS`** (`60.0`): Default per-motor supply current limit in amps.
 * **`DEFAULT_BROWNOUT_VOLTAGE_VOLTS`** (`6.8`): Default SystemCore brownout throttling threshold in volts.
+* **`DEFAULT_DRIVE_GEAR_RATIO`** (`6.75`): Default drive motor turns per wheel turn.
+* **`DEFAULT_WHEEL_RADIUS_METERS`** (`0.0508`): Default drive wheel radius in meters.
 
 ### Builder methods
 
@@ -21,6 +23,9 @@ Immutable `record` created via `RobotSimulationConfig.builder()`.
 * **`withDriveMotor(BrushlessMotorPreset motor)`** (`Builder`): Sets the electro-thermal drive motor preset.
 * **`withDriveCurrentLimits(double statorCurrentLimitAmps, double supplyCurrentLimitAmps)`** (`Builder`): Sets per-motor stator and supply current limits coupled to holonomic drive force and battery draw.
 * **`withBrownoutVoltageVolts(double brownoutVolts)`** (`Builder`): Sets the bus voltage floor where drive output throttles to prevent deep battery collapse.
+* **`withDriveGearRatio(double motorTurnsPerWheelTurn)`** (`Builder`): Sets the drive gear ratio.
+* **`withWheelRadiusMeters(double radiusMeters)`** (`Builder`): Sets the drive wheel radius. The wheel preset does not set it for you, so pass `wheel.radiusMeters()` for any wheel that is not 4 in.
+* **`withBatteryPack(LeadAcidBatteryPreset pack)`** (`Builder`): Selects the battery pack. The default is `LeadAcidBatteryPreset.COMPETITION`.
 * **`withImu(BodyFrameImuPreset imu)`** (`Builder`): Sets the 6-axis IMU noise and bias preset.
 * **`withDeterministicSeed(long seed)`** (`Builder`): Fixes the PRNG seed for bit-exact replay.
 * **`withHardwareAdapter(HardwareSimulationAdapter adapter)`** (`Builder`): Registers a vendor hardware simulation adapter.

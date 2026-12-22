@@ -4,7 +4,7 @@ Real FRC robots lose grip when tires scrub on carpet and lose acceleration when 
 
 ## Swerve tire grip on FRC carpet
 
-Different wheel treads produce different peak grip and slip drop-off. [`SwerveWheelPreset`](../../api-reference/drivetrain-and-electrical.md) ships calibrated presets for Billet Blue Nitrile, Colson Performa (fresh and worn), Billet Spike Tread, and AndyMark HiGrip.
+Different wheel treads produce different peak grip and slip drop-off. [`SwerveWheelPreset`](../../api-reference/drivetrain-and-electrical.md) ships presets for common FRC treads. Four use Spectrum 3847 pull-test values and the rest are estimates, as listed in the API reference.
 
 ![Anisotropic friction ellipse and longitudinal slip traction curves comparing Billet Blue Nitrile, Colson Fresh, and Colson Worn tires on FRC carpet](../.gitbook/assets/swerve-tire-friction-circle.png)
 

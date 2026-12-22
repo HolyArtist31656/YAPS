@@ -6,8 +6,17 @@ package yaps.core.electrical;
 import java.util.Objects;
 
 /**
- * Verified 12.0 V nominal brushless DC motor electromechanical and lumped 2-node thermal constants
- * for competition FRC actuators.
+ * Brushless DC motor electromechanical constants at 12 V and lumped 2-node thermal constants for
+ * competition FRC actuators.
+ *
+ * <p><b>Electrical constants</b> (free speed, free current, stall torque, stall current) equal the
+ * factory values in WPILib 2027 {@code org.wpilib.math.system.DCMotor}, read at allwpilib commit
+ * {@code f1e1d73}. WPILib takes the Kraken and Minion values from CTRE's published dynamometer
+ * tests.
+ *
+ * <p><b>Thermal constants</b> are engineering estimates. WPILib has no thermal data, and no vendor
+ * source is recorded for the capacitances and resistances here. Treat winding temperatures as
+ * indicative, not as a prediction for a specific motor.
  *
  * @param name descriptive motor identifier
  * @param nominalVoltageVolts datasheet test voltage (12.0 V)
@@ -34,40 +43,55 @@ public record BrushlessMotorPreset(
 
   private static final double COPPER_TEMP_COEFF_PER_C = 0.00393;
 
-  /** WCP/CTRE Kraken X60 in standard trapezoidal commutation (12 V). */
+  /** Kraken X60 in trapezoidal commutation. Source: {@code DCMotor.getKrakenX60}. */
   public static final BrushlessMotorPreset KRAKEN_X60_TRAPEZOIDAL =
       new BrushlessMotorPreset(
-          "kraken_x60_trapezoidal", 12.0, 6000.0, 2.0, 7.09, 366.0, 48.0, 240.0, 1.0, 3.2);
+          "kraken_x60_trapezoidal", 12.0, 6065.0, 2.0, 7.157, 374.4, 48.0, 240.0, 1.0, 3.2);
 
-  /** WCP/CTRE Kraken X60 in Field-Oriented Control (FOC) commutation (12 V). */
+  /** Kraken X60 in Field-Oriented Control (FOC). Source: {@code DCMotor.getKrakenX60Foc}. */
   public static final BrushlessMotorPreset KRAKEN_X60_FOC =
       new BrushlessMotorPreset(
-          "kraken_x60_foc", 12.0, 5800.0, 2.0, 9.37, 483.0, 48.0, 240.0, 1.0, 3.2);
+          "kraken_x60_foc", 12.0, 5785.0, 2.0, 9.362, 476.1, 48.0, 240.0, 1.0, 3.2);
 
-  /** WCP/CTRE Kraken X44 in trapezoidal commutation (12 V). */
+  /** Kraken X44 in trapezoidal commutation. Source: {@code DCMotor.getKrakenX44}. */
   public static final BrushlessMotorPreset KRAKEN_X44_TRAPEZOIDAL =
       new BrushlessMotorPreset(
-          "kraken_x44_trapezoidal", 12.0, 7758.0, 3.0, 4.11, 279.0, 36.0, 180.0, 1.2, 3.8);
+          "kraken_x44_trapezoidal", 12.0, 7758.0, 2.0, 4.113, 279.1, 36.0, 180.0, 1.2, 3.8);
 
-  /** WCP/CTRE Kraken X44 in FOC commutation (12 V). */
+  /** Kraken X44 in FOC. Source: {@code DCMotor.getKrakenX44Foc}. */
   public static final BrushlessMotorPreset KRAKEN_X44_FOC =
       new BrushlessMotorPreset(
-          "kraken_x44_foc", 12.0, 7368.0, 3.0, 5.01, 329.0, 36.0, 180.0, 1.2, 3.8);
+          "kraken_x44_foc", 12.0, 7368.0, 2.0, 5.011, 329.2, 36.0, 180.0, 1.2, 3.8);
 
-  /** REV Robotics NEO Vortex brushless motor (12 V). */
+  /**
+   * CTRE Minion. Source: {@code DCMotor.getMinion}. The thermal constants are copied from the
+   * Kraken X44 as a placeholder of similar size, not measured on a Minion.
+   */
+  public static final BrushlessMotorPreset MINION =
+      new BrushlessMotorPreset("minion", 12.0, 7704.0, 2.0, 3.173, 211.6, 36.0, 180.0, 1.2, 3.8);
+
+  /** REV Robotics NEO Vortex. Source: {@code DCMotor.getNeoVortex}. */
   public static final BrushlessMotorPreset NEO_VORTEX =
       new BrushlessMotorPreset("neo_vortex", 12.0, 6784.0, 3.6, 3.60, 211.0, 42.0, 210.0, 1.1, 3.5);
 
-  /** REV Robotics NEO 1.1 brushless motor (12 V). */
+  /** REV Robotics NEO 1.1. Source: {@code DCMotor.getNeo}. */
   public static final BrushlessMotorPreset NEO =
       new BrushlessMotorPreset("neo", 12.0, 5676.0, 1.8, 2.60, 105.0, 38.0, 190.0, 1.2, 3.8);
 
-  /** CTRE Falcon 500 in trapezoidal commutation (12 V). */
+  /**
+   * REV Robotics NEO 2.0. Source: {@code DCMotor.getNeo2}, which cites REV's NEO 2.0 page. The
+   * published 2027.0.0-alpha-8 artifact does not have that factory yet. The thermal constants are
+   * copied from {@link #NEO}, not measured on a NEO 2.0.
+   */
+  public static final BrushlessMotorPreset NEO_2 =
+      new BrushlessMotorPreset("neo_2", 12.0, 5676.0, 1.8, 3.75, 150.0, 38.0, 190.0, 1.2, 3.8);
+
+  /** Falcon 500 in trapezoidal commutation. Source: {@code DCMotor.getFalcon500}. */
   public static final BrushlessMotorPreset FALCON_500_TRAPEZOIDAL =
       new BrushlessMotorPreset(
           "falcon_500_trapezoidal", 12.0, 6380.0, 1.5, 4.69, 257.0, 45.0, 220.0, 1.1, 3.4);
 
-  /** CTRE Falcon 500 in FOC commutation (12 V). */
+  /** Falcon 500 in FOC. Source: {@code DCMotor.getFalcon500Foc}. */
   public static final BrushlessMotorPreset FALCON_500_FOC =
       new BrushlessMotorPreset(
           "falcon_500_foc", 12.0, 6080.0, 1.5, 5.84, 304.0, 45.0, 220.0, 1.1, 3.4);
@@ -110,6 +134,15 @@ public record BrushlessMotorPreset(
   }
 
   /**
+   * Computes the unloaded rotor speed at nominal voltage.
+   *
+   * @return free speed in rad/s
+   */
+  public double freeSpeedRadPerSec() {
+    return freeSpeedRpm * (2.0 * StrictMath.PI / 60.0);
+  }
+
+  /**
    * Computes motor torque constant {@code K_t} in N*m/A.
    *
    * @return torque constant in N*m/A
@@ -124,8 +157,7 @@ public record BrushlessMotorPreset(
    * @return speed constant in rad/(s*V)
    */
   public double kvRadPerSecPerVolt() {
-    final double freeSpeedRadPerSec = freeSpeedRpm * (2.0 * StrictMath.PI / 60.0);
-    return freeSpeedRadPerSec / (nominalVoltageVolts - freeCurrentAmps * nominalResistanceOhms());
+    return freeSpeedRadPerSec() / (nominalVoltageVolts - freeCurrentAmps * nominalResistanceOhms());
   }
 
   private static void requirePositive(final String field, final double value) {

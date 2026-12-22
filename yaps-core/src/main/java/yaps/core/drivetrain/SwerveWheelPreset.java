@@ -6,7 +6,19 @@ package yaps.core.drivetrain;
 import java.util.Objects;
 
 /**
- * Verified FRC swerve wheel geometry and Shaw Neyland II competition carpet friction parameters.
+ * FRC swerve wheel geometry and tire-to-carpet friction parameters.
+ *
+ * <p><b>Where the numbers come from.</b> Presets that name the Spectrum 3847 pull tests use the
+ * static coefficient recorded in maple-sim's {@code COTS.java} (commit {@code 1b1e8ea}), which
+ * credits the Spectrum 3847 2024 build blog. Those tests give one static value per tread. The
+ * kinetic, lateral and scrub values are estimates, scaled by the same ratios as {@link
+ * #BILLET_BLUE_NITRILE}.
+ *
+ * <p>All other presets are engineering estimates with no recorded measurement behind them. Carpet
+ * condition and tread wear change grip a lot, so measure your own wheel when traction matters.
+ *
+ * <p>Every radius is nominal. {@code YapsWorld} takes its drive radius from {@code
+ * RobotSimulationConfig.wheelRadiusMeters()} and does not read {@code radiusMeters} from here.
  *
  * @param name descriptive wheel preset identifier
  * @param radiusMeters effective wheel radius in meters
@@ -29,27 +41,56 @@ public record SwerveWheelPreset(
     double kineticFrictionLateral,
     double scrubFrictionCoefficient) {
 
-  /** Fresh 4.0 in OD x 1.5 in W Colson Performa wheel on Shaw Neyland II FRC carpet. */
+  // Friction ratios of BILLET_BLUE_NITRILE relative to its static longitudinal value.
+  private static final double KINETIC_LONGITUDINAL_RATIO = 0.98 / 1.15;
+  private static final double STATIC_LATERAL_RATIO = 1.08 / 1.15;
+  private static final double KINETIC_LATERAL_RATIO = 0.92 / 1.15;
+  private static final double SCRUB_RATIO = 1.00 / 1.15;
+
+  /**
+   * Fresh 4.0 in OD x 1.5 in W Colson Performa wheel. Engineering estimate. The Spectrum 3847 pull
+   * test measured a static coefficient of 0.899 for Colson wheels.
+   */
   public static final SwerveWheelPreset COLSON_PERFORMA_FRESH =
       new SwerveWheelPreset(
           "colson_performa_fresh", 0.0508, 0.0381, 0.025, 0.95, 0.82, 0.90, 0.78, 0.85);
 
-  /** Worn 4.0 in OD Colson Performa wheel after heavy event wear on FRC carpet. */
+  /** Worn 4.0 in OD Colson Performa wheel after heavy event wear. Engineering estimate. */
   public static final SwerveWheelPreset COLSON_PERFORMA_WORN =
       new SwerveWheelPreset(
           "colson_performa_worn", 0.0500, 0.0381, 0.024, 0.65, 0.55, 0.62, 0.52, 0.60);
 
-  /** Fresh 4.0 in OD x 1.5 in W aluminum billet wheel with Blue Nitrile tread on FRC carpet. */
+  /**
+   * Fresh 4.0 in OD x 1.5 in W aluminum billet wheel with Blue Nitrile tread. This is the default
+   * wheel and a conservative engineering estimate. The Spectrum 3847 pull test measured 1.542 for
+   * the same tread; use {@link #BILLET_BLUE_NITRILE_SPECTRUM} for that value.
+   */
   public static final SwerveWheelPreset BILLET_BLUE_NITRILE =
       new SwerveWheelPreset(
           "billet_blue_nitrile", 0.0508, 0.0381, 0.026, 1.15, 0.98, 1.08, 0.92, 1.00);
 
-  /** High-grip 4.0 in OD billet wheel with molded/TPU lugs mechanically interlocking carpet. */
+  /** Blue Nitrile roughtop tread at the Spectrum 3847 pull-test value of 1.542. */
+  public static final SwerveWheelPreset BILLET_BLUE_NITRILE_SPECTRUM =
+      fromPullTest("billet_blue_nitrile_spectrum", 1.542);
+
+  /** Stock neoprene tread of SDS MK4 and MK4i modules. Spectrum 3847 pull test: 1.426. */
+  public static final SwerveWheelPreset NEOPRENE_TREAD = fromPullTest("neoprene_tread", 1.426);
+
+  /** VEXpro VexGrip V2 wheel. Spectrum 3847 pull test: 1.916. */
+  public static final SwerveWheelPreset VEX_GRIP_V2 = fromPullTest("vex_grip_v2", 1.916);
+
+  /** Printed TPU 90A tire designed by Team 88. Spectrum 3847 pull test: 2.106. */
+  public static final SwerveWheelPreset PRINTED_TPU_90A = fromPullTest("printed_tpu_90a", 2.106);
+
+  /**
+   * High-grip 4.0 in OD billet wheel with molded lugs that interlock with carpet. Engineering
+   * estimate.
+   */
   public static final SwerveWheelPreset BILLET_SPIKE_TREAD =
       new SwerveWheelPreset(
           "billet_spike_tread", 0.0508, 0.0381, 0.028, 1.65, 1.35, 1.50, 1.25, 1.30);
 
-  /** Standard 6.0 in OD AndyMark Hi-Grip traction wheel on FRC carpet. */
+  /** Standard 6.0 in OD AndyMark Hi-Grip traction wheel. Engineering estimate. */
   public static final SwerveWheelPreset ANDYMARK_HIGRIP =
       new SwerveWheelPreset("andymark_higrip", 0.0762, 0.0254, 0.030, 0.98, 0.85, 0.92, 0.80, 0.85);
 
@@ -77,6 +118,20 @@ public record SwerveWheelPreset(
    */
   public double effectiveScrubRadiusMeters() {
     return StrictMath.hypot(contactPatchLengthMeters, treadWidthMeters) / 3.0;
+  }
+
+  /** Builds a nominal 4.0 in OD x 1.5 in W wheel around one measured static coefficient. */
+  private static SwerveWheelPreset fromPullTest(final String name, final double staticFriction) {
+    return new SwerveWheelPreset(
+        name,
+        0.0508,
+        0.0381,
+        0.026,
+        staticFriction,
+        staticFriction * KINETIC_LONGITUDINAL_RATIO,
+        staticFriction * STATIC_LATERAL_RATIO,
+        staticFriction * KINETIC_LATERAL_RATIO,
+        staticFriction * SCRUB_RATIO);
   }
 
   private static void requirePositive(final String field, final double value) {
