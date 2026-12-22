@@ -97,6 +97,68 @@ final class YapsWorldRuntimeTest {
     assertEquals(snapA.batteryVoltageVolts(), snapB.batteryVoltageVolts(), 1.0e-12);
   }
 
+  /** Commands one voltage and records the rotor speed it gets back. */
+  private static final class ModuleAdapter implements HardwareSimulationAdapter {
+    private double volts;
+    private double rotorVelocity;
+
+    private ModuleAdapter(final double volts) {
+      this.volts = volts;
+    }
+
+    @Override
+    public String adapterName() {
+      return "module";
+    }
+
+    @Override
+    public double readCommandedOutput(final double simulatedTimeSeconds) {
+      return volts;
+    }
+
+    @Override
+    public void publishPhysicsState(
+        final double rotorPositionRadians,
+        final double rotorVelocityRadPerSec,
+        final double busVoltageVolts,
+        final double simulatedTimeSeconds) {
+      rotorVelocity = rotorVelocityRadPerSec;
+    }
+  }
+
+  @Test
+  void eachHardwareAdapterDrivesAndReadsItsOwnModule() {
+    ModuleAdapter[] modules = {
+      new ModuleAdapter(2.0), new ModuleAdapter(6.0), new ModuleAdapter(2.0), new ModuleAdapter(6.0)
+    };
+    RobotSimulationConfig.Builder builder = RobotSimulationConfig.builder();
+    for (ModuleAdapter module : modules) {
+      builder.withHardwareAdapter(module);
+    }
+    try (YapsWorld world = YapsWorld.createHeadless(builder.build())) {
+      YapsWorldSnapshot snap = world.stepRobotPeriod();
+      for (int i = 0; i < 15; i++) {
+        snap = world.stepRobotPeriod();
+      }
+      assertEquals(modules[0].rotorVelocity, modules[2].rotorVelocity, 1.0e-9);
+      assertEquals(modules[1].rotorVelocity, modules[3].rotorVelocity, 1.0e-9);
+      assertTrue(
+          modules[1].rotorVelocity > modules[0].rotorVelocity + 20.0,
+          "left=" + modules[0].rotorVelocity + ", right=" + modules[1].rotorVelocity);
+      assertTrue(snap.robotPoseBlueOrigin().qz() > 0.05, "Faster right wheels turn the robot left");
+
+      // Zero volts from an adapter that has driven before is a command to brake.
+      for (ModuleAdapter module : modules) {
+        module.volts = 0.0;
+      }
+      for (int i = 0; i < 150; i++) {
+        world.stepRobotPeriod();
+      }
+      assertEquals(0.0, modules[0].rotorVelocity, 5.0);
+      assertEquals(0.0, modules[1].rotorVelocity, 5.0);
+    }
+  }
+
   @Test
   void liveMujocoWorldStepsNativeBridgeWhenLibraryPropertyIsConfigured() {
     Path nativeLib = NativeLibraryTestSupport.requireMujoco();

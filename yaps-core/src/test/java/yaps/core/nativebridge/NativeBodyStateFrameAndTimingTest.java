@@ -3,6 +3,7 @@
 
 package yaps.core.nativebridge;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
@@ -112,6 +113,24 @@ final class NativeBodyStateFrameAndTimingTest {
     }
   }
 
+  private static double[] allValues(final RigidBodySnapshot body) {
+    return new double[] {
+      body.positionXMeters(),
+      body.positionYMeters(),
+      body.positionZMeters(),
+      body.quaternionW(),
+      body.quaternionX(),
+      body.quaternionY(),
+      body.quaternionZ(),
+      body.linearVelocityXMps(),
+      body.linearVelocityYMps(),
+      body.linearVelocityZMps(),
+      body.angularVelocityXRps(),
+      body.angularVelocityYRps(),
+      body.angularVelocityZRps()
+    };
+  }
+
   @Test
   void worldFrameSpinRoundTripsOnTiltedBody() {
     double[] spin = {1.5, -2.0, 3.0};
@@ -120,7 +139,10 @@ final class NativeBodyStateFrameAndTimingTest {
       bridge.step(STEP_SECONDS);
       bridge.setBodyPose(0, 0.0, 0.0, 5.0, start[0], start[1], start[2], start[3], true);
       bridge.setBodyVelocity(0, 0.0, 0.0, 0.0, spin[0], spin[1], spin[2]);
+      double[] copied = new double[NativePhysicsBridge.BODY_STATE_VALUES];
+      bridge.copyBodyState(0, copied);
       assertAngularVelocity(spin, bridge.readBodySnapshot(0));
+      assertArrayEquals(allValues(bridge.readBodySnapshot(0)), copied);
 
       // A sphere has equal inertia on every axis, so a free one keeps its world-frame spin.
       bridge.step(STEP_SECONDS);

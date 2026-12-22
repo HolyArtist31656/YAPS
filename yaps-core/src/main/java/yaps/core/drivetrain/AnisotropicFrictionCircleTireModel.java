@@ -101,4 +101,44 @@ public final class AnisotropicFrictionCircleTireModel implements TireContactMode
     final boolean slipping = slipSpeed > STRIBECK_VELOCITY_MPS;
     output.set(forceX, forceY, scrubTorque, slipping);
   }
+
+  /**
+   * Limits a demanded contact force to the static friction ellipse {@code (Fx / FmaxX)^2 + (Fy /
+   * FmaxY)^2 <= 1}, keeping its direction.
+   *
+   * <p>Use this for a wheel that is held at the edge of its grip by a wheel speed loop. {@link
+   * #computeContactForce} instead derives the force from a known slip speed.
+   *
+   * @param normalForceNewtons vertical contact load in newtons; zero or less gives zero force
+   * @param demandedLongitudinalNewtons wanted force along the wheel heading in newtons
+   * @param demandedLateralNewtons wanted force perpendicular to the wheel heading in newtons
+   * @param output pre-allocated output container overwritten in place, marked as slipping when the
+   *     demand exceeded the available grip
+   */
+  public void limitToStaticGrip(
+      final double normalForceNewtons,
+      final double demandedLongitudinalNewtons,
+      final double demandedLateralNewtons,
+      final TireForceResult output) {
+    Objects.requireNonNull(output, "output");
+    if (!Double.isFinite(normalForceNewtons)
+        || !Double.isFinite(demandedLongitudinalNewtons)
+        || !Double.isFinite(demandedLateralNewtons)) {
+      throw new IllegalArgumentException("Tire grip inputs must be finite");
+    }
+    if (normalForceNewtons <= 0.0) {
+      output.clear();
+      return;
+    }
+    final double ellipseNorm =
+        StrictMath.hypot(
+            demandedLongitudinalNewtons / (wheel.staticFrictionLongitudinal() * normalForceNewtons),
+            demandedLateralNewtons / (wheel.staticFrictionLateral() * normalForceNewtons));
+    final double scale = ellipseNorm > 1.0 ? 1.0 / ellipseNorm : 1.0;
+    output.set(
+        demandedLongitudinalNewtons * scale,
+        demandedLateralNewtons * scale,
+        0.0,
+        ellipseNorm > 1.0);
+  }
 }

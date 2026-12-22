@@ -47,6 +47,9 @@ public record WeightTransferModel(
    * Computes per-module vertical normal loads {@code [FL, FR, BL, BR]} in newtons without heap
    * allocation, clamping lifted wheels cleanly to zero.
    *
+   * <p>The four loads always add up to the robot weight. Once a wheel lifts, the wheels still on
+   * the carpet share the whole weight and no more.
+   *
    * @param longitudinalAccelMpsSq robot-frame forward acceleration (+X) in m/s^2
    * @param lateralAccelMpsSq robot-frame leftward acceleration (+Y) in m/s^2
    * @param outNormalForcesNewtons length-4 array receiving {@code [FL, FR, BL, BR]} normal loads
@@ -80,10 +83,17 @@ public record WeightTransferModel(
     final double rawBr = staticCornerLoad + deltaLongPerCorner + deltaLatPerCorner;
 
     final boolean lifted = rawFl <= 0.0 || rawFr <= 0.0 || rawBl <= 0.0 || rawBr <= 0.0;
-    outNormalForcesNewtons[FRONT_LEFT] = StrictMath.max(0.0, rawFl);
-    outNormalForcesNewtons[FRONT_RIGHT] = StrictMath.max(0.0, rawFr);
-    outNormalForcesNewtons[BACK_LEFT] = StrictMath.max(0.0, rawBl);
-    outNormalForcesNewtons[BACK_RIGHT] = StrictMath.max(0.0, rawBr);
+    final double frontLeft = StrictMath.max(0.0, rawFl);
+    final double frontRight = StrictMath.max(0.0, rawFr);
+    final double backLeft = StrictMath.max(0.0, rawBl);
+    final double backRight = StrictMath.max(0.0, rawBr);
+    // Clamping alone would leave more load on the carpet than the robot weighs.
+    final double scale =
+        lifted ? 4.0 * staticCornerLoad / (frontLeft + frontRight + backLeft + backRight) : 1.0;
+    outNormalForcesNewtons[FRONT_LEFT] = frontLeft * scale;
+    outNormalForcesNewtons[FRONT_RIGHT] = frontRight * scale;
+    outNormalForcesNewtons[BACK_LEFT] = backLeft * scale;
+    outNormalForcesNewtons[BACK_RIGHT] = backRight * scale;
     return lifted;
   }
 

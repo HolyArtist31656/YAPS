@@ -34,6 +34,7 @@ import yaps.spi.HardwareSimulationAdapter;
  * @param wheelRadiusMeters effective drive wheel radius in meters
  * @param batteryPack battery pack electrical preset
  * @param gamePieceVariation ball-to-ball variation of arena game pieces
+ * @param centerOfMassHeightMeters height of the robot center of mass above the carpet in meters
  */
 public record RobotSimulationConfig(
     String seasonFieldIdentifier,
@@ -51,7 +52,8 @@ public record RobotSimulationConfig(
     double driveGearRatio,
     double wheelRadiusMeters,
     LeadAcidBatteryPreset batteryPack,
-    GamePieceVariationSpec gamePieceVariation) {
+    GamePieceVariationSpec gamePieceVariation,
+    double centerOfMassHeightMeters) {
 
   /** Default per-motor drive stator current limit (amps). */
   public static final double DEFAULT_DRIVE_STATOR_CURRENT_LIMIT_AMPS = 80.0;
@@ -68,6 +70,9 @@ public record RobotSimulationConfig(
 
   /** Default drive wheel radius (4 in wheel) in meters. */
   public static final double DEFAULT_WHEEL_RADIUS_METERS = 0.0508;
+
+  /** Default height of the robot center of mass above the carpet in meters. */
+  public static final double DEFAULT_CENTER_OF_MASS_HEIGHT_METERS = 0.154;
 
   /** Validates all physical bounds and defensively copies registered adapters. */
   public RobotSimulationConfig {
@@ -103,12 +108,15 @@ public record RobotSimulationConfig(
     if (!Double.isFinite(wheelRadiusMeters) || wheelRadiusMeters <= 0.0) {
       throw new IllegalArgumentException("wheelRadiusMeters must be finite and > 0");
     }
+    if (!Double.isFinite(centerOfMassHeightMeters) || centerOfMassHeightMeters <= 0.0) {
+      throw new IllegalArgumentException("centerOfMassHeightMeters must be finite and > 0");
+    }
     adapters = List.copyOf(adapters);
   }
 
   /**
-   * Backward-compatible constructor using the default drive gearing and battery pack, without game
-   * piece variation.
+   * Backward-compatible constructor using the default drive gearing, battery pack and center of
+   * mass height, without game piece variation.
    *
    * @param seasonFieldIdentifier permanent season field package slug
    * @param vendorProfile drivetrain vendor stack profile
@@ -152,7 +160,8 @@ public record RobotSimulationConfig(
         DEFAULT_DRIVE_GEAR_RATIO,
         DEFAULT_WHEEL_RADIUS_METERS,
         LeadAcidBatteryPreset.COMPETITION,
-        GamePieceVariationSpec.none());
+        GamePieceVariationSpec.none(),
+        DEFAULT_CENTER_OF_MASS_HEIGHT_METERS);
   }
 
   /**
@@ -231,6 +240,7 @@ public record RobotSimulationConfig(
     private double wheelRadiusMeters = DEFAULT_WHEEL_RADIUS_METERS;
     private LeadAcidBatteryPreset batteryPack = LeadAcidBatteryPreset.COMPETITION;
     private GamePieceVariationSpec gamePieceVariation = GamePieceVariationSpec.none();
+    private double centerOfMassHeightMeters = DEFAULT_CENTER_OF_MASS_HEIGHT_METERS;
 
     private Builder() {}
 
@@ -419,6 +429,21 @@ public record RobotSimulationConfig(
     }
 
     /**
+     * Configures how high the robot center of mass sits above the carpet, with bumpers and battery.
+     *
+     * <p>A higher value moves more load between the wheels when the robot accelerates or brakes. A
+     * robot tips once {@code friction * height} exceeds half its wheel stance. The value applies to
+     * every robot of the world.
+     *
+     * @param heightMeters center of mass height in meters
+     * @return this builder
+     */
+    public Builder withCenterOfMassHeightMeters(final double heightMeters) {
+      this.centerOfMassHeightMeters = heightMeters;
+      return this;
+    }
+
+    /**
      * Builds and validates an immutable {@link RobotSimulationConfig}.
      *
      * @return validated simulation configuration
@@ -440,7 +465,8 @@ public record RobotSimulationConfig(
           driveGearRatio,
           wheelRadiusMeters,
           batteryPack,
-          gamePieceVariation);
+          gamePieceVariation,
+          centerOfMassHeightMeters);
     }
   }
 }

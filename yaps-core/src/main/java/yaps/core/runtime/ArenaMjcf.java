@@ -25,6 +25,7 @@ import yaps.spi.SeasonFieldManifest;
  * @param manifest season field dimensions and carpet friction
  * @param stepSeconds physics timestep
  * @param chassisMassKilograms mass of each robot
+ * @param centerOfMassHeightMeters height of each robot's center of mass above the carpet
  * @param robotCount number of robots
  * @param gamePieceCount number of game pieces
  * @param gamePieceRadiusMeters game piece radius
@@ -38,6 +39,7 @@ record ArenaMjcf(
     SeasonFieldManifest manifest,
     double stepSeconds,
     double chassisMassKilograms,
+    double centerOfMassHeightMeters,
     int robotCount,
     int gamePieceCount,
     double gamePieceRadiusMeters,
@@ -47,8 +49,8 @@ record ArenaMjcf(
     GamePieceVariationSpec variation,
     long seed) {
 
-  /** Height of a robot body frame above the carpet when it is spawned. */
-  static final double SPAWN_HEIGHT_METERS = 0.25;
+  /** Height of a robot body frame above the carpet when all four wheels touch it, as at spawn. */
+  static final double RESTING_HEIGHT_METERS = 0.15;
 
   private static final ProjectileAerodynamicsPreset AIR = ProjectileAerodynamicsPreset.FUEL_SPHERE;
 
@@ -79,11 +81,64 @@ record ArenaMjcf(
   /** Above {@link FieldMaterialPreset#CONTACT_PRIORITY}, so robots keep their own contacts. */
   private static final int ROBOT_PRIORITY = 2;
 
-  /** Traction is applied as a wrench, so the robot's own contacts are almost frictionless. */
-  private static final String ROBOT_CONTACT =
-      "friction=\"0.02 0.001 0.0001\" priority=\"" + ROBOT_PRIORITY + "\"";
+  /**
+   * Traction is applied as a wrench, so the robot's own contacts only push.
+   *
+   * <p>Do not give them a small friction instead. It makes the pyramidal friction cone nearly flat,
+   * and the solver then sometimes stops unconverged when a robot is squeezed between two objects.
+   * One such step can throw the robot into the air.
+   */
+  private static final String ROBOT_CONTACT = "condim=\"1\" priority=\"" + ROBOT_PRIORITY + "\"";
 
   private static final String WHEELED_ROBOT_CONTACT = ROBOT_CONTACT + " solref=\"0.024 1.0\"";
+
+  // Robot shape without a field specification: one box standing on the carpet.
+  private static final double BOX_HALF_WIDTH = 0.35;
+  private static final double BOX_HALF_HEIGHT = 0.15;
+
+  // Robot shape on a compliant field: a bumper box carried by four wheel spheres.
+  private static final double BUMPER_HALF_WIDTH = 0.42;
+  private static final double BUMPER_HALF_HEIGHT = 0.10;
+  private static final double BUMPER_CENTER_Z = 0.03;
+  private static final double WHEEL_OFFSET = 0.32;
+
+  /** Radius of the wheel contact spheres, which does not follow the configured drive radius. */
+  static final double WHEEL_RADIUS = 0.0508;
+
+  private static final double WHEEL_MASS_FRACTION = 0.05;
+
+  /**
+   * Returns the moments of inertia of a robot about its center of mass, for a uniform bumper box
+   * and four wheels of 5 percent of the mass each, or for a uniform box without wheels.
+   *
+   * <p>They do not change with the configured center of mass height.
+   *
+   * @param massKilograms robot mass
+   * @param wheeled whether the robot stands on wheel spheres
+   * @return roll (equal to pitch) and yaw inertia in kg m^2
+   */
+  static double[] robotInertia(final double massKilograms, final boolean wheeled) {
+    if (!wheeled) {
+      double w = BOX_HALF_WIDTH * BOX_HALF_WIDTH;
+      double h = BOX_HALF_HEIGHT * BOX_HALF_HEIGHT;
+      return new double[] {massKilograms * (w + h) / 3.0, massKilograms * 2.0 * w / 3.0};
+    }
+    double wheelMass = WHEEL_MASS_FRACTION * massKilograms;
+    double boxMass = massKilograms - 4.0 * wheelMass;
+    double wheelZ = WHEEL_RADIUS - RESTING_HEIGHT_METERS;
+    double centerZ = (boxMass * BUMPER_CENTER_Z + 4.0 * wheelMass * wheelZ) / massKilograms;
+    double w = BUMPER_HALF_WIDTH * BUMPER_HALF_WIDTH;
+    double h = BUMPER_HALF_HEIGHT * BUMPER_HALF_HEIGHT;
+    double wheelSelf = 0.4 * WHEEL_RADIUS * WHEEL_RADIUS;
+    double offset = WHEEL_OFFSET * WHEEL_OFFSET;
+    double boxLever = BUMPER_CENTER_Z - centerZ;
+    double wheelLever = wheelZ - centerZ;
+    return new double[] {
+      boxMass * ((w + h) / 3.0 + boxLever * boxLever)
+          + 4.0 * wheelMass * (wheelSelf + offset + wheelLever * wheelLever),
+      boxMass * 2.0 * w / 3.0 + 4.0 * wheelMass * (wheelSelf + 2.0 * offset)
+    };
+  }
 
   /**
    * Returns the Blue-origin XY spawn positions of up to six robots.
@@ -207,30 +262,46 @@ record ArenaMjcf(
               i == 0 ? "robot_chassis" : "robot_" + i,
               spawns[i][0],
               spawns[i][1],
-              SPAWN_HEIGHT_METERS));
+              RESTING_HEIGHT_METERS));
+      double[] inertia = robotInertia(chassisMassKilograms, fieldSpec != null);
+      xml.append(
+          String.format(
+              Locale.ROOT,
+              "<inertial pos=\"0 0 %.6f\" mass=\"%.6f\" diaginertia=\"%.6f %.6f %.6f\"/>",
+              centerOfMassHeightMeters - RESTING_HEIGHT_METERS,
+              chassisMassKilograms,
+              inertia[0],
+              inertia[0],
+              inertia[1]));
       if (fieldSpec == null) {
         xml.append(
             String.format(
                 Locale.ROOT,
-                "<geom type=\"box\" size=\"0.35 0.35 0.15\" mass=\"%.2f\" %s/>",
-                chassisMassKilograms,
+                "<geom type=\"box\" size=\"%.2f %.2f %.2f\" %s/>",
+                BOX_HALF_WIDTH,
+                BOX_HALF_WIDTH,
+                BOX_HALF_HEIGHT,
                 ROBOT_CONTACT));
       } else {
         for (double[] corner : new double[][] {{1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) {
           xml.append(
               String.format(
                   Locale.ROOT,
-                  "<geom type=\"sphere\" pos=\"%.2f %.2f -0.0992\" size=\"0.0508\" mass=\"%.2f\" %s/>",
-                  0.32 * corner[0],
-                  0.32 * corner[1],
-                  0.05 * chassisMassKilograms,
+                  "<geom type=\"sphere\" pos=\"%.2f %.2f %.4f\" size=\"%.4f\" %s/>",
+                  WHEEL_OFFSET * corner[0],
+                  WHEEL_OFFSET * corner[1],
+                  WHEEL_RADIUS - RESTING_HEIGHT_METERS,
+                  WHEEL_RADIUS,
                   WHEELED_ROBOT_CONTACT));
         }
         xml.append(
             String.format(
                 Locale.ROOT,
-                "<geom type=\"box\" pos=\"0 0 0.03\" size=\"0.42 0.42 0.10\" mass=\"%.2f\" %s/>",
-                0.80 * chassisMassKilograms,
+                "<geom type=\"box\" pos=\"0 0 %.4f\" size=\"%.4f %.4f %.4f\" %s/>",
+                BUMPER_CENTER_Z,
+                BUMPER_HALF_WIDTH,
+                BUMPER_HALF_WIDTH,
+                BUMPER_HALF_HEIGHT,
                 WHEELED_ROBOT_CONTACT));
       }
       xml.append("</body>");

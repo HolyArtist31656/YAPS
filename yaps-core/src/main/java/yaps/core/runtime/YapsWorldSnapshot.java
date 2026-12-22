@@ -14,7 +14,8 @@ import yaps.core.sensors.BodyFrameImuModel;
  *
  * @param simulatedTimeSeconds elapsed deterministic simulation time in seconds
  * @param batteryVoltageVolts terminal battery voltage after 2-RC Peukert sag
- * @param totalSupplyCurrentAmps total DC supply current draw in amps
+ * @param totalSupplyCurrentAmps battery current in amps, negative when braking returns more than
+ *     the robot uses
  * @param peakMotorWindingTempCelsius hottest drive motor winding temperature in Celsius
  * @param imuSample 3D body-frame IMU specific force and angular velocity reading
  * @param robotPoseBlueOrigin robot 3D pose in Blue-origin NWU field coordinates

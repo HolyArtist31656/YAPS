@@ -47,6 +47,55 @@ final class DriveCurrentLimitAndPoseSyncTest {
     }
   }
 
+  /** Drives at 3.5 m/s, then commands a stop and reports what the brakes did. */
+  private static double[] brake(final double statorLimitAmps, final double supplyLimitAmps) {
+    RobotSimulationConfig cfg =
+        RobotSimulationConfig.builder()
+            .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 56.0, 0.60)
+            .withDriveMotor(BrushlessMotorPreset.KRAKEN_X60_FOC)
+            .withDriveCurrentLimits(statorLimitAmps, supplyLimitAmps)
+            .build();
+    try (YapsWorld world = YapsWorld.createHeadless(cfg)) {
+      double restingVolts = world.stepRobotPeriod().batteryVoltageVolts();
+      YapsWorldSnapshot snap = world.stepRobotPeriod();
+      for (int tick = 0; tick < 300; tick++) {
+        world.setHolonomicDriveTarget(3.5, 0.0, 0.0);
+        snap = world.stepRobotPeriod();
+      }
+      double minCurrent = Double.POSITIVE_INFINITY;
+      double maxVolts = 0.0;
+      double peakDeceleration = 0.0;
+      for (int tick = 0; tick < 10; tick++) {
+        world.setHolonomicDriveTarget(0.0, 0.0, 0.0);
+        snap = world.stepRobotPeriod();
+        minCurrent = Math.min(minCurrent, snap.totalSupplyCurrentAmps());
+        maxVolts = Math.max(maxVolts, snap.batteryVoltageVolts());
+        peakDeceleration = Math.max(peakDeceleration, -snap.imuSample().accelXMpsSq());
+      }
+      return new double[] {minCurrent, maxVolts - restingVolts, peakDeceleration};
+    }
+  }
+
+  @Test
+  void brakingReturnsCurrentAndObeysTheStatorLimit() {
+    // The front wheels carry most of the load, so their motors need about 100 A to use it.
+    double[] strong = brake(120.0, 100.0);
+    assertTrue(strong[0] < -30.0, "Braking should charge the battery, amps=" + strong[0]);
+    assertTrue(strong[1] > 0.0, "Charging should raise the bus voltage, change=" + strong[1]);
+    double grip = SwerveWheelPreset.BILLET_BLUE_NITRILE.staticFrictionLongitudinal() * 9.80665;
+    assertEquals(grip, strong[2], 0.6);
+
+    // Force at the rim of four motors at 20 A plus their 2 A of drag, then 18 N s/m rolling loss.
+    double[] weak = brake(20.0, 60.0);
+    double motorForce =
+        4.0
+            * 22.0
+            * BrushlessMotorPreset.KRAKEN_X60_FOC.torqueConstantNmPerAmp()
+            * RobotSimulationConfig.DEFAULT_DRIVE_GEAR_RATIO
+            / RobotSimulationConfig.DEFAULT_WHEEL_RADIUS_METERS;
+    assertEquals((motorForce + 18.0 * 3.3) / 56.0, weak[2], 0.4);
+  }
+
   @Test
   void tightSupplyCurrentLimitCapsTotalCurrentDraw() {
     RobotSimulationConfig cfg =

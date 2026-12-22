@@ -18,4 +18,4 @@ It wraps [MuJoCo 4.1.0](https://github.com/google-deepmind/mujoco/releases) behi
 
 * **Documentation**: Step-by-step tutorials, 6-robot compliant arena setup, 48-hour Kickoff field baking, SysId parity checks, and troubleshooting.
 * **API Reference**: Every YAPS package, preset, builder method, and record signature formatted for quick phone lookup.
-* **Changelog**: Complete release history from Phase 0 through `v0.9.5`.
+* **Changelog**: Complete release history from Phase 0 through `v0.9.6`.

@@ -114,9 +114,11 @@ public final class LeadAcidBatteryModel {
     }
 
     if (loadCurrentAmps > 0.0) {
+      // A power, written as exp and log because StrictMath.pow allocates on every call.
       final double peukertFactor =
-          StrictMath.pow(
-              StrictMath.max(loadCurrentAmps / REFERENCE_RATE_AMPS, 1.0), PEUKERT_EXPONENT - 1.0);
+          StrictMath.exp(
+              (PEUKERT_EXPONENT - 1.0)
+                  * StrictMath.log(StrictMath.max(loadCurrentAmps / REFERENCE_RATE_AMPS, 1.0)));
       final double deltaSoc =
           (loadCurrentAmps * peukertFactor * dtSeconds) / (3600.0 * NOMINAL_CAPACITY_AH);
       stateOfCharge = StrictMath.max(0.0, stateOfCharge - deltaSoc);

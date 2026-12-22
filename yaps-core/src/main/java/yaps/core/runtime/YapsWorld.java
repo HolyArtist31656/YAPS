@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.DoubleConsumer;
 import org.jspecify.annotations.Nullable;
 import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
 import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
@@ -14,12 +15,9 @@ import yaps.core.bus.DeterministicCanBus;
 import yaps.core.bus.SubstepSimulationScheduler;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.config.SimulationWorldConfig;
-import yaps.core.electrical.BrushlessMotorThermalModel;
 import yaps.core.electrical.LeadAcidBatteryModel;
-import yaps.core.electrical.MotorElectricalState;
 import yaps.core.field.SeasonFieldRegistry;
 import yaps.core.nativebridge.NativePhysicsBridge;
-import yaps.core.nativebridge.RigidBodySnapshot;
 import yaps.core.scene.ArenaFieldSpec;
 import yaps.core.sensors.AdvantageScopePoseBridge;
 import yaps.core.sensors.BodyFrameImuModel;
@@ -38,6 +36,12 @@ public final class YapsWorld implements AutoCloseable {
   private static final double SUBSTEP_SECONDS = 0.001;
   private static final double ARENA_STEP_SECONDS = 0.002;
   private static final int MAX_ARENA_ROBOTS = 6;
+  private static final int DRIVE_MODULES = 4;
+
+  /** Constant draw of controllers, radio and sensors. */
+  private static final double ELECTRONICS_CURRENT_AMPS = 6.0;
+
+  private static final double NOMINAL_BUS_VOLTS = 12.0;
   private static final double DEFAULT_GAME_PIECE_RADIUS_METERS =
       ProjectileAerodynamicsPreset.FUEL_SPHERE.radiusMeters();
 
@@ -47,30 +51,12 @@ public final class YapsWorld implements AutoCloseable {
   private final SubstepSimulationScheduler scheduler;
   private final DeterministicCanBus canBus;
   private final LeadAcidBatteryModel battery;
-  private final BrushlessMotorThermalModel[] driveMotors;
-  private final MotorElectricalState[] motorStates;
-  private final double[] commandedDriveVolts = new double[4];
-  private final double[] rotorPositionsRad = new double[4];
-  private final double[] rotorVelocitiesRadPerSec = new double[4];
-  private final double driveGearRatio;
-  private final double wheelRadiusMeters;
-  private final double driveVoltsPerMps;
-  private final double maxTractionNewtons;
   private final BodyFrameImuModel imuModel;
   private final ProjectileAerodynamicsModel aerodynamicsModel;
   private final AdvantageScopePoseBridge poseBridge;
   private final List<ProjectileAerodynamicsModel.ProjectileFlightState> projectiles =
       new ArrayList<>();
 
-  private double robotXMeters;
-  private double robotYMeters;
-  private double robotZMeters;
-  private double robotVxMps;
-  private double robotVyMps;
-  private double robotVzMps;
-  private double robotWxRps;
-  private double robotWyRps;
-  private double robotWzRps;
   // Chassis motion at the last physics step, differentiated for the IMU accelerometer.
   private double imuPreviousVxMps;
   private double imuPreviousVyMps;
@@ -78,32 +64,27 @@ public final class YapsWorld implements AutoCloseable {
   private double chassisAccelXMpsSq;
   private double chassisAccelYMpsSq;
   private double chassisAccelZMpsSq;
-  private boolean holonomicMode;
-  private double targetVxWorldMps;
-  private double targetVyWorldMps;
-  private double targetOmegaRadPerSec;
-  private double robotQw = 1.0;
-  private double robotQx;
-  private double robotQy;
-  private double robotQz;
   private double lastBusVoltageVolts;
   private double lastTotalCurrentAmps;
   private double lastPeakMotorTempCelsius = AMBIENT_TEMP_CELSIUS;
   private BodyFrameImuModel.ImuSample lastImuSample;
   private final int robotCount;
-  private final double[] extraX;
-  private final double[] extraY;
-  private final double[] extraZ;
-  private final double[] extraQw;
-  private final double[] extraQx;
-  private final double[] extraQy;
-  private final double[] extraQz;
-  private final double[] extraVx;
-  private final double[] extraVy;
-  private final double[] extraWz;
-  private final double[] extraTargetVx;
-  private final double[] extraTargetVy;
-  private final double[] extraTargetOmega;
+
+  /** Pose and velocity per robot. Robot 0 is the one with motors, battery and IMU. */
+  private final ChassisState[] robots;
+
+  private final SwerveDriveModel[] drives;
+  private final double headlessYawInertia;
+
+  /** Adapters for drive modules FL, FR, BL, BR in registration order, then plain observers. */
+  private final HardwareSimulationAdapter[] adapters;
+
+  /** Whether an adapter has ever sent a command, so that its later zeros count as commands. */
+  private final boolean[] adapterCommands;
+
+  private final double[] bodyState = new double[NativePhysicsBridge.BODY_STATE_VALUES];
+  private final DoubleConsumer physicsSubstep = this::stepInnerSubstep;
+  private final DoubleConsumer odometryPublish = this::publishAdapters;
 
   /**
    * Static arena box obstacle.
@@ -137,7 +118,14 @@ public final class YapsWorld implements AutoCloseable {
       final SeasonFieldProvider fieldProvider,
       final @Nullable NativePhysicsBridge nativeBridge,
       final int robotCount) {
-    this(config, fieldProvider, nativeBridge, robotCount, 0, DEFAULT_GAME_PIECE_RADIUS_METERS);
+    this(
+        config,
+        fieldProvider,
+        nativeBridge,
+        robotCount,
+        0,
+        DEFAULT_GAME_PIECE_RADIUS_METERS,
+        List.of());
   }
 
   private YapsWorld(
@@ -146,7 +134,8 @@ public final class YapsWorld implements AutoCloseable {
       final @Nullable NativePhysicsBridge nativeBridge,
       final int robotCount,
       final int gamePieceCount,
-      final double gamePieceRadiusMeters) {
+      final double gamePieceRadiusMeters,
+      final List<ArenaFieldSpec.BumpRamp> ramps) {
     this.gamePieceCount = gamePieceCount;
     this.gamePieceRadiusMeters = gamePieceRadiusMeters;
     this.gpActive = new boolean[gamePieceCount];
@@ -158,60 +147,29 @@ public final class YapsWorld implements AutoCloseable {
     this.gpVz = new double[gamePieceCount];
     this.config = config;
     this.robotCount = robotCount;
-    this.extraX = new double[robotCount];
-    this.extraY = new double[robotCount];
-    this.extraZ = new double[robotCount];
-    this.extraQw = new double[robotCount];
-    this.extraQx = new double[robotCount];
-    this.extraQy = new double[robotCount];
-    this.extraQz = new double[robotCount];
-    this.extraVx = new double[robotCount];
-    this.extraVy = new double[robotCount];
-    this.extraWz = new double[robotCount];
-    this.extraTargetVx = new double[robotCount];
-    this.extraTargetVy = new double[robotCount];
-    this.extraTargetOmega = new double[robotCount];
     this.fieldProvider = fieldProvider;
     this.nativeBridge = nativeBridge;
     this.scheduler = new SubstepSimulationScheduler();
     this.canBus =
         new DeterministicCanBus(config.vendorProfile().defaultCanBus(), config.deterministicSeed());
     this.battery = new LeadAcidBatteryModel(config.batteryPack(), AMBIENT_TEMP_CELSIUS);
-    this.driveGearRatio = config.driveGearRatio();
-    this.wheelRadiusMeters = config.wheelRadiusMeters();
-    this.driveVoltsPerMps =
-        config.driveMotorPreset().nominalVoltageVolts() / config.driveFreeSpeedMps();
-    this.maxTractionNewtons =
-        config.wheelPreset().staticFrictionLongitudinal()
-            * config.chassisMassKilograms()
-            * BodyFrameImuModel.STANDARD_GRAVITY_MPS2;
-    this.driveMotors = new BrushlessMotorThermalModel[4];
-    this.motorStates = new MotorElectricalState[4];
-    for (int i = 0; i < 4; i++) {
-      this.driveMotors[i] =
-          new BrushlessMotorThermalModel(
-              config.driveMotorPreset(),
-              config.driveStatorCurrentLimitAmps(),
-              config.driveSupplyCurrentLimitAmps(),
-              AMBIENT_TEMP_CELSIUS);
-      this.motorStates[i] = new MotorElectricalState();
-    }
     this.imuModel = new BodyFrameImuModel(config.imuPreset(), config.deterministicSeed());
     this.aerodynamicsModel =
         new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FUEL_SPHERE);
     SeasonFieldManifest manifest = fieldProvider.manifest();
     this.poseBridge =
         new AdvantageScopePoseBridge(manifest.fieldLengthMeters(), manifest.fieldWidthMeters());
-    this.robotXMeters = 2.0;
-    this.robotYMeters = 0.5 * manifest.fieldWidthMeters();
-    this.robotZMeters = ArenaMjcf.SPAWN_HEIGHT_METERS;
+    this.headlessYawInertia = ArenaMjcf.robotInertia(config.chassisMassKilograms(), false)[1];
+    this.robots = new ChassisState[robotCount];
+    this.drives = new SwerveDriveModel[robotCount];
     double[][] spawns = ArenaMjcf.spawnPositions(manifest);
     for (int i = 0; i < robotCount; i++) {
-      this.extraX[i] = spawns[i][0];
-      this.extraY[i] = spawns[i][1];
-      this.extraZ[i] = ArenaMjcf.SPAWN_HEIGHT_METERS;
-      this.extraQw[i] = 1.0;
+      this.robots[i] = new ChassisState();
+      this.robots[i].setLevelPose(spawns[i][0], spawns[i][1], ArenaMjcf.RESTING_HEIGHT_METERS, 0.0);
+      this.drives[i] = new SwerveDriveModel(config, ramps, i == 0, AMBIENT_TEMP_CELSIUS);
     }
+    this.adapters = config.adapters().toArray(HardwareSimulationAdapter[]::new);
+    this.adapterCommands = new boolean[adapters.length];
     this.lastBusVoltageVolts = battery.terminalVoltageVolts();
     this.lastImuSample =
         new BodyFrameImuModel.ImuSample(
@@ -228,10 +186,7 @@ public final class YapsWorld implements AutoCloseable {
    */
   public void setHolonomicDriveTarget(
       final double vxWorldMps, final double vyWorldMps, final double omegaRadPerSec) {
-    holonomicMode = true;
-    targetVxWorldMps = requireFinite(vxWorldMps, "vxWorldMps");
-    targetVyWorldMps = requireFinite(vyWorldMps, "vyWorldMps");
-    targetOmegaRadPerSec = requireFinite(omegaRadPerSec, "omegaRadPerSec");
+    setRobotHolonomicDriveTarget(0, vxWorldMps, vyWorldMps, omegaRadPerSec);
   }
 
   /**
@@ -242,7 +197,7 @@ public final class YapsWorld implements AutoCloseable {
    * @param yawRad world-frame yaw angle in radians (CCW positive)
    */
   public void setRobotPose(final double xMeters, final double yMeters, final double yawRad) {
-    setRobotPose(xMeters, yMeters, robotZMeters, yawRad, false);
+    setRobotPose(xMeters, yMeters, robots[0].z, yawRad, false);
   }
 
   /**
@@ -260,44 +215,7 @@ public final class YapsWorld implements AutoCloseable {
       final double zMeters,
       final double yawRad,
       final boolean zeroVelocity) {
-    robotXMeters = requireFinite(xMeters, "xMeters");
-    robotYMeters = requireFinite(yMeters, "yMeters");
-    robotZMeters = requireFinite(zMeters, "zMeters");
-    double halfYaw = 0.5 * requireFinite(yawRad, "yawRad");
-    robotQw = Math.cos(halfYaw);
-    robotQx = 0.0;
-    robotQy = 0.0;
-    robotQz = Math.sin(halfYaw);
-    if (zeroVelocity) {
-      robotVxMps = 0.0;
-      robotVyMps = 0.0;
-      robotVzMps = 0.0;
-      robotWxRps = 0.0;
-      robotWyRps = 0.0;
-      robotWzRps = 0.0;
-      // A teleport is not an acceleration, so the IMU must not see the velocity jump.
-      imuPreviousVxMps = 0.0;
-      imuPreviousVyMps = 0.0;
-      imuPreviousVzMps = 0.0;
-      chassisAccelXMpsSq = 0.0;
-      chassisAccelYMpsSq = 0.0;
-      chassisAccelZMpsSq = 0.0;
-      for (int i = 0; i < 4; i++) {
-        rotorVelocitiesRadPerSec[i] = 0.0;
-      }
-    }
-    if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
-      nativeBridge.setBodyPose(
-          0,
-          robotXMeters,
-          robotYMeters,
-          robotZMeters,
-          robotQw,
-          robotQx,
-          robotQy,
-          robotQz,
-          zeroVelocity);
-    }
+    setRobotPose(0, xMeters, yMeters, zMeters, yawRad, zeroVelocity);
   }
 
   /**
@@ -351,6 +269,7 @@ public final class YapsWorld implements AutoCloseable {
                   provider.manifest(),
                   SUBSTEP_SECONDS,
                   config.chassisMassKilograms(),
+                  config.centerOfMassHeightMeters(),
                   robotCount,
                   0,
                   DEFAULT_GAME_PIECE_RADIUS_METERS,
@@ -415,13 +334,10 @@ public final class YapsWorld implements AutoCloseable {
       final double vyWorldMps,
       final double omegaRadPerSec) {
     validateRobotIndex(robotIndex);
-    if (robotIndex == 0) {
-      setHolonomicDriveTarget(vxWorldMps, vyWorldMps, omegaRadPerSec);
-      return;
-    }
-    extraTargetVx[robotIndex] = requireFinite(vxWorldMps, "vxWorldMps");
-    extraTargetVy[robotIndex] = requireFinite(vyWorldMps, "vyWorldMps");
-    extraTargetOmega[robotIndex] = requireFinite(omegaRadPerSec, "omegaRadPerSec");
+    drives[robotIndex].setVelocityTarget(
+        requireFinite(vxWorldMps, "vxWorldMps"),
+        requireFinite(vyWorldMps, "vyWorldMps"),
+        requireFinite(omegaRadPerSec, "omegaRadPerSec"));
   }
 
   /**
@@ -442,30 +358,36 @@ public final class YapsWorld implements AutoCloseable {
       final double yawRad,
       final boolean zeroVelocity) {
     validateRobotIndex(robotIndex);
-    if (robotIndex == 0) {
-      setRobotPose(xMeters, yMeters, zMeters, yawRad, zeroVelocity);
-      return;
-    }
-    double x = requireFinite(xMeters, "xMeters");
-    double y = requireFinite(yMeters, "yMeters");
-    double z = requireFinite(zMeters, "zMeters");
-    double halfYaw = 0.5 * requireFinite(yawRad, "yawRad");
-    double qw = Math.cos(halfYaw);
-    double qz = Math.sin(halfYaw);
-    extraX[robotIndex] = x;
-    extraY[robotIndex] = y;
-    extraZ[robotIndex] = z;
-    extraQw[robotIndex] = qw;
-    extraQx[robotIndex] = 0.0;
-    extraQy[robotIndex] = 0.0;
-    extraQz[robotIndex] = qz;
+    ChassisState robot = robots[robotIndex];
+    robot.setLevelPose(
+        requireFinite(xMeters, "xMeters"),
+        requireFinite(yMeters, "yMeters"),
+        requireFinite(zMeters, "zMeters"),
+        requireFinite(yawRad, "yawRad"));
     if (zeroVelocity) {
-      extraVx[robotIndex] = 0.0;
-      extraVy[robotIndex] = 0.0;
-      extraWz[robotIndex] = 0.0;
+      robot.stop();
+      drives[robotIndex].clearMotion();
+      if (robotIndex == 0) {
+        // A teleport is not an acceleration, so the IMU must not see the velocity jump.
+        imuPreviousVxMps = 0.0;
+        imuPreviousVyMps = 0.0;
+        imuPreviousVzMps = 0.0;
+        chassisAccelXMpsSq = 0.0;
+        chassisAccelYMpsSq = 0.0;
+        chassisAccelZMpsSq = 0.0;
+      }
     }
     if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
-      nativeBridge.setBodyPose(robotIndex, x, y, z, qw, 0.0, 0.0, qz, zeroVelocity);
+      nativeBridge.setBodyPose(
+          robotIndex,
+          robot.x,
+          robot.y,
+          robot.z,
+          robot.qw,
+          robot.qx,
+          robot.qy,
+          robot.qz,
+          zeroVelocity);
     }
   }
 
@@ -477,18 +399,7 @@ public final class YapsWorld implements AutoCloseable {
    */
   public AdvantageScopePoseBridge.TelemetryPose robotPoseBlueOrigin(final int robotIndex) {
     validateRobotIndex(robotIndex);
-    if (robotIndex == 0) {
-      return new AdvantageScopePoseBridge.TelemetryPose(
-          robotXMeters, robotYMeters, robotZMeters, robotQw, robotQx, robotQy, robotQz);
-    }
-    return new AdvantageScopePoseBridge.TelemetryPose(
-        extraX[robotIndex],
-        extraY[robotIndex],
-        extraZ[robotIndex],
-        extraQw[robotIndex],
-        extraQx[robotIndex],
-        extraQy[robotIndex],
-        extraQz[robotIndex]);
+    return robots[robotIndex].pose();
   }
 
   /**
@@ -504,11 +415,12 @@ public final class YapsWorld implements AutoCloseable {
       final double frontRightVolts,
       final double backLeftVolts,
       final double backRightVolts) {
-    holonomicMode = false;
-    commandedDriveVolts[0] = requireFinite(frontLeftVolts, "frontLeftVolts");
-    commandedDriveVolts[1] = requireFinite(frontRightVolts, "frontRightVolts");
-    commandedDriveVolts[2] = requireFinite(backLeftVolts, "backLeftVolts");
-    commandedDriveVolts[3] = requireFinite(backRightVolts, "backRightVolts");
+    SwerveDriveModel drive = drives[0];
+    drive.useOpenLoopVoltage();
+    drive.setVoltage(0, requireFinite(frontLeftVolts, "frontLeftVolts"));
+    drive.setVoltage(1, requireFinite(frontRightVolts, "frontRightVolts"));
+    drive.setVoltage(2, requireFinite(backLeftVolts, "backLeftVolts"));
+    drive.setVoltage(3, requireFinite(backRightVolts, "backRightVolts"));
   }
 
   /**
@@ -563,29 +475,18 @@ public final class YapsWorld implements AutoCloseable {
     }
 
     scheduler.stepRobotPeriod(
-        this::stepInnerSubstep,
-        simTime -> publishAdapters(simTime),
+        physicsSubstep,
+        odometryPublish,
         simTime -> {
           // 50 Hz robot periodic boundary hook.
         });
 
     if (nativeBridge != null && nativeBridge.bodyCount() > 0) {
-      RigidBodySnapshot chassis = nativeBridge.readBodySnapshot(0);
-      robotXMeters = chassis.positionXMeters();
-      robotYMeters = chassis.positionYMeters();
-      robotZMeters = chassis.positionZMeters();
-      robotQw = chassis.quaternionW();
-      robotQx = chassis.quaternionX();
-      robotQy = chassis.quaternionY();
-      robotQz = chassis.quaternionZ();
-      for (int i = 0; i < gamePieceCount; i++) {
-        int bi = robotCount + i;
-        if (bi < nativeBridge.bodyCount()) {
-          RigidBodySnapshot g = nativeBridge.readBodySnapshot(bi);
-          gpX[i] = g.positionXMeters();
-          gpY[i] = g.positionYMeters();
-          gpZ[i] = g.positionZMeters();
-        }
+      for (int i = 0; i < gamePieceCount && robotCount + i < nativeBridge.bodyCount(); i++) {
+        nativeBridge.copyBodyState(robotCount + i, bodyState);
+        gpX[i] = bodyState[0];
+        gpY[i] = bodyState[1];
+        gpZ[i] = bodyState[2];
       }
       flexPanels.clear();
       int fStart = robotCount + gamePieceCount, fN = Math.max(0, nativeBridge.bodyCount() - fStart);
@@ -638,9 +539,7 @@ public final class YapsWorld implements AutoCloseable {
       maxFunnelFlexDeg = mf;
     }
 
-    AdvantageScopePoseBridge.TelemetryPose bluePose =
-        new AdvantageScopePoseBridge.TelemetryPose(
-            robotXMeters, robotYMeters, robotZMeters, robotQw, robotQx, robotQy, robotQz);
+    AdvantageScopePoseBridge.TelemetryPose bluePose = robots[0].pose();
     AdvantageScopePoseBridge.TelemetryPose centerPose = poseBridge.toCenterOrigin(bluePose);
 
     int contacts = nativeBridge != null ? nativeBridge.activeContactCount() : 0;
@@ -669,224 +568,66 @@ public final class YapsWorld implements AutoCloseable {
     }
   }
 
-  private final double[] moduleForcesNewtons = new double[4];
+  /** Advances motors, battery, wheel forces, MuJoCo and the IMU by one 1 kHz substep. */
+  void stepInnerSubstep(final double simTimeSeconds) {
+    ChassisState chassis = robots[0];
+    SwerveDriveModel drive = drives[0];
+    boolean live = nativeBridge != null && nativeBridge.isMujocoEnabled();
 
-  private void stepInnerSubstep(final double simTimeSeconds) {
-    double totalSupplyCurrent = 6.0;
-    double peakTemp = AMBIENT_TEMP_CELSIUS;
-
-    double brownoutCutoff = config.brownoutVoltageVolts();
+    // Drive output fades to zero over the last volt above the brownout cutoff.
     double brownoutScale =
-        lastBusVoltageVolts <= brownoutCutoff
-            ? 0.0
-            : (lastBusVoltageVolts < brownoutCutoff + 1.0
-                ? (lastBusVoltageVolts - brownoutCutoff)
-                : 1.0);
-    if (holonomicMode) {
-      double planarSpeedMps = Math.hypot(robotVxMps, robotVyMps);
-      double wheelRotorRadPerSec = (planarSpeedMps / wheelRadiusMeters) * driveGearRatio;
-      double rawDemandForce =
-          Math.hypot(
-              420.0 * (targetVxWorldMps - robotVxMps) - 18.0 * robotVxMps,
-              420.0 * (targetVyWorldMps - robotVyMps) - 18.0 * robotVyMps);
-      double backEmfVolts = planarSpeedMps * driveVoltsPerMps;
-      double accelVolts = (rawDemandForce / Math.max(1.0, maxTractionNewtons)) * 12.0;
-      double equivVolts =
-          Math.min(
-              12.0,
-              Math.max(
-                  0.0,
-                  backEmfVolts
-                      + 0.55 * accelVolts
-                      + Math.abs(targetOmegaRadPerSec - robotWzRps) * 0.8));
-      for (int i = 0; i < 4; i++) {
-        rotorVelocitiesRadPerSec[i] = wheelRotorRadPerSec;
-        commandedDriveVolts[i] = equivVolts;
-      }
-    }
-    for (int i = 0; i < 4; i++) {
-      driveMotors[i].stepVoltage(
-          commandedDriveVolts[i] * brownoutScale,
-          lastBusVoltageVolts,
-          rotorVelocitiesRadPerSec[i],
-          SUBSTEP_SECONDS,
-          motorStates[i]);
-      totalSupplyCurrent += Math.max(0.0, motorStates[i].supplyCurrentAmps());
-      peakTemp = Math.max(peakTemp, motorStates[i].windingTemperatureCelsius());
-      double wheelTorqueNm = motorStates[i].shaftTorqueNm() * driveGearRatio;
-      moduleForcesNewtons[i] = wheelTorqueNm / wheelRadiusMeters;
-    }
+        Math.clamp(lastBusVoltageVolts - config.brownoutVoltageVolts(), 0.0, 1.0);
+    drive.step(chassis, lastBusVoltageVolts, brownoutScale, !live, SUBSTEP_SECONDS);
+    // Braking returns energy, so the drive share of the bus current can be negative.
+    lastTotalCurrentAmps = ELECTRONICS_CURRENT_AMPS + drive.supplyCurrentAmps();
+    lastPeakMotorTempCelsius = drive.peakWindingCelsius();
+    lastBusVoltageVolts = battery.step(lastTotalCurrentAmps, SUBSTEP_SECONDS);
 
-    lastTotalCurrentAmps = totalSupplyCurrent;
-    lastPeakMotorTempCelsius = peakTemp;
-    lastBusVoltageVolts = battery.step(totalSupplyCurrent, SUBSTEP_SECONDS);
-
-    double maxTraction = maxTractionNewtons;
-    double rawForwardForce =
-        moduleForcesNewtons[0]
-            + moduleForcesNewtons[1]
-            + moduleForcesNewtons[2]
-            + moduleForcesNewtons[3];
-    double fxBody = Math.max(-maxTraction, Math.min(maxTraction, rawForwardForce));
-    double tzWorld =
-        ((moduleForcesNewtons[1] + moduleForcesNewtons[3])
-                - (moduleForcesNewtons[0] + moduleForcesNewtons[2]))
-            * (0.5 * config.trackWidthMeters());
-
-    double yawRad =
-        Math.atan2(
-            2.0 * (robotQw * robotQz + robotQx * robotQy),
-            1.0 - 2.0 * (robotQy * robotQy + robotQz * robotQz));
-    double cosYaw = Math.cos(yawRad);
-    double sinYaw = Math.sin(yawRad);
     double physicsStepSeconds = SUBSTEP_SECONDS;
-
-    if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
-      double fxWorld;
-      double fyWorld;
-      double tzNet;
-      if (holonomicMode) {
-        double rawFx =
-            (420.0 * (targetVxWorldMps - robotVxMps) * brownoutScale) - 18.0 * robotVxMps;
-        double rawFy =
-            (420.0 * (targetVyWorldMps - robotVyMps) * brownoutScale) - 18.0 * robotVyMps;
-        double fMag = Math.hypot(rawFx, rawFy);
-        double accelDot = rawFx * robotVxMps + rawFy * robotVyMps;
-        double forceCap =
-            accelDot >= 0.0
-                ? Math.min(maxTraction, Math.max(65.0, Math.abs(rawForwardForce)))
-                : maxTraction;
-        double scale = fMag > forceCap ? (forceCap / fMag) : 1.0;
-        fxWorld = rawFx * scale;
-        fyWorld = rawFy * scale;
-        double maxYawTorque = forceCap * 0.5 * config.trackWidthMeters();
-        double rawTz =
-            (140.0 * (targetOmegaRadPerSec - robotWzRps) * brownoutScale) - 8.0 * robotWzRps;
-        tzNet = Math.max(-maxYawTorque, Math.min(maxYawTorque, rawTz));
-      } else {
-        fxWorld = fxBody * cosYaw - 18.0 * robotVxMps;
-        fyWorld = fxBody * sinYaw - 18.0 * robotVyMps;
-        tzNet = tzWorld - 12.0 * robotWzRps;
+    if (gamePieceCount > 0 && nativeBridge != null) {
+      physicsStepSeconds = (arenaSubstepTick++ & 1) == 0 ? ARENA_STEP_SECONDS : 0.0;
+    }
+    if (nativeBridge != null && physicsStepSeconds > 0.0) {
+      if (live) {
+        applyWrench(0);
+        for (int r = 1; r < robotCount; r++) {
+          drives[r].step(robots[r], NOMINAL_BUS_VOLTS, 1.0, false, physicsStepSeconds);
+          applyWrench(r);
+        }
       }
-      double upZ0 = 1.0 - 2.0 * (robotQx * robotQx + robotQy * robotQy);
-      double g0 =
-          Math.max(0.0, Math.min(1.0, (upZ0 - 0.65) / 0.25))
-              * Math.max(0.0, Math.min(1.0, (0.44 - robotZMeters) / 0.08));
-      nativeBridge.setBodyWrench(0, fxWorld * g0, fyWorld * g0, 0.0, 0.0, 0.0, tzNet * g0);
-      double maxExtraYawTorque = maxTraction * 0.5 * config.trackWidthMeters();
-      for (int r = 1; r < robotCount; r++) {
-        double rFx = 420.0 * (extraTargetVx[r] - extraVx[r]) - 18.0 * extraVx[r];
-        double rFy = 420.0 * (extraTargetVy[r] - extraVy[r]) - 18.0 * extraVy[r];
-        double rMag = Math.hypot(rFx, rFy);
-        double rScale = rMag > maxTraction ? (maxTraction / rMag) : 1.0;
-        double rTz = 140.0 * (extraTargetOmega[r] - extraWz[r]) - 8.0 * extraWz[r];
-        rTz = Math.max(-maxExtraYawTorque, Math.min(maxExtraYawTorque, rTz));
-        double upZr = 1.0 - 2.0 * (extraQx[r] * extraQx[r] + extraQy[r] * extraQy[r]);
-        double gr =
-            Math.max(0.0, Math.min(1.0, (upZr - 0.65) / 0.25))
-                * Math.max(0.0, Math.min(1.0, (0.44 - extraZ[r]) / 0.08));
-        nativeBridge.setBodyWrench(
-            r, rFx * rScale * gr, rFy * rScale * gr, 0.0, 0.0, 0.0, rTz * gr);
-      }
-      if (gamePieceCount == 0) {
-        nativeBridge.step(SUBSTEP_SECONDS);
-      } else if ((arenaSubstepTick++ & 1) == 0) {
-        physicsStepSeconds = ARENA_STEP_SECONDS;
-        nativeBridge.step(ARENA_STEP_SECONDS);
-      } else {
-        physicsStepSeconds = 0.0;
-      }
+      nativeBridge.step(physicsStepSeconds);
       int bodies = nativeBridge.bodyCount();
-      if (bodies > 0) {
-        RigidBodySnapshot chassis = nativeBridge.readBodySnapshot(0);
-        robotXMeters = chassis.positionXMeters();
-        robotYMeters = chassis.positionYMeters();
-        robotZMeters = chassis.positionZMeters();
-        robotQw = chassis.quaternionW();
-        robotQx = chassis.quaternionX();
-        robotQy = chassis.quaternionY();
-        robotQz = chassis.quaternionZ();
-        robotVxMps = chassis.linearVelocityXMps();
-        robotVyMps = chassis.linearVelocityYMps();
-        robotVzMps = chassis.linearVelocityZMps();
-        robotWxRps = chassis.angularVelocityXRps();
-        robotWyRps = chassis.angularVelocityYRps();
-        robotWzRps = chassis.angularVelocityZRps();
+      for (int r = 0; r < robotCount && r < bodies; r++) {
+        nativeBridge.copyBodyState(r, bodyState);
+        robots[r].load(bodyState);
       }
-      for (int r = 1; r < robotCount && r < bodies; r++) {
-        RigidBodySnapshot snap = nativeBridge.readBodySnapshot(r);
-        extraX[r] = snap.positionXMeters();
-        extraY[r] = snap.positionYMeters();
-        extraZ[r] = snap.positionZMeters();
-        extraQw[r] = snap.quaternionW();
-        extraQx[r] = snap.quaternionX();
-        extraQy[r] = snap.quaternionY();
-        extraQz[r] = snap.quaternionZ();
-        extraVx[r] = snap.linearVelocityXMps();
-        extraVy[r] = snap.linearVelocityYMps();
-        extraWz[r] = snap.angularVelocityZRps();
-      }
-      double halfTrack = 0.5 * config.trackWidthMeters();
-      if (holonomicMode) {
-        double chassisSpeedMps = Math.hypot(robotVxMps, robotVyMps);
-        double yawTangentialMps = Math.abs(robotWzRps) * halfTrack;
-        double holonomicRotorOmega =
-            ((chassisSpeedMps + yawTangentialMps) / wheelRadiusMeters) * driveGearRatio;
-        for (int i = 0; i < 4; i++) {
-          rotorVelocitiesRadPerSec[i] = holonomicRotorOmega;
-        }
-      } else {
-        double vForwardBody = robotVxMps * cosYaw + robotVyMps * sinYaw;
-        double vLeft = vForwardBody - robotWzRps * halfTrack;
-        double vRight = vForwardBody + robotWzRps * halfTrack;
-        double leftRotorOmega = (vLeft / wheelRadiusMeters) * driveGearRatio;
-        double rightRotorOmega = (vRight / wheelRadiusMeters) * driveGearRatio;
-        rotorVelocitiesRadPerSec[0] = leftRotorOmega;
-        rotorVelocitiesRadPerSec[1] = rightRotorOmega;
-        rotorVelocitiesRadPerSec[2] = leftRotorOmega;
-        rotorVelocitiesRadPerSec[3] = rightRotorOmega;
-      }
-      for (int i = 0; i < 4; i++) {
-        rotorPositionsRad[i] += rotorVelocitiesRadPerSec[i] * SUBSTEP_SECONDS;
-      }
-    } else {
-      double dragForce = 18.0 * robotVxMps;
-      robotVxMps += (fxBody - dragForce) / config.chassisMassKilograms() * SUBSTEP_SECONDS;
-      robotXMeters += robotVxMps * SUBSTEP_SECONDS;
-      double wheelOmega = robotVxMps / wheelRadiusMeters;
-      double rotorOmega = wheelOmega * driveGearRatio;
-      for (int i = 0; i < 4; i++) {
-        rotorVelocitiesRadPerSec[i] = rotorOmega;
-        rotorPositionsRad[i] += rotorOmega * SUBSTEP_SECONDS;
-      }
-      if (nativeBridge != null) {
-        if (gamePieceCount == 0 || (arenaSubstepTick++ & 1) == 0) {
-          nativeBridge.step(gamePieceCount > 0 ? ARENA_STEP_SECONDS : SUBSTEP_SECONDS);
-        }
-      }
+    }
+    if (!live) {
+      physicsStepSeconds = SUBSTEP_SECONDS;
+      moveOnFlatCarpet(chassis, drive);
     }
 
     // The arena steps MuJoCo every second substep. In between, the last acceleration still holds.
     if (physicsStepSeconds > 0.0) {
-      chassisAccelXMpsSq = (robotVxMps - imuPreviousVxMps) / physicsStepSeconds;
-      chassisAccelYMpsSq = (robotVyMps - imuPreviousVyMps) / physicsStepSeconds;
-      chassisAccelZMpsSq = (robotVzMps - imuPreviousVzMps) / physicsStepSeconds;
-      imuPreviousVxMps = robotVxMps;
-      imuPreviousVyMps = robotVyMps;
-      imuPreviousVzMps = robotVzMps;
+      chassisAccelXMpsSq = (chassis.vx - imuPreviousVxMps) / physicsStepSeconds;
+      chassisAccelYMpsSq = (chassis.vy - imuPreviousVyMps) / physicsStepSeconds;
+      chassisAccelZMpsSq = (chassis.vz - imuPreviousVzMps) / physicsStepSeconds;
+      imuPreviousVxMps = chassis.vx;
+      imuPreviousVyMps = chassis.vy;
+      imuPreviousVzMps = chassis.vz;
     }
     lastImuSample =
         imuModel.sampleWorldMotion(
-            robotQw,
-            robotQx,
-            robotQy,
-            robotQz,
+            chassis.qw,
+            chassis.qx,
+            chassis.qy,
+            chassis.qz,
             chassisAccelXMpsSq,
             chassisAccelYMpsSq,
             chassisAccelZMpsSq,
-            robotWxRps,
-            robotWyRps,
-            robotWzRps,
+            chassis.wx,
+            chassis.wy,
+            chassis.wz,
             SUBSTEP_SECONDS,
             true);
 
@@ -900,18 +641,54 @@ public final class YapsWorld implements AutoCloseable {
       }
     }
 
-    for (HardwareSimulationAdapter adapter : config.adapters()) {
-      double cmd = adapter.readCommandedOutput(simTimeSeconds);
-      if (Double.isFinite(cmd) && Math.abs(cmd) > 1.0e-9) {
-        commandedDriveVolts[0] = cmd;
+    for (int i = 0; i < adapters.length; i++) {
+      double command = adapters[i].readCommandedOutput(simTimeSeconds);
+      if (i >= DRIVE_MODULES || !Double.isFinite(command)) {
+        continue;
+      }
+      // An adapter that only observes returns 0 forever and must not override other commands.
+      adapterCommands[i] |= Math.abs(command) > 1.0e-9;
+      if (adapterCommands[i]) {
+        drive.setVoltage(i, command);
       }
     }
   }
 
+  private void applyWrench(final int robotIndex) {
+    SwerveDriveModel drive = drives[robotIndex];
+    Objects.requireNonNull(nativeBridge)
+        .setBodyWrench(
+            robotIndex,
+            drive.forceX(),
+            drive.forceY(),
+            0.0,
+            drive.torqueX(),
+            drive.torqueY(),
+            drive.torqueZ());
+  }
+
+  /** Moves a robot without MuJoCo. It stays level and has nothing to collide with. */
+  private void moveOnFlatCarpet(final ChassisState chassis, final SwerveDriveModel drive) {
+    double mass = config.chassisMassKilograms();
+    chassis.vx += drive.forceX() / mass * SUBSTEP_SECONDS;
+    chassis.vy += drive.forceY() / mass * SUBSTEP_SECONDS;
+    chassis.wz += drive.torqueZ() / headlessYawInertia * SUBSTEP_SECONDS;
+    double yaw = 2.0 * Math.atan2(chassis.qz, chassis.qw);
+    chassis.setLevelPose(
+        chassis.x + chassis.vx * SUBSTEP_SECONDS,
+        chassis.y + chassis.vy * SUBSTEP_SECONDS,
+        chassis.z,
+        yaw + chassis.wz * SUBSTEP_SECONDS);
+  }
+
   private void publishAdapters(final double simTimeSeconds) {
-    for (HardwareSimulationAdapter adapter : config.adapters()) {
-      adapter.publishPhysicsState(
-          rotorPositionsRad[0], rotorVelocitiesRadPerSec[0], lastBusVoltageVolts, simTimeSeconds);
+    for (int i = 0; i < adapters.length; i++) {
+      int module = i < DRIVE_MODULES ? i : 0;
+      adapters[i].publishPhysicsState(
+          drives[0].rotorPosition(module),
+          drives[0].rotorVelocity(module),
+          lastBusVoltageVolts,
+          simTimeSeconds);
     }
   }
 
@@ -1014,6 +791,7 @@ public final class YapsWorld implements AutoCloseable {
                   prov.manifest(),
                   stepSeconds,
                   c.chassisMassKilograms(),
+                  c.centerOfMassHeightMeters(),
                   r,
                   g,
                   rad,
@@ -1023,7 +801,7 @@ public final class YapsWorld implements AutoCloseable {
                   c.gamePieceVariation(),
                   c.deterministicSeed())
               .build());
-      return new YapsWorld(c, prov, br, r, g, rad);
+      return new YapsWorld(c, prov, br, r, g, rad, spec == null ? List.of() : spec.ramps());
     } catch (RuntimeException ex) {
       br.close();
       throw ex;
@@ -1042,7 +820,8 @@ public final class YapsWorld implements AutoCloseable {
   public static YapsWorld createHeadlessArena(
       final RobotSimulationConfig c, final int r, final int g, final double rad) {
     validateRobotCount(r);
-    return new YapsWorld(c, resolveFieldProvider(c.seasonFieldIdentifier()), null, r, g, rad);
+    return new YapsWorld(
+        c, resolveFieldProvider(c.seasonFieldIdentifier()), null, r, g, rad, List.of());
   }
 
   /**
