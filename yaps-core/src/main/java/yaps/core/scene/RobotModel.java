@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -27,11 +28,18 @@ import org.jspecify.annotations.Nullable;
  * @param rootBodyName name of the robot's root body
  * @param originHeightMeters height of the root body's origin above the carpet when the wheels touch
  *     it; {@code 0} for models with their origin on the floor, as in AdvantageScope
+ * @param componentBodyNames bodies to report as AdvantageScope components, in the order of the
+ *     components in AdvantageScope's {@code config.json}; empty for every body below the root, in
+ *     the order of the MJCF
  */
 public record RobotModel(
-    String mjcfXml, @Nullable Path assetDirectory, String rootBodyName, double originHeightMeters) {
+    String mjcfXml,
+    @Nullable Path assetDirectory,
+    String rootBodyName,
+    double originHeightMeters,
+    List<String> componentBodyNames) {
 
-  /** Validates all fields. */
+  /** Validates all fields and copies the list of components. */
   public RobotModel {
     Objects.requireNonNull(mjcfXml, "mjcfXml");
     Objects.requireNonNull(rootBodyName, "rootBodyName");
@@ -44,6 +52,7 @@ public record RobotModel(
     if (!Double.isFinite(originHeightMeters)) {
       throw new IllegalArgumentException("originHeightMeters must be finite");
     }
+    componentBodyNames = List.copyOf(componentBodyNames);
   }
 
   /**
@@ -57,7 +66,7 @@ public record RobotModel(
   public static RobotModel fromMjcf(final Path mjcfFile, final String rootBodyName) {
     final Path file = mjcfFile.toAbsolutePath();
     try {
-      return new RobotModel(Files.readString(file), file.getParent(), rootBodyName, 0.0);
+      return new RobotModel(Files.readString(file), file.getParent(), rootBodyName, 0.0, List.of());
     } catch (final IOException e) {
       throw new UncheckedIOException("Could not read robot MJCF " + file, e);
     }
@@ -73,7 +82,7 @@ public record RobotModel(
    */
   public static RobotModel fromMjcfString(
       final String mjcfXml, final @Nullable Path assetDirectory, final String rootBodyName) {
-    return new RobotModel(mjcfXml, assetDirectory, rootBodyName, 0.0);
+    return new RobotModel(mjcfXml, assetDirectory, rootBodyName, 0.0, List.of());
   }
 
   /**
@@ -83,6 +92,21 @@ public record RobotModel(
    * @return changed copy
    */
   public RobotModel withOriginHeightMeters(final double heightMeters) {
-    return new RobotModel(mjcfXml, assetDirectory, rootBodyName, heightMeters);
+    return new RobotModel(mjcfXml, assetDirectory, rootBodyName, heightMeters, componentBodyNames);
+  }
+
+  /**
+   * Returns a copy that reports only the given bodies as AdvantageScope components.
+   *
+   * <p>Use this when the components of the AdvantageScope model are in another order than the
+   * bodies of the MJCF, or when some bodies have no component of their own.
+   *
+   * @param bodyNames body names in the order of the AdvantageScope components, or none for every
+   *     body below the root in the order of the MJCF
+   * @return changed copy
+   */
+  public RobotModel withComponentBodies(final String... bodyNames) {
+    return new RobotModel(
+        mjcfXml, assetDirectory, rootBodyName, originHeightMeters, List.of(bodyNames));
   }
 }

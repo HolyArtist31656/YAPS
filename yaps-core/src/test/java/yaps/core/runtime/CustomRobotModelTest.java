@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import yaps.core.config.RobotSimulationConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.scene.RobotModel;
+import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /** Drives a robot from its own MJCF through {@link YapsWorld}. */
 final class CustomRobotModelTest {
@@ -260,6 +262,84 @@ final class CustomRobotModelTest {
     }
   }
 
+  private static void assertPose(final TelemetryPose expected, final TelemetryPose actual) {
+    double[] e = expected.toDoubleArray();
+    double[] a = actual.toDoubleArray();
+    // q and -q are the same rotation.
+    double sign = Math.signum(e[3] * a[3] + e[4] * a[4] + e[5] * a[5] + e[6] * a[6]);
+    for (int i = 0; i < e.length; i++) {
+      assertEquals(e[i], i < 3 ? a[i] : sign * a[i], 1e-6, "value " + i + " of " + actual);
+    }
+  }
+
+  /** The joints alone decide where the components are, however the robot moves on the field. */
+  @Test
+  void componentPosesFollowTheJointsInTheRobotFrame() {
+    try (YapsWorld world = open(RobotModel.fromMjcf(folder.resolve("robot.xml"), "robot"))) {
+      assertEquals(List.of("carriage", "wrist"), world.componentBodyNames());
+      world.setMotorCommand("elevator", 0.5);
+      world.setMotorCommand("wrist", 1.0);
+      world.setHolonomicDriveTarget(1.5, 0.5, 2.0);
+      for (int i = 0; i < 50; i++) {
+        var poses = world.stepRobotPeriod().robotComponentPoses();
+        double height = 0.25 + world.jointPosition("j_elevator");
+        double halfAngle = 0.5 * world.jointPosition("j_wrist");
+        assertEquals(2, poses.size());
+        assertPose(new TelemetryPose(0, 0, height, 1, 0, 0, 0), poses.get(0));
+        assertPose(
+            new TelemetryPose(0.2, 0, height, Math.cos(halfAngle), 0, Math.sin(halfAngle), 0),
+            poses.get(1));
+      }
+      assertTrue(world.jointPosition("j_elevator") > 0.4);
+    }
+  }
+
+  @Test
+  void componentsCanBeChosenAndReordered() {
+    RobotModel robot = RobotModel.fromMjcf(folder.resolve("robot.xml"), "robot");
+    try (YapsWorld world =
+        open(robot.withComponentBodies("wrist", "carriage").withOriginHeightMeters(0.0))) {
+      assertEquals(List.of("wrist", "carriage"), world.componentBodyNames());
+      var poses = step(world, 1).robotComponentPoses();
+      assertEquals(0.2, poses.get(0).xMeters(), 1e-6);
+      assertEquals(0.0, poses.get(1).xMeters(), 1e-6);
+    }
+    try (YapsWorld world = open(robot.withComponentBodies("wrist"))) {
+      assertEquals(1, step(world, 1).robotComponentPoses().size());
+    }
+    String typo =
+        messageOf(IllegalArgumentException.class, () -> open(robot.withComponentBodies("wrst")));
+    assertTrue(typo.contains("wrst") && typo.contains("[carriage, wrist]"), typo);
+  }
+
+  /** Leaving a body out would give all later components the pose of their neighbor. */
+  @Test
+  void bodiesWithoutNameOrJointKeepTheirPlaceInTheOrder() {
+    RobotModel robot =
+        RobotModel.fromMjcfString(
+            """
+            <mujoco><worldbody><body name="robot"><freejoint/>
+              <geom type="box" size="0.3 0.3 0.05" pos="0 0 0.15" mass="40"/>
+              <body name="a" pos="0.1 0 0.3"><joint name="j_a" axis="0 0 1"/>
+                <geom size="0.02" mass="1"/>
+                <body name="a_child" pos="0.1 0 0"><geom size="0.02" mass="1"/></body>
+              </body>
+              <body pos="0.3 0 0.3"><geom size="0.02" mass="1"/></body>
+              <body name="b" pos="0.4 0 0.3"><geom size="0.02" mass="1"/></body>
+            </body></worldbody></mujoco>
+            """,
+            null,
+            "robot");
+    try (YapsWorld world = open(robot)) {
+      assertEquals(List.of("a", "a_child", "", "b"), world.componentBodyNames());
+      var poses = step(world, 1).robotComponentPoses();
+      for (int i = 0; i < 4; i++) {
+        assertEquals(0.1 * (i + 1), poses.get(i).xMeters(), 1e-6);
+      }
+      assertTrue(world.flexingFieldPanelPosesBlueOrigin().isEmpty());
+    }
+  }
+
   private static String messageOf(final Class<? extends Exception> type, final Executable mistake) {
     return String.valueOf(assertThrows(type, mistake).getMessage());
   }
@@ -293,6 +373,8 @@ final class CustomRobotModelTest {
   void builtInChassisHasNoNamedMotors() {
     try (YapsWorld world = YapsWorld.create(config(50.0), nativeLibrary)) {
       assertTrue(world.motorNames().isEmpty());
+      assertTrue(world.componentBodyNames().isEmpty());
+      assertTrue(step(world, 1).robotComponentPoses().isEmpty());
       assertEquals(YapsWorld.BUILT_IN_ORIGIN_HEIGHT_METERS, world.robotOriginHeightMeters());
       assertThrows(IllegalArgumentException.class, () -> world.setMotorCommand("elevator", 0.0));
     }

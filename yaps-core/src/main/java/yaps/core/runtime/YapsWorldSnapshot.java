@@ -24,6 +24,8 @@ import yaps.core.sensors.BodyFrameImuModel;
  * @param activeContactCount number of active MuJoCo contacts (0 in headless JVM mode)
  * @param mujocoNativeActive whether the native MuJoCo 4.1.0 FFM bridge is active
  * @param robotOriginHeightMeters height of the robot pose above the carpet when its wheels touch it
+ * @param robotComponentPoses poses of the custom robot's components relative to the robot pose, in
+ *     the order of {@link YapsWorld#componentBodyNames()}; empty for the built-in chassis
  */
 public record YapsWorldSnapshot(
     double simulatedTimeSeconds,
@@ -36,15 +38,17 @@ public record YapsWorldSnapshot(
     List<ProjectileAerodynamicsModel.ProjectileFlightState> activeProjectiles,
     int activeContactCount,
     boolean mujocoNativeActive,
-    double robotOriginHeightMeters) {
+    double robotOriginHeightMeters,
+    List<AdvantageScopePoseBridge.TelemetryPose> robotComponentPoses) {
 
-  /** Validates non-null sub-records and defensively copies active projectiles. */
+  /** Validates non-null sub-records and defensively copies the lists. */
   public YapsWorldSnapshot {
     Objects.requireNonNull(imuSample, "imuSample must not be null");
     Objects.requireNonNull(robotPoseBlueOrigin, "robotPoseBlueOrigin must not be null");
     Objects.requireNonNull(robotPoseCenterOrigin, "robotPoseCenterOrigin must not be null");
     Objects.requireNonNull(activeProjectiles, "activeProjectiles must not be null");
     activeProjectiles = List.copyOf(activeProjectiles);
+    robotComponentPoses = List.copyOf(robotComponentPoses);
   }
 
   /**
@@ -83,7 +87,8 @@ public record YapsWorldSnapshot(
         activeProjectiles,
         activeContactCount,
         mujocoNativeActive,
-        YapsWorld.BUILT_IN_ORIGIN_HEIGHT_METERS);
+        YapsWorld.BUILT_IN_ORIGIN_HEIGHT_METERS,
+        List.of());
   }
 
   /**

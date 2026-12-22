@@ -35,6 +35,35 @@ public final class AdvantageScopePoseBridge {
     public double[] toDoubleArray() {
       return new double[] {xMeters, yMeters, zMeters, qw, qx, qy, qz};
     }
+
+    /**
+     * Expresses this pose in the frame of another pose.
+     *
+     * @param reference pose of the new frame, given in the same frame as this pose
+     * @return this pose as seen from {@code reference}
+     */
+    public TelemetryPose relativeTo(final TelemetryPose reference) {
+      Objects.requireNonNull(reference, "reference must not be null");
+      double w = reference.qw;
+      double x = -reference.qx;
+      double y = -reference.qy;
+      double z = -reference.qz;
+      double dx = xMeters - reference.xMeters;
+      double dy = yMeters - reference.yMeters;
+      double dz = zMeters - reference.zMeters;
+      // Rotate d by the inverse reference q = (w, u): d + w * t + u x t with t = 2 * u x d.
+      double tx = 2.0 * (y * dz - z * dy);
+      double ty = 2.0 * (z * dx - x * dz);
+      double tz = 2.0 * (x * dy - y * dx);
+      return new TelemetryPose(
+          dx + w * tx + y * tz - z * ty,
+          dy + w * ty + z * tx - x * tz,
+          dz + w * tz + x * ty - y * tx,
+          w * qw - x * qx - y * qy - z * qz,
+          w * qx + x * qw + y * qz - z * qy,
+          w * qy - x * qz + y * qw + z * qx,
+          w * qz + x * qy - y * qx + z * qw);
+    }
   }
 
   /**
