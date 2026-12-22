@@ -236,6 +236,10 @@ public final class YapsWorld implements AutoCloseable {
    * Commands a world-frame holonomic swerve chassis velocity target (NWU) tracked through the
    * traction-limited MuJoCo wrench and coupled electrical/thermal motor model.
    *
+   * <p>This puts the primary robot in velocity mode. The modules steer themselves, and module
+   * voltages and angles have no effect until {@link #setDriveModuleVoltages} or {@link
+   * #setDriveModuleInputs} is called. See {@link #setDriveModuleInputs} for all the rules.
+   *
    * @param vxWorldMps target world-frame +X velocity in m/s
    * @param vyWorldMps target world-frame +Y velocity in m/s
    * @param omegaRadPerSec target yaw angular velocity in rad/s (CCW positive)
@@ -593,24 +597,167 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /**
-   * Sets the commanded voltage for all four swerve drive modules (FL, FR, BL, BR).
+   * Drives the primary robot with a voltage and a steering angle for each swerve module.
+   *
+   * <p>Angles are in the robot frame: 0 points forward (+X), +pi/2 points left (+Y). Modules turn
+   * to their angle at once. Voltages and angles hold until they are changed.
+   *
+   * <p>The primary robot is either in velocity mode or in voltage mode, and the last call decides:
+   *
+   * <ul>
+   *   <li>{@link #setHolonomicDriveTarget} selects velocity mode. YAPS steers the modules itself
+   *       and ignores module voltages and angles, but remembers them.
+   *   <li>This method and {@link #setDriveModuleVoltages} select voltage mode and drop the velocity
+   *       target. A new world starts in voltage mode with 0 V and all modules at 0 rad.
+   *   <li>{@link #setDriveModuleAngles} and registered {@link HardwareSimulationAdapter}s never
+   *       change the mode. Their values are used while voltage mode is active.
+   * </ul>
+   *
+   * <p>Once a registered adapter has sent a voltage other than zero, it sets the voltage of its
+   * module at every 1 kHz substep and replaces the value given here.
+   *
+   * <p>Steered wheels resist sliding sideways as far as their grip allows. This starts with the
+   * first angle other than 0 rad. A robot whose modules were never turned keeps the simpler
+   * straight-ahead model, in which only rolling losses slow a sideways slide.
    *
    * @param frontLeftVolts front-left drive motor voltage
    * @param frontRightVolts front-right drive motor voltage
    * @param backLeftVolts back-left drive motor voltage
    * @param backRightVolts back-right drive motor voltage
+   * @param frontLeftSteerRad front-left module angle in radians
+   * @param frontRightSteerRad front-right module angle in radians
+   * @param backLeftSteerRad back-left module angle in radians
+   * @param backRightSteerRad back-right module angle in radians
+   * @throws IllegalArgumentException if a value is not finite; nothing changes in that case
+   */
+  public void setDriveModuleInputs(
+      final double frontLeftVolts,
+      final double frontRightVolts,
+      final double backLeftVolts,
+      final double backRightVolts,
+      final double frontLeftSteerRad,
+      final double frontRightSteerRad,
+      final double backLeftSteerRad,
+      final double backRightSteerRad) {
+    requireFiniteVoltages(frontLeftVolts, frontRightVolts, backLeftVolts, backRightVolts);
+    setDriveModuleAngles(
+        frontLeftSteerRad, frontRightSteerRad, backLeftSteerRad, backRightSteerRad);
+    setDriveModuleVoltages(frontLeftVolts, frontRightVolts, backLeftVolts, backRightVolts);
+  }
+
+  /**
+   * Points the four swerve modules of the primary robot without changing their voltages.
+   *
+   * <p>Call this once per robot period when registered {@link HardwareSimulationAdapter}s supply
+   * the voltages. It does not leave velocity mode; see {@link #setDriveModuleInputs}.
+   *
+   * @param frontLeftSteerRad front-left module angle in radians, 0 forward and +pi/2 left
+   * @param frontRightSteerRad front-right module angle in radians
+   * @param backLeftSteerRad back-left module angle in radians
+   * @param backRightSteerRad back-right module angle in radians
+   * @throws IllegalArgumentException if an angle is not finite; nothing changes in that case
+   */
+  public void setDriveModuleAngles(
+      final double frontLeftSteerRad,
+      final double frontRightSteerRad,
+      final double backLeftSteerRad,
+      final double backRightSteerRad) {
+    requireFinite(frontLeftSteerRad, "frontLeftSteerRad");
+    requireFinite(frontRightSteerRad, "frontRightSteerRad");
+    requireFinite(backLeftSteerRad, "backLeftSteerRad");
+    requireFinite(backRightSteerRad, "backRightSteerRad");
+    SwerveDriveModel drive = drives[0];
+    drive.setModuleAngle(0, frontLeftSteerRad);
+    drive.setModuleAngle(1, frontRightSteerRad);
+    drive.setModuleAngle(2, backLeftSteerRad);
+    drive.setModuleAngle(3, backRightSteerRad);
+  }
+
+  /**
+   * Sets the commanded voltage for all four swerve drive modules (FL, FR, BL, BR).
+   *
+   * <p>The modules keep their latest angles, which are 0 rad (straight ahead) until {@link
+   * #setDriveModuleAngles} or {@link #setDriveModuleInputs} changes them. This selects voltage
+   * mode; see {@link #setDriveModuleInputs}.
+   *
+   * @param frontLeftVolts front-left drive motor voltage
+   * @param frontRightVolts front-right drive motor voltage
+   * @param backLeftVolts back-left drive motor voltage
+   * @param backRightVolts back-right drive motor voltage
+   * @throws IllegalArgumentException if a voltage is not finite; nothing changes in that case
    */
   public void setDriveModuleVoltages(
       final double frontLeftVolts,
       final double frontRightVolts,
       final double backLeftVolts,
       final double backRightVolts) {
+    requireFiniteVoltages(frontLeftVolts, frontRightVolts, backLeftVolts, backRightVolts);
     SwerveDriveModel drive = drives[0];
     drive.useOpenLoopVoltage();
-    drive.setVoltage(0, requireFinite(frontLeftVolts, "frontLeftVolts"));
-    drive.setVoltage(1, requireFinite(frontRightVolts, "frontRightVolts"));
-    drive.setVoltage(2, requireFinite(backLeftVolts, "backLeftVolts"));
-    drive.setVoltage(3, requireFinite(backRightVolts, "backRightVolts"));
+    drive.setVoltage(0, frontLeftVolts);
+    drive.setVoltage(1, frontRightVolts);
+    drive.setVoltage(2, backLeftVolts);
+    drive.setVoltage(3, backRightVolts);
+  }
+
+  private static void requireFiniteVoltages(
+      final double frontLeftVolts,
+      final double frontRightVolts,
+      final double backLeftVolts,
+      final double backRightVolts) {
+    requireFinite(frontLeftVolts, "frontLeftVolts");
+    requireFinite(frontRightVolts, "frontRightVolts");
+    requireFinite(backLeftVolts, "backLeftVolts");
+    requireFinite(backRightVolts, "backRightVolts");
+  }
+
+  /**
+   * Returns the drive rotor position of one swerve module of the primary robot.
+   *
+   * @param moduleIndex 0 front left, 1 front right, 2 back left, 3 back right
+   * @return continuous rotor position before the gearbox in radians
+   */
+  public double driveModuleRotorPositionRadians(final int moduleIndex) {
+    return drives[0].rotorPosition(requireModuleIndex(moduleIndex));
+  }
+
+  /**
+   * Returns the drive rotor velocity of one swerve module of the primary robot.
+   *
+   * @param moduleIndex 0 front left, 1 front right, 2 back left, 3 back right
+   * @return rotor velocity before the gearbox in rad/s
+   */
+  public double driveModuleRotorVelocityRadPerSec(final int moduleIndex) {
+    return drives[0].rotorVelocity(requireModuleIndex(moduleIndex));
+  }
+
+  /**
+   * Returns the drive motor stator current of one swerve module of the primary robot.
+   *
+   * @param moduleIndex 0 front left, 1 front right, 2 back left, 3 back right
+   * @return stator current in amps, with the sign of the motor torque
+   */
+  public double driveModuleStatorCurrentAmps(final int moduleIndex) {
+    return drives[0].statorCurrentAmps(requireModuleIndex(moduleIndex));
+  }
+
+  /**
+   * Returns the simulated time since this world was created.
+   *
+   * @return simulated time in seconds
+   */
+  public double simulationTimeSeconds() {
+    return scheduler.simulatedTimeSeconds();
+  }
+
+  /**
+   * Returns the adapters registered with {@code withHardwareAdapter(...)}, in registration order.
+   * The first four belong to the front left, front right, back left and back right modules.
+   *
+   * @return immutable list of adapters
+   */
+  public List<HardwareSimulationAdapter> hardwareAdapters() {
+    return config.adapters();
   }
 
   /**
@@ -880,6 +1027,7 @@ public final class YapsWorld implements AutoCloseable {
           drives[0].rotorPosition(module),
           drives[0].rotorVelocity(module),
           lastBusVoltageVolts,
+          drives[0].statorCurrentAmps(module),
           simTimeSeconds);
     }
   }
@@ -901,6 +1049,13 @@ public final class YapsWorld implements AutoCloseable {
       throw new IllegalArgumentException(
           "robotIndex out of bounds: " + index + " (robotCount=" + robotCount + ")");
     }
+  }
+
+  private static int requireModuleIndex(final int moduleIndex) {
+    if (moduleIndex < 0 || moduleIndex >= DRIVE_MODULES) {
+      throw new IllegalArgumentException("moduleIndex must be in [0, 3]: " + moduleIndex);
+    }
+    return moduleIndex;
   }
 
   /**

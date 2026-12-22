@@ -84,14 +84,12 @@ public final class YassSwerveSimRunner implements AutoCloseable {
 {% endtab %}
 
 {% tab title="Phoenix 6" %}
-{% hint style="warning" %}
-**Straight ahead only.** Voltage mode keeps all four wheels at 0 degrees, so this robot drives forward and backward but cannot strafe or steer. Use the **YASS / Holonomic** tab for full swerve until YAPS accepts steering angles for all four modules.
-{% endhint %}
-
 ```java
 package first.robot.sim;
 
 import com.ctre.phoenix6.sim.TalonFXSimState;
+import java.util.function.Supplier;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.networktables.NetworkTableInstance;
 import yaps.adapters.wpilib.WpilibMotorControllerAdapter;
 import yaps.adapters.wpilib.YapsAdvantageScopeTelemetry;
@@ -105,12 +103,15 @@ import yaps.core.runtime.YapsWorldSnapshot;
 public final class PhoenixSwerveSimRunner implements AutoCloseable {
   private final YapsWorld world;
   private final YapsAdvantageScopeTelemetry telemetry;
+  private final Supplier<SwerveModuleVelocity[]> modules;
 
   public PhoenixSwerveSimRunner(
       final TalonFXSimState fl,
       final TalonFXSimState fr,
       final TalonFXSimState bl,
-      final TalonFXSimState br) {
+      final TalonFXSimState br,
+      final Supplier<SwerveModuleVelocity[]> modules) {
+    this.modules = modules;
     RobotSimulationConfig config =
         RobotSimulationConfig.builder()
             .withPhoenixSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
@@ -145,6 +146,13 @@ public final class PhoenixSwerveSimRunner implements AutoCloseable {
   }
 
   public YapsWorldSnapshot simulationPeriodic() {
+    // Same order as the adapters: front left, front right, back left, back right.
+    SwerveModuleVelocity[] latest = modules.get();
+    world.setDriveModuleAngles(
+        latest[0].angle.getRadians(),
+        latest[1].angle.getRadians(),
+        latest[2].angle.getRadians(),
+        latest[3].angle.getRadians());
     YapsWorldSnapshot snapshot = world.stepRobotPeriod();
     telemetry.publish(snapshot);
     return snapshot;
@@ -160,14 +168,12 @@ public final class PhoenixSwerveSimRunner implements AutoCloseable {
 {% endtab %}
 
 {% tab title="REVLib" %}
-{% hint style="warning" %}
-**Straight ahead only.** Voltage mode keeps all four wheels at 0 degrees, so this robot drives forward and backward but cannot strafe or steer. Use the **YASS / Holonomic** tab for full swerve until YAPS accepts steering angles for all four modules.
-{% endhint %}
-
 ```java
 package first.robot.sim;
 
 import com.revrobotics.sim.SparkMaxSim;
+import java.util.function.Supplier;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.networktables.NetworkTableInstance;
 import yaps.adapters.wpilib.WpilibMotorControllerAdapter;
 import yaps.adapters.wpilib.YapsAdvantageScopeTelemetry;
@@ -184,12 +190,15 @@ public final class RevSwerveSimRunner implements AutoCloseable {
 
   private final YapsWorld world;
   private final YapsAdvantageScopeTelemetry telemetry;
+  private final Supplier<SwerveModuleVelocity[]> modules;
 
   public RevSwerveSimRunner(
       final SparkMaxSim fl,
       final SparkMaxSim fr,
       final SparkMaxSim bl,
-      final SparkMaxSim br) {
+      final SparkMaxSim br,
+      final Supplier<SwerveModuleVelocity[]> modules) {
+    this.modules = modules;
     RobotSimulationConfig config =
         RobotSimulationConfig.builder()
             .withRevSwerve(SwerveWheelPreset.ANDYMARK_HIGRIP, 52.0, 0.56)
@@ -225,6 +234,13 @@ public final class RevSwerveSimRunner implements AutoCloseable {
   }
 
   public YapsWorldSnapshot simulationPeriodic() {
+    // Same order as the adapters: front left, front right, back left, back right.
+    SwerveModuleVelocity[] latest = modules.get();
+    world.setDriveModuleAngles(
+        latest[0].angle.getRadians(),
+        latest[1].angle.getRadians(),
+        latest[2].angle.getRadians(),
+        latest[3].angle.getRadians());
     YapsWorldSnapshot snapshot = world.stepRobotPeriod();
     telemetry.publish(snapshot);
     return snapshot;
@@ -242,7 +258,14 @@ public final class RevSwerveSimRunner implements AutoCloseable {
 
 In the Phoenix 6 and REVLib tabs, `YapsWorld` reads each registered adapter's voltage at 1 kHz. It sends rotor position, rotor velocity and bus voltage back at 250 Hz. Don't call `setHolonomicDriveTarget(...)` on the same world, because it switches voltage mode off.
 
-**Check it:** In simulation, `snapshot.mujocoNativeActive()` returns `true` when the native library is present on your machine. In the vendor tabs, the simulated drive encoders count up when you command a positive voltage.
+The `modules` supplier steers the robot. YAPS simulates the drive motors but not the steering motors, so choose the angles that fit your project:
+
+* **You simulate the steering motors**: pass the measured module angles.
+* **You don't**: pass the target angles your code sends to the modules. The simulated wheels turn to them at once.
+
+If your code calls `optimize(...)`, pass the angles from after that call. Otherwise a reversed module pushes the wrong way.
+
+**Check it:** In simulation, `snapshot.mujocoNativeActive()` returns `true` when the native library is present on your machine. In the vendor tabs, the simulated drive encoders count up when you command a positive voltage. With all modules at 90 degrees, the robot moves to its left.
 {% endstep %}
 
 {% step %}
@@ -258,4 +281,5 @@ Call `simulationPeriodic()` (or `step(...)`) every 20 ms robot tick, connect Adv
 
 * **Odometry resets do not move the 3D physics chassis**: Call `world.setRobotPose(xMeters, yMeters, yawRad)` (or [`YapsMeasureAdapter.setRobotPose(...)`](../../api-reference/runtime-and-adapters.md)) whenever robot code resets odometry beyond your pose-sync threshold. This keeps the robot's current velocity.
 * **The robot moves but the drive encoders stay at zero**: Register all four adapters with `.withHardwareAdapter(...)` before `.build()`, in the order front left, front right, back left, back right.
+* **The robot drives forward but never sideways**: Call `world.setDriveModuleAngles(...)` before every `stepRobotPeriod()`. If you already do, log the angles. Measured angles stay at zero when nothing simulates the steering motors, so pass target angles instead.
 * **Robot appears shifted by half a field**: Use `RobotPoseBlueOrigin` (`withBlueOriginCompact`) for Blue-origin season fields (such as 2026 REBUILT), or `RobotPose` (`withCenterOriginCompact`) for WPILib 2027 Center/Red Evergreen fields.
