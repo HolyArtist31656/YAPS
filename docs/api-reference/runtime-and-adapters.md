@@ -23,11 +23,28 @@ Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.native
 * **`latestImuSample()`** (`BodyFrameImuModel.ImuSample`): Returns the IMU sample of the latest 1 kHz substep. Call it from a `HardwareSimulationAdapter` to read the IMU faster than 50 Hz.
 * **`setHolonomicDriveTarget(double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Tracks world-frame chassis speeds. Each wheel is limited by its grip, its motor and its current limits, and pushes only while it touches the ground.
 * **`setRobotHolonomicDriveTarget(int robotIndex, double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Commands holonomic velocity for robot `0..robotCount - 1` (NPC robots too).
-* **`setDriveModuleVoltages(double frontLeftVolts, double frontRightVolts, double backLeftVolts, double backRightVolts)`** (`void`): Applies module voltages to the primary robot, with all wheels pointing straight ahead.
+* **`setDriveModuleInputs(double frontLeftVolts, double frontRightVolts, double backLeftVolts, double backRightVolts, double frontLeftSteerRad, double frontRightSteerRad, double backLeftSteerRad, double backRightSteerRad)`** (`void`): Drives the primary robot with a voltage and an angle per module. Angles are robot-relative: `0` is forward and `+pi/2` is left.
+* **`setDriveModuleAngles(double frontLeftSteerRad, double frontRightSteerRad, double backLeftSteerRad, double backRightSteerRad)`** (`void`): Points the modules without changing their voltages. Call it every robot period when registered adapters supply the voltages.
+* **`setDriveModuleVoltages(double frontLeftVolts, double frontRightVolts, double backLeftVolts, double backRightVolts)`** (`void`): Sets the module voltages and keeps the latest angles, which start at `0`.
+* **`driveModuleRotorPositionRadians(int moduleIndex)`** / **`driveModuleRotorVelocityRadPerSec(int moduleIndex)`** / **`driveModuleStatorCurrentAmps(int moduleIndex)`** (`double`): Drive motor state of one module, before the gearbox. The index is `0` front left, `1` front right, `2` back left, `3` back right.
+* **`simulationTimeSeconds()`** (`double`): Simulated time since the world was created.
+* **`hardwareAdapters()`** (`List<HardwareSimulationAdapter>`): Adapters registered with [`withHardwareAdapter(...)`](config-and-verification.md#builder-methods), in order.
 * **`setRobotPose(double xMeters, double yMeters, double yawRad)`** (`void`): Moves the primary robot in Blue-origin NWU coordinates and **keeps its current linear and angular velocity**. Use it to resync a moving robot with odometry.
 * **`setRobotPose(double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): Moves the primary robot to a 3D pose. Pass `true` to stop it, or `false` to keep its velocity.
 * **`setRobotPose(int robotIndex, double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): Same as above for robot `0..robotCount - 1`.
 * **`isBrownedOut()`** (`boolean`): Returns `true` when battery voltage dropped to or below `brownoutVoltageVolts` on the latest step.
+
+### Velocity mode and voltage mode
+
+The primary robot is in one of two modes. The last call decides:
+
+* **Velocity mode**: selected by `setHolonomicDriveTarget(...)`. YAPS steers the modules. It ignores module voltages and angles, but remembers them.
+* **Voltage mode**: selected by `setDriveModuleInputs(...)` or `setDriveModuleVoltages(...)`. This drops the velocity target. A new world starts here, with `0 V` and all modules at `0 rad`.
+* **No change**: `setDriveModuleAngles(...)` and registered adapters never switch the mode.
+
+Once a registered adapter has sent a voltage other than zero, it sets the voltage of its module 1000 times per second and replaces the value from these methods.
+
+Modules turn to their angle at once. Steered wheels resist sliding sideways, up to the grip of the tire. This starts with the first angle other than `0`. If you never steer, the robot keeps the simpler straight-ahead model, in which only rolling losses slow a sideways slide.
 
 ### Custom robots
 
@@ -114,9 +131,24 @@ Most programs use `YapsWorld` instead. Two ways to read a body:
 
 ## `WpilibSwerveSimBridge`, `WpilibMotorControllerAdapter`, and `YapsNativeLoader`
 
-* **`WpilibMotorControllerAdapter(String adapterName, DoubleSupplier voltageCommandSupplier, RotorStateConsumer stateConsumer)`**: Bridges vendor motor voltage commands to `(posRad, velRadPerSec, busVolts, simTimeSec)` state updates.
-* **`WpilibSwerveSimBridge(YapsWorld world, WpilibMotorControllerAdapter fl, WpilibMotorControllerAdapter fr, WpilibMotorControllerAdapter bl, WpilibMotorControllerAdapter br, DoubleConsumer busVoltageConsumer, Consumer<double[]> advantageScopePoseConsumer)`**: Coordinates 4 drive module adapters; call **`update()`** each 20 ms tick to advance physics and receive the `YapsWorldSnapshot`. It reads each adapter once per tick and sends no rotor state back. For rotor feedback, register the adapters with [`withHardwareAdapter(...)`](config-and-verification.md#builder-methods) instead and call `world.stepRobotPeriod()`.
+* **`WpilibMotorControllerAdapter(String adapterName, DoubleSupplier voltageCommandSupplier, RotorStateConsumer stateConsumer)`**: Bridges vendor motor voltage commands to `(posRad, velRadPerSec, busVolts, simTimeSec)` state updates. A callback with five parameters, `(posRad, velRadPerSec, busVolts, statorAmps, simTimeSec)`, also gets the stator current.
+* **`WpilibSwerveSimBridge(YapsWorld world, WpilibMotorControllerAdapter frontLeft, WpilibMotorControllerAdapter frontRight, WpilibMotorControllerAdapter backLeft, WpilibMotorControllerAdapter backRight, DoubleConsumer busVoltageConsumer, Consumer<double[]> advantageScopePoseConsumer)`**: Connects four drive motors to the primary robot.
+  * **`update()`** (`YapsWorldSnapshot`): Call it every 20 ms. It reads the voltages and angles, steps the world, and sends each adapter the rotor state of its own module.
+  * **`withModuleAngles(Supplier<Rotation2d> frontLeftAngle, Supplier<Rotation2d> frontRightAngle, Supplier<Rotation2d> backLeftAngle, Supplier<Rotation2d> backRightAngle)`** (`WpilibSwerveSimBridge`): Reads these module angles at every `update()`.
+  * **`setModuleAngles(Rotation2d frontLeftAngle, Rotation2d frontRightAngle, Rotation2d backLeftAngle, Rotation2d backRightAngle)`** (`void`): Points the modules until the next call. Suppliers from `withModuleAngles(...)` win if you use both.
 * **`YapsNativeLoader.resolveLibraryPath()`** (`Optional<Path>`): Resolves `libyaps_native.so`, `libyaps_native.dylib`, or `yaps_native.dll` from `-Dyaps.native.library`, `YAPS_NATIVE_LIBRARY`, or `java.library.path`.
+
+The bridge updates its adapters at 50 Hz. If you also register them with [`withHardwareAdapter(...)`](config-and-verification.md#builder-methods), `YapsWorld` updates them at 250 Hz and the bridge does not repeat it. Register them in the order front left, front right, back left, back right, before any other adapter. The bridge throws an `IllegalArgumentException` if the order is different.
+
+```java
+WpilibSwerveSimBridge bridge =
+    new WpilibSwerveSimBridge(world, fl, fr, bl, br, volts -> {}, pose -> {})
+        .withModuleAngles(
+            () -> modules[0].angle, () -> modules[1].angle,
+            () -> modules[2].angle, () -> modules[3].angle);
+```
+
+Here `modules` is your `SwerveModuleVelocity[]` with the latest angle of each module.
 
 ## Maven and 4-OS `jniDependencies`
 

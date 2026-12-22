@@ -4,10 +4,13 @@ Complete build and verification record across Phases 0 through 6 and Waves 1 thr
 
 ## Upcoming changes
 
-Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`.
+Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, unless you steer the modules in voltage mode, which is new.
 
 ### Added
 
+* Voltage-driven swerve can steer. `setDriveModuleInputs(...)` takes a voltage and an angle per module, and `setDriveModuleAngles(...)` steers robots whose voltages come from registered adapters. Before, all wheels pointed straight ahead.
+* `WpilibSwerveSimBridge` accepts module angles through `withModuleAngles(...)` and `setModuleAngles(...)`.
+* Hardware adapters can read the stator current of their module.
 * Custom robots: `YapsWorld.create(config, nativeLibraryPath, robot)` loads a robot from its own MJCF file.
 * Gradle wrapper for Gradle 9.4.1. Contributors can run `./gradlew` without installing Gradle.
 * A CI check for the docs and `YAPS.json`: `scripts/check-docs-and-vendordep.sh`.
@@ -15,6 +18,7 @@ Not released yet. Simulation results for the built-in chassis are the same as in
 
 ### Fixed
 
+* `WpilibSwerveSimBridge` sends rotor position, rotor velocity, bus voltage and simulation time to all four adapters. Before, encoders stayed at zero unless you also registered the adapters. It throws an exception if they are registered in a different module order.
 * `YAPS.json` uses the WPILib 2027 key `wpilibYear` with the value `2027_alpha7`. It used `frcYear` before.
 * The Phoenix 6 and REVLib tutorial code registers its motor adapters, so simulated encoders move. The REVLib code also calls `iterate(...)`, without which the applied output stays at zero.
 * The REV examples set the 3 in wheel radius of `ANDYMARK_HIGRIP`. They simulated a 2 in radius before.

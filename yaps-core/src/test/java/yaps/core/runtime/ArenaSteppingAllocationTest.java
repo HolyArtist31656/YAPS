@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.management.ManagementFactory;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import yaps.core.config.RobotSimulationConfig;
@@ -23,6 +24,18 @@ final class ArenaSteppingAllocationTest {
 
   @Test
   void warmSubstepsAllocateOnlyThePublishedImuSample() {
+    assertWarmSubstepsAllocateOnlyTheImuSample(
+        world -> world.setHolonomicDriveTarget(1.5, 0.3, 1.0));
+  }
+
+  @Test
+  void steeredVoltageDriveAllocatesNothingMore() {
+    assertWarmSubstepsAllocateOnlyTheImuSample(
+        world -> world.setDriveModuleInputs(4.0, 5.0, 3.0, 4.0, 0.4, 0.6, 0.3, 0.5));
+  }
+
+  private static void assertWarmSubstepsAllocateOnlyTheImuSample(
+      final Consumer<YapsWorld> primaryRobotCommand) {
     Assumptions.assumeTrue(
         ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean,
         "This JVM does not report allocated bytes per thread");
@@ -37,7 +50,8 @@ final class ArenaSteppingAllocationTest {
             ArenaTestScenes.MASS,
             List.of(),
             ArenaTestScenes.rebuiltField())) {
-      for (int robot = 0; robot < 6; robot++) {
+      primaryRobotCommand.accept(world);
+      for (int robot = 1; robot < 6; robot++) {
         world.setRobotHolonomicDriveTarget(robot, robot < 3 ? 1.5 : -1.5, 0.3, 1.0);
       }
       // Compilation happens at an unknown time, so keep the best window instead of a fixed warm-up.

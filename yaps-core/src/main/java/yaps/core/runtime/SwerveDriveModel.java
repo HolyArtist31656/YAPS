@@ -22,6 +22,9 @@ import yaps.core.sensors.BodyFrameImuModel;
  * heading by what the motor can deliver. The four forces act at the contact points, so together
  * they also give the pitch, roll and yaw torque about the point where MuJoCo applies the wrench.
  *
+ * <p>With velocity control the modules steer themselves along the target. With voltage control they
+ * point where {@link #setModuleAngle} says.
+ *
  * <p>Simplifications: modules steer instantly, wheels are held at the edge of grip rather than
  * spinning freely, and the wheelbase equals the track width. Forces stay horizontal on ramps.
  */
@@ -36,6 +39,12 @@ final class SwerveDriveModel {
   private static final double ROLLING_LOSS = 18.0;
   private static final double YAW_LOSS = 8.0;
   private static final double OPEN_LOOP_YAW_LOSS = 12.0;
+
+  /**
+   * Time constant with which a steered wheel stops the robot from sliding sideways, as long as the
+   * tire has grip. Long enough for the 1 ms and 2 ms physics steps, short next to a robot period.
+   */
+  private static final double SIDEWAYS_STOP_SECONDS = 0.02;
 
   /** A wheel grips fully up to the first clearance and not at all from the second. */
   private static final double FULL_GRIP_CLEARANCE_METERS = 0.005;
@@ -55,6 +64,7 @@ final class SwerveDriveModel {
   private final double freeCurrentAmps;
   private final double ambientCelsius;
   private final double yawLeverSquaredSum;
+  private final double sidewaysGain;
   private final double[] wheelX = new double[WHEELS];
   private final double[] wheelY = new double[WHEELS];
 
@@ -68,7 +78,18 @@ final class SwerveDriveModel {
   private final double[] headingY = new double[WHEELS];
   private final double[] rotorPositions = new double[WHEELS];
   private final double[] rotorVelocities = new double[WHEELS];
+  private final double[] statorCurrents = new double[WHEELS];
   private final double[] volts = new double[WHEELS];
+
+  // Module directions for voltage control, in the robot frame.
+  private final double[] moduleCos = new double[WHEELS];
+  private final double[] moduleSin = new double[WHEELS];
+
+  /**
+   * Whether any module was ever turned away from straight ahead. Until then voltage control gives
+   * exactly the results it gave before modules could steer, without sideways grip.
+   */
+  private boolean modulesSteered;
 
   private boolean velocityControl;
   private double targetVx;
@@ -109,9 +130,11 @@ final class SwerveDriveModel {
       wheelX[i] = half * forward[i];
       wheelY[i] = half * left[i];
       headingX[i] = 1.0;
+      moduleCos[i] = 1.0;
     }
     yawLeverSquaredSum = WHEELS * 2.0 * half * half;
     this.chassis = chassis;
+    sidewaysGain = chassis.massKilograms() / (WHEELS * SIDEWAYS_STOP_SECONDS);
     weightTransfer =
         new WeightTransferModel(
             chassis.massKilograms(),
@@ -147,7 +170,7 @@ final class SwerveDriveModel {
     targetOmega = omega;
   }
 
-  /** Drives all wheels straight ahead with the voltages of {@link #setVoltage}. */
+  /** Drives with the voltages of {@link #setVoltage} along the {@link #setModuleAngle} angles. */
   void useOpenLoopVoltage() {
     velocityControl = false;
   }
@@ -156,11 +179,24 @@ final class SwerveDriveModel {
     volts[wheel] = voltage;
   }
 
+  /**
+   * Points a module for voltage control. Velocity control ignores this angle.
+   *
+   * @param wheel module index
+   * @param radians angle from robot forward, positive toward robot left
+   */
+  void setModuleAngle(final int wheel, final double radians) {
+    moduleCos[wheel] = Math.cos(radians);
+    moduleSin[wheel] = Math.sin(radians);
+    modulesSteered |= radians != 0.0;
+  }
+
   /** Forgets the load transfer after a teleport to rest. */
   void clearMotion() {
     previousForward = 0.0;
     previousLeft = 0.0;
     Arrays.fill(rotorVelocities, 0.0);
+    Arrays.fill(statorCurrents, 0.0);
   }
 
   /**
@@ -239,8 +275,8 @@ final class SwerveDriveModel {
       if (velocityControl) {
         steer(i, targetForward - targetOmega * armLeft, targetLeft + targetOmega * armForward);
       } else {
-        headingX[i] = 1.0;
-        headingY[i] = 0.0;
+        headingX[i] = moduleCos[i];
+        headingY[i] = moduleSin[i];
       }
       double hx = headingX[i];
       double hy = headingY[i];
@@ -282,6 +318,10 @@ final class SwerveDriveModel {
                 outputScale,
                 dtSeconds);
       } else {
+        if (modulesSteered) {
+          double sidewaysSpeed = -(linearForward + spinForward) * hy + (linearLeft + spinLeft) * hx;
+          demandAcross -= sidewaysGain * sidewaysSpeed;
+        }
         motorForce = applyVoltage(i, rotorVelocity, busVolts, outputScale, dtSeconds);
       }
       tire.limitToStaticGrip(load, motorForce + lossAlong, demandAcross, tireForce);
@@ -337,7 +377,7 @@ final class SwerveDriveModel {
     double amps = forceNewtons / forcePerNewtonMeter / torqueConstant + lossAmps;
     motors[wheel].stepTorqueCurrentFoc(
         amps * outputScale, busVolts, rotorVelocity, dtSeconds, motorState);
-    return recordMotor();
+    return recordMotor(wheel);
   }
 
   private double applyVoltage(
@@ -351,11 +391,12 @@ final class SwerveDriveModel {
     }
     motors[wheel].stepVoltage(
         volts[wheel] * outputScale, busVolts, rotorVelocity, dtSeconds, motorState);
-    return recordMotor();
+    return recordMotor(wheel);
   }
 
   /** Adds up the signed supply current and returns the force at the wheel rim. */
-  private double recordMotor() {
+  private double recordMotor(final int wheel) {
+    statorCurrents[wheel] = motorState.statorCurrentAmps();
     supplyCurrentAmps += motorState.supplyCurrentAmps();
     peakWindingCelsius = Math.max(peakWindingCelsius, motorState.windingTemperatureCelsius());
     return motorState.shaftTorqueNm() * forcePerNewtonMeter;
@@ -428,5 +469,9 @@ final class SwerveDriveModel {
 
   double rotorVelocity(final int wheel) {
     return rotorVelocities[wheel];
+  }
+
+  double statorCurrentAmps(final int wheel) {
+    return statorCurrents[wheel];
   }
 }
