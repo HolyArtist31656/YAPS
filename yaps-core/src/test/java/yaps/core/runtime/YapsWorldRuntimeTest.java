@@ -6,7 +6,6 @@ package yaps.core.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -15,6 +14,7 @@ import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.electrical.BrushlessMotorPreset;
+import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.sensors.BodyFrameImuPreset;
 import yaps.spi.HardwareSimulationAdapter;
 
@@ -99,10 +99,7 @@ final class YapsWorldRuntimeTest {
 
   @Test
   void liveMujocoWorldStepsNativeBridgeWhenLibraryPropertyIsConfigured() {
-    String libProp = System.getProperty("yaps.native.library");
-    if (libProp == null || libProp.isBlank() || !Files.exists(Path.of(libProp))) {
-      return;
-    }
+    Path nativeLib = NativeLibraryTestSupport.requireMujoco();
 
     RobotSimulationConfig config =
         RobotSimulationConfig.builder()
@@ -110,7 +107,7 @@ final class YapsWorldRuntimeTest {
             .withDeterministicSeed(2026L)
             .build();
 
-    try (YapsWorld world = YapsWorld.create(config, Path.of(libProp))) {
+    try (YapsWorld world = YapsWorld.create(config, nativeLib)) {
       world.setDriveModuleVoltages(4.0, 4.0, 4.0, 4.0);
       YapsWorldSnapshot snap = world.stepRobotPeriod();
       for (int i = 1; i < 10; i++) {
@@ -125,16 +122,13 @@ final class YapsWorldRuntimeTest {
 
   @Test
   void holonomicSwerveTracksVelocityAndStopsAtArenaPerimeterWallInLiveMujoco() {
-    String libProp = System.getProperty("yaps.native.library");
-    if (libProp == null || libProp.isBlank() || !Files.exists(Path.of(libProp))) {
-      return;
-    }
+    Path nativeLib = NativeLibraryTestSupport.requireMujoco();
     RobotSimulationConfig config =
         RobotSimulationConfig.builder()
             .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
             .withDeterministicSeed(2027L)
             .build();
-    try (YapsWorld world = YapsWorld.create(config, Path.of(libProp))) {
+    try (YapsWorld world = YapsWorld.create(config, nativeLib)) {
       world.setHolonomicDriveTarget(0.0, 4.0, 0.0);
       YapsWorldSnapshot snap = world.stepRobotPeriod();
       for (int i = 1; i < 120; i++) {

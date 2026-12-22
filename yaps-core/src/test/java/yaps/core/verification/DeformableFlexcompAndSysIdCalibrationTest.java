@@ -6,7 +6,6 @@ package yaps.core.verification;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,11 +14,10 @@ import org.junit.jupiter.api.Test;
 import yaps.core.config.SimulationWorldConfig;
 import yaps.core.gamepiece.DeformableGamePieceMjcfBuilder;
 import yaps.core.gamepiece.DeformableGamePieceMjcfBuilder.FoamMaterialPreset;
+import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.nativebridge.NativePhysicsBridge;
 
 final class DeformableFlexcompAndSysIdCalibrationTest {
-
-  private static final Path NATIVE_LIB = Path.of("../yaps-native/build/libyaps_native.so");
 
   @Test
   void flexcompDeformableGamePieceCompilesAndStepsStablyInMujoco() {
@@ -32,13 +30,11 @@ final class DeformableFlexcompAndSysIdCalibrationTest {
     assertTrue(mjcf.contains("<flexcomp name=\"foam_piece\""));
     assertTrue(mjcf.contains("<elasticity young="));
 
-    if (!Files.isRegularFile(NATIVE_LIB)) {
-      return;
-    }
+    Path nativeLib = NativeLibraryTestSupport.requireMujoco();
     SimulationWorldConfig cfg =
         new SimulationWorldConfig(
             SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED, 0.001, 2027L, 64, 16);
-    try (NativePhysicsBridge bridge = NativePhysicsBridge.open(NATIVE_LIB, cfg)) {
+    try (NativePhysicsBridge bridge = NativePhysicsBridge.open(nativeLib, cfg)) {
       bridge.loadMjcf(mjcf);
       int maxContacts = 0;
       for (int step = 0; step < 500; step++) {
