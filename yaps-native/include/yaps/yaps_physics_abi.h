@@ -121,6 +121,55 @@ typedef struct YapsStepStats {
   uint32_t constraint_buffer_full_warnings; /**< mjWARN_CNSTRFULL count since the MJCF load. */
 } YapsStepStats;
 
+/** Position and velocity of one slide (m, m/s) or hinge (rad, rad/s) joint (24 bytes). */
+typedef struct YapsJointState {
+  uint32_t joint_id;           /**< MuJoCo joint id, as used by yaps_world_object_name(). */
+  uint32_t reserved;           /**< Explicit padding to an 8-byte boundary; always 0. */
+  double position;             /**< Joint coordinate (qpos), including the MJCF joint ref. */
+  double velocity;
+} YapsJointState;
+
+/** Object counts of the loaded model (16 bytes). All are 0 when no model is loaded. */
+typedef struct YapsModelInfo {
+  uint32_t body_count;         /**< Dynamic bodies, which is every body except the world. */
+  uint32_t joint_count;        /**< All joints, including free and ball joints. */
+  uint32_t scalar_joint_count; /**< Slide and hinge joints, which YapsJointState reports. */
+  uint32_t actuator_count;
+} YapsModelInfo;
+
+/** Kinds of named model objects. */
+typedef enum YapsObjectKind {
+  YAPS_OBJECT_BODY = 0,        /**< Addressed by 0-based dynamic body index. */
+  YAPS_OBJECT_JOINT = 1,       /**< Addressed by joint id. */
+  YAPS_OBJECT_ACTUATOR = 2     /**< Addressed by actuator id. */
+} YapsObjectKind;
+
+/**
+ * Mass of a body and everything attached to it. Positions are in the frame of the body, in meters.
+ */
+typedef struct YapsMassProperties {
+  double total_mass_kg;
+  /** Common center of mass of the body and everything attached to it. */
+  double total_center_m[3];
+  /** Center of mass of the body alone, where yaps_world_set_body_wrench applies its force. */
+  double own_center_m[3];
+} YapsMassProperties;
+
+/** A robot to place in an arena (88 bytes). Strings are null-terminated UTF-8. */
+typedef struct YapsRobotPlacement {
+  const char* mjcf_xml;        /**< Complete MJCF document that contains the robot. */
+  const char* asset_directory; /**< Folder that relative mesh and texture paths start from, or NULL. */
+  const char* root_body;       /**< Name of the robot's root body. It needs a free joint. */
+  const char* name_prefix;     /**< Put in front of every name the robot brings along. */
+  double origin_x_m;           /**< World position of the root body frame, replacing the MJCF's. */
+  double origin_y_m;
+  double origin_z_m;
+  double wheel_offset_x_m;     /**< Wheel centers are at +/- this distance from the origin. */
+  double wheel_offset_y_m;
+  double wheel_center_z_m;     /**< Height of the wheel centers in the root body frame. */
+  double wheel_radius_m;
+} YapsRobotPlacement;
+
 /**
  * Returns 1 if this native library was compiled and linked with the MuJoCo physics kernel, or 0
  * if built in standalone ABI-stub mode.
@@ -147,6 +196,47 @@ YAPS_API YapsStatusCode yaps_world_create(const YapsWorldConfig* config, YapsWor
  * @return YAPS_STATUS_OK on success, or an error status code.
  */
 YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_xml);
+
+/**
+ * Loads an arena and places one robot from its own MJCF document in it.
+ *
+ * Only the root body, its descendants and what refers to them (actuators, equalities, contact
+ * exclusions, assets) are taken from the robot document. Its floor, lights and solver options are
+ * left out, and the arena's options apply. Four massless, frictionless spheres are added to the root
+ * body as wheels, because the drive forces assume that the chassis slides freely on the carpet.
+ *
+ * Success and failure behave as for yaps_world_load_mjcf().
+ *
+ * @param world      Valid world handle.
+ * @param arena_xml  Null-terminated UTF-8 MJCF XML string of the arena.
+ * @param robot      Robot document and placement.
+ * @return YAPS_STATUS_OK on success, or an error status code.
+ */
+YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot(
+    YapsWorld* world, const char* arena_xml, const YapsRobotPlacement* robot);
+
+/**
+ * Reads the object counts of the loaded model, for sizing buffers and looping over names.
+ */
+YAPS_API YapsStatusCode yaps_world_model_info(const YapsWorld* world, YapsModelInfo* out_info);
+
+/**
+ * Returns the MJCF name of a body, joint or actuator.
+ *
+ * Meant for building name tables once after a load, not for use in a control loop.
+ *
+ * @return Null-terminated name, or "" if the object is unnamed or does not exist. Never NULL. The
+ *     pointer stays valid until the next successful load or the world is destroyed.
+ */
+YAPS_API const char* yaps_world_object_name(
+    const YapsWorld* world, YapsObjectKind kind, uint32_t index);
+
+/**
+ * Reads the mass properties of a dynamic body and everything attached to it, at the current joint
+ * positions.
+ */
+YAPS_API YapsStatusCode yaps_world_mass_properties(
+    const YapsWorld* world, uint32_t body_index, YapsMassProperties* out_properties);
 
 /**
  * Destroys a physics world and releases all associated native memory. Safe to call with NULL.
@@ -230,9 +320,13 @@ YAPS_API YapsStatusCode yaps_world_set_body_velocity(
  * @param out_body_states Receives one state per dynamic body.
  * @param body_capacity   Length of out_body_states.
  * @param out_body_count  Receives the number of states written.
+ * @param out_joint_states Receives one state per slide or hinge joint, in joint id order, or NULL to
+ *     skip joints.
+ * @param joint_capacity  Length of out_joint_states.
  * @param out_stats       Optional diagnostics; written only on YAPS_STATUS_OK.
  * @return YAPS_STATUS_OK on success. YAPS_STATUS_CAPACITY_EXCEEDED if the model has more dynamic
- *     bodies than body_capacity; the world is then not advanced. YAPS_STATUS_SOLVER_DIVERGED, with
+ *     bodies than body_capacity, or more slide and hinge joints than joint_capacity when
+ *     out_joint_states is not NULL; the world is then not advanced. YAPS_STATUS_SOLVER_DIVERGED, with
  *     *out_body_count set to 0, if MuJoCo raised mjWARN_BADQPOS, mjWARN_BADQVEL or mjWARN_BADQACC;
  *     every later step fails the same way until yaps_world_load_mjcf() succeeds.
  */
@@ -244,6 +338,8 @@ YAPS_API YapsStatusCode yaps_world_step(
     YapsBodyState* out_body_states,
     uint32_t body_capacity,
     uint32_t* out_body_count,
+    YapsJointState* out_joint_states,
+    uint32_t joint_capacity,
     YapsStepStats* out_stats);
 
 /**
@@ -263,6 +359,21 @@ YAPS_API YapsStatusCode yaps_world_read_body_states(
     YapsBodyState* out_body_states,
     uint32_t body_capacity,
     uint32_t* out_body_count);
+
+/**
+ * Reads the current slide and hinge joint states without advancing time.
+ *
+ * @param world            Valid world handle.
+ * @param out_joint_states Receives one state per slide or hinge joint, in joint id order.
+ * @param joint_capacity   Length of out_joint_states.
+ * @param out_joint_count  Receives the number of states written.
+ * @return YAPS_STATUS_OK on success, or an error status code as for yaps_world_step().
+ */
+YAPS_API YapsStatusCode yaps_world_read_joint_states(
+    YapsWorld* world,
+    YapsJointState* out_joint_states,
+    uint32_t joint_capacity,
+    uint32_t* out_joint_count);
 
 /**
  * Describes why the most recent load, step or state read on this world failed.

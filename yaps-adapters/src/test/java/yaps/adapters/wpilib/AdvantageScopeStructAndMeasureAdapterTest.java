@@ -28,6 +28,7 @@ import yaps.core.config.RobotSimulationConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.runtime.YapsWorld;
 import yaps.core.runtime.YapsWorldSnapshot;
+import yaps.core.sensors.AdvantageScopePoseBridge;
 
 final class AdvantageScopeStructAndMeasureAdapterTest {
 
@@ -62,6 +63,20 @@ final class AdvantageScopeStructAndMeasureAdapterTest {
 
       assertEquals(0, YapsAdvantageScopeTelemetry.toProjectilePoses3d(snap).length);
     }
+  }
+
+  /** AdvantageScope draws a robot model with its origin on the carpet. */
+  @Test
+  void robotPoseIsPublishedAtTheCarpetForAnyOriginHeight() {
+    var pose = new AdvantageScopePoseBridge.TelemetryPose(1.0, 2.0, 0.30, 1.0, 0.0, 0.0, 0.0);
+    assertEquals(
+        0.15,
+        YapsAdvantageScopeTelemetry.toFloorAlignedRobotPose3d(
+                pose, YapsWorld.BUILT_IN_ORIGIN_HEIGHT_METERS)
+            .getZ(),
+        1e-9);
+    assertEquals(
+        0.30, YapsAdvantageScopeTelemetry.toFloorAlignedRobotPose3d(pose, 0.0).getZ(), 1e-9);
   }
 
   @Test

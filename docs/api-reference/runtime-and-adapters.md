@@ -9,6 +9,7 @@ Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.native
 ### World factories
 
 * **`create(RobotSimulationConfig config, Path nativeLibraryPath)`** (`YapsWorld`): Opens a live 1 kHz single-robot MuJoCo 4.1.0 world with perimeter walls.
+* **`create(RobotSimulationConfig config, Path nativeLibraryPath, RobotModel robot)`** (`YapsWorld`): Opens the same world with a custom robot in place of the built-in chassis. See [Custom robots](#custom-robots).
 * **`createMultiRobot(RobotSimulationConfig config, Path nativeLibraryPath, int robotCount)`** (`YapsWorld`): Opens a live multi-robot MuJoCo 4.1.0 arena (`1..6` colliding robots).
 * **`createArena(RobotSimulationConfig config, Path lib, int robotCount, int gamePieceCount, double radiusM, double massKg, List<ArenaObstacle> obstacles)`** (`YapsWorld`): Opens a 500 Hz multi-threaded MuJoCo arena with `robotCount` robots and a pool of `gamePieceCount` 3D spherical game pieces.
 * **`createArena(RobotSimulationConfig config, Path lib, int robotCount, int gamePieceCount, double radiusM, double massKg, List<ArenaObstacle> obstacles, ArenaFieldSpec fieldSpec)`** (`YapsWorld`): Opens a 500 Hz arena including compliant perimeter walls, 3D Bump ramps, hexagonal Hub funnels, and backstop nets from [`ArenaFieldSpec`](scene-and-compliant-arena.md).
@@ -27,6 +28,28 @@ Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.native
 * **`setRobotPose(double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): 3D primary-robot pose sync with optional velocity preservation.
 * **`setRobotPose(int robotIndex, double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): Synchronizes any arena robot's 3D pose in MuJoCo `qpos`.
 * **`isBrownedOut()`** (`boolean`): Returns `true` when battery voltage dropped to or below `brownoutVoltageVolts` on the latest step.
+
+### Custom robots
+
+`yaps.core.scene.RobotModel` wraps a robot's own MJCF document:
+
+```java
+RobotModel robot = RobotModel.fromMjcf(Path.of("robot.xml"), "robot"); // "robot" is the root body
+
+try (YapsWorld world = YapsWorld.create(config, nativeLib, robot)) {
+  world.setMotorCommand("elevator", 0.5);
+  world.stepRobotPeriod();
+  double height = world.jointPosition("j_elevator");
+}
+```
+
+* **`RobotModel.fromMjcf(Path mjcfFile, String rootBodyName)`** / **`fromMjcfString(String mjcfXml, Path assetDirectory, String rootBodyName)`** (`RobotModel`): Relative mesh paths start from the file's folder or `assetDirectory`. The root body needs a `<freejoint/>`. The document's floor, lights and solver options are ignored.
+* **`withOriginHeightMeters(double heightMeters)`** (`RobotModel`): Height of the root body's origin above the carpet. The default is `0.0`, which matches AdvantageScope models. The built-in chassis uses `0.15`.
+* **`setMotorCommand(String actuatorName, double value)`** (`void`): Sets MuJoCo `ctrl` for one actuator. It holds until changed and starts at `0`. The actuator type in the MJCF decides what the value means.
+* **`jointPosition(String jointName)`** / **`jointVelocity(String jointName)`** (`double`): State of a slide joint (m, m/s) or hinge joint (rad, rad/s) after the latest step.
+* **`motorNames()`** / **`jointNames()`** (`Set<String>`): Names as written in the MJCF.
+
+The world adds four massless, frictionless wheel spheres at the corners of a `trackWidthMeters` square. Give the CAD wheels `contype="0" conaffinity="0"`, or they drag on the carpet. Mass and center of mass come from the MJCF, so `chassisMassKilograms` and `centerOfMassHeightMeters` are not used. The grip of each wheel assumes that the center of mass stays at its starting height, centered between the wheels; tipping uses the real one. Mechanism motors do not draw battery current yet. A custom robot needs a native library with MuJoCo, and works in single-robot worlds without game pieces.
 
 ### Arena game pieces and compliant field queries
 
@@ -57,10 +80,11 @@ Immutable `record` returned by `YapsWorld.stepRobotPeriod()`:
 * **`activeProjectiles()`** (`List<ProjectileFlightState>`): Active analytical RK4 projectile states.
 * **`activeContactCount()`** (`int`): Active MuJoCo contact count (`0` in headless fallback mode).
 * **`mujocoNativeActive()`** (`boolean`): `true` when backed by the live MuJoCo 4.1.0 native bridge.
+* **`robotOriginHeightMeters()`** (`double`): Height of the robot pose above the carpet when the wheels touch it.
 
 ## `yaps.adapters.wpilib.YapsAdvantageScopeTelemetry`
 
-Structured WPILib `Pose3d.struct` and `Pose3d[].struct` NT4 publisher for AdvantageScope v27 (`AutoCloseable`). Automatically applies the `-0.150 m` wheel-bottom Z offset so robot CAD models sit flush on the carpet (`z = 0.0`).
+Structured WPILib `Pose3d.struct` and `Pose3d[].struct` NT4 publisher for AdvantageScope v27 (`AutoCloseable`). Automatically subtracts `robotOriginHeightMeters` (`0.150 m` for the built-in chassis) so robot CAD models sit flush on the carpet (`z = 0.0`).
 
 * **`create(NetworkTableInstance ntInstance, String tableName)`** (`YapsAdvantageScopeTelemetry`): Creates publishers under `tableName` (typically `"YAPS"`).
 * **`create(NetworkTable table)`** (`YapsAdvantageScopeTelemetry`): Creates publishers inside an existing `NetworkTable`.

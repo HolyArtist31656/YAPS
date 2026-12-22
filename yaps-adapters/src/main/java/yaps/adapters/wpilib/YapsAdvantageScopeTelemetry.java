@@ -26,8 +26,6 @@ import yaps.core.sensors.AdvantageScopePoseBridge;
  * YapsWorldSnapshot}.
  */
 public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
-  private static final double WHEEL_OFFSET_M = 0.150;
-
   private final StructPublisher<Pose3d> robotPoseCenterPub;
   private final StructPublisher<Pose3d> robotPoseBluePub;
   private final StructArrayPublisher<Pose3d> projectilesPub;
@@ -151,11 +149,15 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   public void publish(final YapsWorldSnapshot snapshot) {
     Objects.requireNonNull(snapshot, "snapshot must not be null");
     if (!blueOriginOnly) {
-      robotPoseCenterPub.set(toFloorAlignedRobotPose3d(snapshot.robotPoseCenterOrigin()));
+      robotPoseCenterPub.set(
+          toFloorAlignedRobotPose3d(
+              snapshot.robotPoseCenterOrigin(), snapshot.robotOriginHeightMeters()));
       projectilesPub.set(toCenterOriginProjectilePoses3d(snapshot));
     }
     if (!centerOriginOnly) {
-      robotPoseBluePub.set(toFloorAlignedRobotPose3d(snapshot.robotPoseBlueOrigin()));
+      robotPoseBluePub.set(
+          toFloorAlignedRobotPose3d(
+              snapshot.robotPoseBlueOrigin(), snapshot.robotOriginHeightMeters()));
       projectilesBluePub.set(toProjectilePoses3d(snapshot));
     }
     batteryVoltsPub.set(snapshot.batteryVoltageVolts());
@@ -227,12 +229,14 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   public void publishArena(final YapsWorld world, final YapsWorldSnapshot snapshot) {
     publish(snapshot);
     int tick = arenaPublishTick++;
+    double originHeight = world.robotOriginHeightMeters();
     if (!blueOriginOnly) {
       var allCenter = world.allRobotPosesCenterOrigin();
-      robotPosesCenterPub.set(toFloorAlignedRobotPose3dArray(allCenter));
+      robotPosesCenterPub.set(toFloorAlignedRobotPose3dArray(allCenter, originHeight));
       npcRobotPosesCenterPub.set(
           toFloorAlignedRobotPose3dArray(
-              allCenter.size() > 1 ? allCenter.subList(1, allCenter.size()) : List.of()));
+              allCenter.size() > 1 ? allCenter.subList(1, allCenter.size()) : List.of(),
+              originHeight));
       if (tick % gamePiecePublishStride == 0) {
         gamePiecesCenterPub.set(toPose3dArray(world.activeGamePiecePosesCenterOrigin()));
       }
@@ -262,11 +266,11 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     if (!centerOriginOnly) {
       var allBlue = world.allRobotPosesBlueOrigin();
       if (!blueOriginOnly) {
-        robotPosesBluePub.set(toFloorAlignedRobotPose3dArray(allBlue));
+        robotPosesBluePub.set(toFloorAlignedRobotPose3dArray(allBlue, originHeight));
       }
       npcRobotPosesBluePub.set(
           toFloorAlignedRobotPose3dArray(
-              allBlue.size() > 1 ? allBlue.subList(1, allBlue.size()) : List.of()));
+              allBlue.size() > 1 ? allBlue.subList(1, allBlue.size()) : List.of(), originHeight));
       if (tick % gamePiecePublishStride == 0) {
         gamePiecesBluePub.set(toPose3dArray(world.activeGamePiecePosesBlueOrigin()));
       }
@@ -334,17 +338,17 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     mujocoNativePub.close();
   }
 
-  private static Pose3d toFloorAlignedRobotPose3d(
-      final AdvantageScopePoseBridge.TelemetryPose pose) {
+  static Pose3d toFloorAlignedRobotPose3d(
+      final AdvantageScopePoseBridge.TelemetryPose pose, final double originHeightMeters) {
     Pose3d raw = toPose3d(pose);
-    return new Pose3d(raw.getX(), raw.getY(), raw.getZ() - WHEEL_OFFSET_M, raw.getRotation());
+    return new Pose3d(raw.getX(), raw.getY(), raw.getZ() - originHeightMeters, raw.getRotation());
   }
 
   private static Pose3d[] toFloorAlignedRobotPose3dArray(
-      final List<AdvantageScopePoseBridge.TelemetryPose> poses) {
+      final List<AdvantageScopePoseBridge.TelemetryPose> poses, final double originHeightMeters) {
     Pose3d[] out = new Pose3d[poses.size()];
     for (int i = 0; i < poses.size(); i++) {
-      out[i] = toFloorAlignedRobotPose3d(poses.get(i));
+      out[i] = toFloorAlignedRobotPose3d(poses.get(i), originHeightMeters);
     }
     return out;
   }
