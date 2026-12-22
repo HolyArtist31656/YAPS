@@ -37,6 +37,7 @@ jobs:
             zip_dir: windows/x86-64/shared
           - os: macos-15
             classifier: osxuniversal
+            cmake_args: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"'
             zip_dir: osx/universal/shared
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +73,7 @@ jobs:
       - name: Configure and Build Native Kernel
         shell: bash
         run: |
-          cmake -S yaps-native -B yaps-native/build             -DCMAKE_BUILD_TYPE=Release             -DYAPS_ENABLE_MUJOCO=ON             -DYAPS_MUJOCO_DIR="$PWD/third_party/mujoco"
+          cmake -S yaps-native -B yaps-native/build             -DCMAKE_BUILD_TYPE=Release             -DYAPS_ENABLE_MUJOCO=ON             -DYAPS_MUJOCO_DIR="$PWD/third_party/mujoco" ${{ matrix.cmake_args }}
           cmake --build yaps-native/build --config Release
       - name: Assemble GradleRIO Native Zip (yaps_native + MuJoCo)
         shell: bash
@@ -85,8 +86,7 @@ jobs:
             cp yaps-native/build/Release/yaps_native.dll "$STAGE/"
             find third_party/mujoco -name 'mujoco.dll' -exec cp {} "$STAGE/" \;
           elif [ "${{ runner.os }}" = "macOS" ]; then
-            cp yaps-native/build/libyaps_native.dylib "$STAGE/"
-            cp -R third_party/mujoco/mujoco.framework "$STAGE/"
+            cp yaps-native/build/lib*.dylib "$STAGE/"
           else
             cp yaps-native/build/libyaps_native.so "$STAGE/"
             cp -P third_party/mujoco/lib/libmujoco.so* "$STAGE/"
@@ -101,6 +101,19 @@ jobs:
                       zf.write(full, os.path.relpath(full, "native-stage"))
           print("Built", zip_name)
           PY
+      - name: Check macOS Library Loads From a Flat Folder
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          LIB_DIR="native-stage/${{ matrix.zip_dir }}"
+          for arch in arm64 x86_64; do
+            lipo -archs "$LIB_DIR/libyaps_native.dylib" | grep -qw "$arch"
+          done
+          mkdir -p "$RUNNER_TEMP/flat"
+          cp "$LIB_DIR"/*.dylib "$RUNNER_TEMP/flat/"
+          mv third_party third_party.hidden
+          trap 'mv third_party.hidden third_party' EXIT
+          python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1])' "$RUNNER_TEMP/flat/libyaps_native.dylib"
       - uses: actions/upload-artifact@v4
         with:
           name: yaps-native-zip-${{ matrix.classifier }}
