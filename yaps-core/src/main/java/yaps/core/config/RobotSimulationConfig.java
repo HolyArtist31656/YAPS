@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Objects;
 import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.electrical.BrushlessMotorPreset;
+import yaps.core.electrical.LeadAcidBatteryModel;
+import yaps.core.electrical.LeadAcidBatteryPreset;
 import yaps.core.field.StandardArenaFieldProvider;
 import yaps.core.sensors.BodyFrameImuPreset;
 import yaps.spi.HardwareSimulationAdapter;
@@ -27,6 +29,9 @@ import yaps.spi.HardwareSimulationAdapter;
  * @param driveStatorCurrentLimitAmps per-motor drive stator current limit in amps
  * @param driveSupplyCurrentLimitAmps per-motor drive supply current limit in amps
  * @param brownoutVoltageVolts battery brownout cutoff voltage in volts
+ * @param driveGearRatio drive motor turns per wheel turn
+ * @param wheelRadiusMeters effective drive wheel radius in meters
+ * @param batteryPack battery pack electrical preset
  */
 public record RobotSimulationConfig(
     String seasonFieldIdentifier,
@@ -40,7 +45,10 @@ public record RobotSimulationConfig(
     List<HardwareSimulationAdapter> adapters,
     double driveStatorCurrentLimitAmps,
     double driveSupplyCurrentLimitAmps,
-    double brownoutVoltageVolts) {
+    double brownoutVoltageVolts,
+    double driveGearRatio,
+    double wheelRadiusMeters,
+    LeadAcidBatteryPreset batteryPack) {
 
   /** Default per-motor drive stator current limit (amps). */
   public static final double DEFAULT_DRIVE_STATOR_CURRENT_LIMIT_AMPS = 80.0;
@@ -49,7 +57,14 @@ public record RobotSimulationConfig(
   public static final double DEFAULT_DRIVE_SUPPLY_CURRENT_LIMIT_AMPS = 60.0;
 
   /** Default RoboRIO 2 / SystemCore brownout voltage threshold (volts). */
-  public static final double DEFAULT_BROWNOUT_VOLTAGE_VOLTS = 6.8;
+  public static final double DEFAULT_BROWNOUT_VOLTAGE_VOLTS =
+      LeadAcidBatteryModel.DEFAULT_BROWNOUT_VOLTAGE_VOLTS;
+
+  /** Default drive gear ratio (SDS MK4 and MK4i L2). */
+  public static final double DEFAULT_DRIVE_GEAR_RATIO = 6.75;
+
+  /** Default drive wheel radius (4 in wheel) in meters. */
+  public static final double DEFAULT_WHEEL_RADIUS_METERS = 0.0508;
 
   /** Validates all physical bounds and defensively copies registered adapters. */
   public RobotSimulationConfig {
@@ -59,6 +74,7 @@ public record RobotSimulationConfig(
     Objects.requireNonNull(driveMotorPreset, "driveMotorPreset must not be null");
     Objects.requireNonNull(imuPreset, "imuPreset must not be null");
     Objects.requireNonNull(adapters, "adapters must not be null");
+    Objects.requireNonNull(batteryPack, "batteryPack must not be null");
     if (seasonFieldIdentifier.isBlank()) {
       throw new IllegalArgumentException("seasonFieldIdentifier must not be blank");
     }
@@ -77,7 +93,60 @@ public record RobotSimulationConfig(
     if (!Double.isFinite(brownoutVoltageVolts) || brownoutVoltageVolts < 0.0) {
       throw new IllegalArgumentException("brownoutVoltageVolts must be finite and >= 0");
     }
+    if (!Double.isFinite(driveGearRatio) || driveGearRatio <= 0.0) {
+      throw new IllegalArgumentException("driveGearRatio must be finite and > 0");
+    }
+    if (!Double.isFinite(wheelRadiusMeters) || wheelRadiusMeters <= 0.0) {
+      throw new IllegalArgumentException("wheelRadiusMeters must be finite and > 0");
+    }
     adapters = List.copyOf(adapters);
+  }
+
+  /**
+   * Backward-compatible constructor using the default drive gearing and battery pack.
+   *
+   * @param seasonFieldIdentifier permanent season field package slug
+   * @param vendorProfile drivetrain vendor stack profile
+   * @param wheelPreset swerve tire-to-carpet preset
+   * @param chassisMassKilograms total competition robot mass in kilograms
+   * @param trackWidthMeters left-to-right swerve module spacing in meters
+   * @param driveMotorPreset brushless drive motor thermal/electrical preset
+   * @param imuPreset 6-axis IMU noise and bias preset
+   * @param deterministicSeed fixed PRNG seed for bit-exact replay
+   * @param adapters immutable list of registered hardware simulation adapters
+   * @param driveStatorCurrentLimitAmps per-motor drive stator current limit in amps
+   * @param driveSupplyCurrentLimitAmps per-motor drive supply current limit in amps
+   * @param brownoutVoltageVolts battery brownout cutoff voltage in volts
+   */
+  public RobotSimulationConfig(
+      final String seasonFieldIdentifier,
+      final DrivetrainVendorProfile vendorProfile,
+      final SwerveWheelPreset wheelPreset,
+      final double chassisMassKilograms,
+      final double trackWidthMeters,
+      final BrushlessMotorPreset driveMotorPreset,
+      final BodyFrameImuPreset imuPreset,
+      final long deterministicSeed,
+      final List<HardwareSimulationAdapter> adapters,
+      final double driveStatorCurrentLimitAmps,
+      final double driveSupplyCurrentLimitAmps,
+      final double brownoutVoltageVolts) {
+    this(
+        seasonFieldIdentifier,
+        vendorProfile,
+        wheelPreset,
+        chassisMassKilograms,
+        trackWidthMeters,
+        driveMotorPreset,
+        imuPreset,
+        deterministicSeed,
+        adapters,
+        driveStatorCurrentLimitAmps,
+        driveSupplyCurrentLimitAmps,
+        brownoutVoltageVolts,
+        DEFAULT_DRIVE_GEAR_RATIO,
+        DEFAULT_WHEEL_RADIUS_METERS,
+        LeadAcidBatteryPreset.COMPETITION);
   }
 
   /**
@@ -119,6 +188,16 @@ public record RobotSimulationConfig(
   }
 
   /**
+   * Computes the wheel surface speed at which the drive motors reach their free speed at nominal
+   * voltage.
+   *
+   * @return drive free speed in m/s
+   */
+  public double driveFreeSpeedMps() {
+    return driveMotorPreset.freeSpeedRadPerSec() / driveGearRatio * wheelRadiusMeters;
+  }
+
+  /**
    * Starts a fluent YAMS-style simulation configuration builder with competition defaults.
    *
    * @return new mutable builder instance
@@ -142,6 +221,9 @@ public record RobotSimulationConfig(
     private double driveStatorCurrentLimitAmps = DEFAULT_DRIVE_STATOR_CURRENT_LIMIT_AMPS;
     private double driveSupplyCurrentLimitAmps = DEFAULT_DRIVE_SUPPLY_CURRENT_LIMIT_AMPS;
     private double brownoutVoltageVolts = DEFAULT_BROWNOUT_VOLTAGE_VOLTS;
+    private double driveGearRatio = DEFAULT_DRIVE_GEAR_RATIO;
+    private double wheelRadiusMeters = DEFAULT_WHEEL_RADIUS_METERS;
+    private LeadAcidBatteryPreset batteryPack = LeadAcidBatteryPreset.COMPETITION;
 
     private Builder() {}
 
@@ -277,6 +359,43 @@ public record RobotSimulationConfig(
     }
 
     /**
+     * Configures the drive gear ratio.
+     *
+     * @param motorTurnsPerWheelTurn drive motor turns per wheel turn
+     * @return this builder
+     */
+    public Builder withDriveGearRatio(final double motorTurnsPerWheelTurn) {
+      this.driveGearRatio = motorTurnsPerWheelTurn;
+      return this;
+    }
+
+    /**
+     * Configures the drive wheel radius used for wheel speed and drive force.
+     *
+     * <p>Selecting a wheel preset does not change this value. For a wheel that is not 4 in, pass
+     * its {@link SwerveWheelPreset#radiusMeters()} here. The wheel contact spheres of the compliant
+     * arena keep their 4 in size.
+     *
+     * @param radiusMeters effective wheel radius in meters
+     * @return this builder
+     */
+    public Builder withWheelRadiusMeters(final double radiusMeters) {
+      this.wheelRadiusMeters = radiusMeters;
+      return this;
+    }
+
+    /**
+     * Selects the battery pack.
+     *
+     * @param pack battery pack preset
+     * @return this builder
+     */
+    public Builder withBatteryPack(final LeadAcidBatteryPreset pack) {
+      this.batteryPack = Objects.requireNonNull(pack, "pack");
+      return this;
+    }
+
+    /**
      * Builds and validates an immutable {@link RobotSimulationConfig}.
      *
      * @return validated simulation configuration
@@ -294,7 +413,10 @@ public record RobotSimulationConfig(
           adapters,
           driveStatorCurrentLimitAmps,
           driveSupplyCurrentLimitAmps,
-          brownoutVoltageVolts);
+          brownoutVoltageVolts,
+          driveGearRatio,
+          wheelRadiusMeters,
+          batteryPack);
     }
   }
 }

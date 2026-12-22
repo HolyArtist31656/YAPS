@@ -133,6 +133,65 @@ public final class BodyFrameImuModel {
         bodyOmegaZRadPerSec + gyroBiasZRadPerSec + nextGaussian() * gyroSigma);
   }
 
+  /**
+   * Samples the IMU from world-frame motion, as reported by a rigid-body kernel.
+   *
+   * <p>Both the acceleration and the angular velocity are rotated into the body frame here, so
+   * callers must not rotate them first.
+   *
+   * @param qw body-to-world unit quaternion W component
+   * @param qx body-to-world unit quaternion X component
+   * @param qy body-to-world unit quaternion Y component
+   * @param qz body-to-world unit quaternion Z component
+   * @param worldAccelXMpsSq true world-frame linear acceleration X in m/s^2
+   * @param worldAccelYMpsSq true world-frame linear acceleration Y in m/s^2
+   * @param worldAccelZMpsSq true world-frame linear acceleration Z in m/s^2
+   * @param worldOmegaXRadPerSec true world-frame angular velocity X in rad/s
+   * @param worldOmegaYRadPerSec true world-frame angular velocity Y in rad/s
+   * @param worldOmegaZRadPerSec true world-frame angular velocity Z in rad/s
+   * @param dtSeconds sample step duration in seconds
+   * @param includeNoise whether to inject deterministic white noise and bias random walk
+   * @return simulated body-frame IMU reading
+   */
+  public ImuSample sampleWorldMotion(
+      final double qw,
+      final double qx,
+      final double qy,
+      final double qz,
+      final double worldAccelXMpsSq,
+      final double worldAccelYMpsSq,
+      final double worldAccelZMpsSq,
+      final double worldOmegaXRadPerSec,
+      final double worldOmegaYRadPerSec,
+      final double worldOmegaZRadPerSec,
+      final double dtSeconds,
+      final boolean includeNoise) {
+    double norm = Math.sqrt(qw * qw + qx * qx + qy * qy + qz * qz);
+    if (!Double.isFinite(norm) || norm <= 1.0e-12) {
+      throw new IllegalArgumentException("Quaternion must be finite and non-zero");
+    }
+    double nw = qw / norm;
+    double nx = qx / norm;
+    double ny = qy / norm;
+    double nz = qz / norm;
+    double wx = worldOmegaXRadPerSec;
+    double wy = worldOmegaYRadPerSec;
+    double wz = worldOmegaZRadPerSec;
+    return sample(
+        nw,
+        nx,
+        ny,
+        nz,
+        worldAccelXMpsSq,
+        worldAccelYMpsSq,
+        worldAccelZMpsSq,
+        rotateByConjugateX(nw, nx, ny, nz, wx, wy, wz),
+        rotateByConjugateY(nw, nx, ny, nz, wx, wy, wz),
+        rotateByConjugateZ(nw, nx, ny, nz, wx, wy, wz),
+        dtSeconds,
+        includeNoise);
+  }
+
   private double nextGaussian() {
     double u1 = Math.max(1.0e-12, random.nextDouble());
     double u2 = random.nextDouble();

@@ -62,8 +62,10 @@ public final class ArticulatedMechanismMjcfBuilder {
   }
 
   /**
-   * Enables 4-module elliptic-cone swerve wheel contact ({@code cone="elliptic" impratio="5"
-   * noslip_iterations="3"}).
+   * Enables 4-module elliptic-cone swerve wheel contact ({@code cone="elliptic" impratio="10"}).
+   *
+   * <p>Slip is limited by {@code impratio} rather than the NoSlip solver, because MuJoCo 4.1.0 can
+   * return elliptic NoSlip forces outside the friction cone (fixed in 4.2.0).
    *
    * @param frictionCoeff tire-to-carpet friction coefficient
    * @return this builder
@@ -157,10 +159,12 @@ public final class ArticulatedMechanismMjcfBuilder {
     double chassisZ = ellipticSwerveModules ? (wheelRadiusMeters + 0.12) : 0.25;
     StringBuilder xml = new StringBuilder(2048);
     xml.append("<mujoco model=\"yaps_articulated_robot\">");
+    // Joint ranges below are in radians. MJCF reads them as degrees unless told otherwise.
+    xml.append("<compiler angle=\"radian\"/>");
     if (ellipticSwerveModules) {
       xml.append(
           "<option timestep=\"0.001\" gravity=\"0 0 -9.80665\""
-              + " cone=\"elliptic\" impratio=\"5\" noslip_iterations=\"3\"/>");
+              + " cone=\"elliptic\" impratio=\"10\"/>");
     } else {
       xml.append("<option timestep=\"0.001\" gravity=\"0 0 -9.80665\"/>");
     }

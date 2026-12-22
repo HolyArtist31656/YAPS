@@ -19,6 +19,7 @@ Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.native
 ### Stepping, drivetrain, and pose sync
 
 * **`stepRobotPeriod()`** (`YapsWorldSnapshot`): Advances one 20 ms robot period (`500 Hz` in multi-ball arenas, `1000 Hz` in single-robot worlds) and returns an immutable snapshot.
+* **`latestImuSample()`** (`BodyFrameImuModel.ImuSample`): Returns the IMU sample of the latest 1 kHz substep. Call it from a `HardwareSimulationAdapter` to read the IMU faster than 50 Hz.
 * **`setHolonomicDriveTarget(double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Tracks world-frame chassis speeds via a ground-contact-gated wrench coupled to rotor back-EMF and drive current limits.
 * **`setRobotHolonomicDriveTarget(int robotIndex, double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Commands holonomic velocity for robot `0..robotCount - 1` (NPC robots too).
 * **`setDriveModuleVoltages(double frontLeftVolts, double frontRightVolts, double backLeftVolts, double backRightVolts)`** (`void`): Applies direct module voltages to the primary robot.
