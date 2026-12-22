@@ -202,7 +202,7 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
  *
  * Only the root body, its descendants and what refers to them (actuators, equalities, contact
  * exclusions, assets) are taken from the robot document. Its floor, lights and solver options are
- * left out, and the arena's options apply. Four massless, low-friction spheres are added to the root
+ * left out, and the arena's options apply. Four massless, frictionless spheres are added to the root
  * body as wheels, because the drive forces assume that the chassis slides freely on the carpet.
  *
  * Success and failure behave as for yaps_world_load_mjcf().

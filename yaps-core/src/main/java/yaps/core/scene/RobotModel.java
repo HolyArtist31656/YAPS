@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * lights or solver options in the document are ignored, so a file that also opens in MuJoCo's
  * viewer works unchanged. {@code <include>} is not supported.
  *
- * <p>The simulation world adds four low-friction spheres for the wheels to stand on. Shapes of the
+ * <p>The simulation world adds four frictionless spheres for the wheels to stand on. Shapes of the
  * robot that reach the floor would drag, so give CAD wheels {@code contype="0" conaffinity="0"}.
  *
  * @param mjcfXml complete MJCF document
