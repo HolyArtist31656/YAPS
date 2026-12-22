@@ -20,9 +20,9 @@ Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.native
 
 * **`stepRobotPeriod()`** (`YapsWorldSnapshot`): Advances one 20 ms robot period (`500 Hz` in multi-ball arenas, `1000 Hz` in single-robot worlds) and returns an immutable snapshot.
 * **`latestImuSample()`** (`BodyFrameImuModel.ImuSample`): Returns the IMU sample of the latest 1 kHz substep. Call it from a `HardwareSimulationAdapter` to read the IMU faster than 50 Hz.
-* **`setHolonomicDriveTarget(double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Tracks world-frame chassis speeds via a ground-contact-gated wrench coupled to rotor back-EMF and drive current limits.
+* **`setHolonomicDriveTarget(double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Tracks world-frame chassis speeds. Each wheel is limited by its grip, its motor and its current limits, and pushes only while it touches the ground.
 * **`setRobotHolonomicDriveTarget(int robotIndex, double vxWorldMps, double vyWorldMps, double omegaRadPerSec)`** (`void`): Commands holonomic velocity for robot `0..robotCount - 1` (NPC robots too).
-* **`setDriveModuleVoltages(double frontLeftVolts, double frontRightVolts, double backLeftVolts, double backRightVolts)`** (`void`): Applies direct module voltages to the primary robot.
+* **`setDriveModuleVoltages(double frontLeftVolts, double frontRightVolts, double backLeftVolts, double backRightVolts)`** (`void`): Applies module voltages to the primary robot, with all wheels pointing straight ahead.
 * **`setRobotPose(double xMeters, double yMeters, double yawRad)`** (`void`): Teleports the primary robot in Blue-origin NWU coordinates and zeroes velocity.
 * **`setRobotPose(double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): 3D primary-robot pose sync with optional velocity preservation.
 * **`setRobotPose(int robotIndex, double xMeters, double yMeters, double zMeters, double yawRad, boolean zeroVelocity)`** (`void`): Synchronizes any arena robot's 3D pose in MuJoCo `qpos`.
@@ -49,7 +49,7 @@ Immutable `record` returned by `YapsWorld.stepRobotPeriod()`:
 
 * **`simulatedTimeSeconds()`** (`double`): Elapsed simulation time in seconds.
 * **`batteryVoltageVolts()`** (`double`): Terminal battery voltage after 2-RC Peukert sag.
-* **`totalSupplyCurrentAmps()`** (`double`): Total DC bus supply current draw in amps.
+* **`totalSupplyCurrentAmps()`** (`double`): Battery current in amps. It is negative when braking returns more current than the robot uses.
 * **`peakMotorWindingTempCelsius()`** (`double`): Hottest drive motor winding temperature in Celsius.
 * **`imuSample()`** (`BodyFrameImuModel.ImuSample`): Body-frame specific force and angular velocity reading.
 * **`robotPoseBlueOrigin()`** (`TelemetryPose`): Primary robot 3D pose in Blue-origin NWU meters.
@@ -80,6 +80,13 @@ Zero-allocation WPILib 2027 `Measure` / `MutableMeasure` wrapper around `YapsWor
 * **`setHolonomicDriveTarget(YapsWorld world, LinearVelocity vx, LinearVelocity vy, AngularVelocity omega)`** (`void`): Static unit-safe holonomic command helper.
 * **`setRobotPose(YapsWorld world, Distance x, Distance y, Angle yaw)`** and **`setRobotPose(YapsWorld world, Pose3d pose, boolean zeroVelocity)`** (`void`): Static unit-safe pose sync helpers.
 * **`setDriveModuleVoltages(YapsWorld world, Voltage fl, Voltage fr, Voltage bl, Voltage br)`** (`void`): Static unit-safe module voltage helper.
+
+## `yaps.core.nativebridge.NativePhysicsBridge`
+
+Most programs use `YapsWorld` instead. Two ways to read a body:
+
+* **`readBodySnapshot(int bodyIndex)`** (`RigidBodySnapshot`): Returns pose and world-frame velocities as a new record.
+* **`copyBodyState(int bodyIndex, double[] outState)`** (`void`): Writes the same `BODY_STATE_VALUES` (`13`) numbers into your array without creating objects. The order is position XYZ, quaternion WXYZ, linear velocity XYZ and angular velocity XYZ.
 
 ## `WpilibSwerveSimBridge`, `WpilibMotorControllerAdapter`, and `YapsNativeLoader`
 

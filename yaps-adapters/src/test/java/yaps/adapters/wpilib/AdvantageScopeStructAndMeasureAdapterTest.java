@@ -83,14 +83,16 @@ final class AdvantageScopeStructAndMeasureAdapterTest {
       Current c1 = adapter.supplyCurrent();
       Temperature t1 = adapter.peakMotorTemperature();
       Distance x1 = adapter.robotX();
-      assertTrue(x1.in(Meters) >= 2.5);
+      assertEquals(2.5, x1.in(Meters), 1.0e-9);
       assertTrue(v1.in(Volts) > 10.0);
       assertTrue(c1.in(Amps) > 0.0);
       assertTrue(t1.in(Celsius) >= 22.0);
 
       YapsWorldSnapshot snap2 = world.stepRobotPeriod();
       adapter.updateFrom(snap2);
-      assertTrue(adapter.robotX().in(Meters) > 2.5);
+      // The robot faces +Y, so driving forward moves it along Y and leaves X alone.
+      assertTrue(adapter.robotY().in(Meters) > 3.5);
+      assertEquals(2.5, adapter.robotX().in(Meters), 1.0e-9);
       Distance cachedX = adapter.robotX();
       adapter.updateFrom(snap2);
       assertSame(cachedX, adapter.robotX());

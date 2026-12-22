@@ -31,6 +31,9 @@ import yaps.spi.PhysicsKernelBackend;
  */
 public final class NativePhysicsBridge implements PhysicsKernelBackend {
 
+  /** Number of doubles written by {@link #copyBodyState}. */
+  public static final int BODY_STATE_VALUES = 13;
+
   private static final int STATUS_OK = 0;
   private static final int STATUS_NON_FINITE_INPUT = 2;
   private static final int STATUS_CAPACITY_EXCEEDED = 5;
@@ -472,6 +475,37 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
         bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 88L),
         bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 96L),
         bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, offset + 104L));
+  }
+
+  /**
+   * Copies the kinematic state of one body into a caller-owned array, without heap allocation.
+   *
+   * <p>The order is position XYZ, quaternion WXYZ, linear velocity XYZ, angular velocity XYZ, with
+   * the same units, frames and refresh rule as {@link #readBodySnapshot}.
+   *
+   * @param index zero-based snapshot index in {@code [0, bodyCount())}
+   * @param outState array of at least {@link #BODY_STATE_VALUES} elements, overwritten in place
+   * @throws IndexOutOfBoundsException if {@code index} is out of range
+   */
+  public void copyBodyState(final int index, final double[] outState) {
+    ensureOpen();
+    Objects.requireNonNull(outState, "outState");
+    if (outState.length < BODY_STATE_VALUES) {
+      throw new IllegalArgumentException("outState must have length >= " + BODY_STATE_VALUES);
+    }
+    if (index < 0 || index >= lastBodyCount) {
+      throw new IndexOutOfBoundsException(
+          "Body snapshot index " + index + " out of bounds for count " + lastBodyCount);
+    }
+    if (bodyStatesStale) {
+      refreshBodyStates();
+    }
+    // The doubles follow the two leading 32-bit fields without padding.
+    final long firstDouble = index * BODY_STATE_STRIDE + 2L * Integer.BYTES;
+    for (int k = 0; k < BODY_STATE_VALUES; k++) {
+      outState[k] =
+          bodyStateBuffer.get(ValueLayout.JAVA_DOUBLE, firstDouble + k * (long) Double.BYTES);
+    }
   }
 
   @Override

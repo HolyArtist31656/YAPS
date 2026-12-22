@@ -1,6 +1,6 @@
 # API Reference overview
 
-Phone-friendly reference for every public YAPS package through `v0.9.5`.
+Phone-friendly reference for every public YAPS package through `v0.9.6`.
 
 * [Runtime and WPILib adapters](runtime-and-adapters.md): `yaps.core.runtime`, `yaps.core.nativebridge`, and `yaps.adapters.wpilib`.
 * [Scene, mechanisms, and compliant arena](scene-and-compliant-arena.md): `yaps.core.scene` (`ArenaFieldSpec`, `FieldMaterialPreset`, `ArticulatedMechanismMjcfBuilder`).

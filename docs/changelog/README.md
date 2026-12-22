@@ -1,6 +1,55 @@
 # YAPS Changelog
 
-Complete build and verification record across Phases 0 through 6 and Waves 1 through 4 (`v0.1.0` through `v0.9.5`) on `HolyArtist31656/YAPS`.
+Complete build and verification record across Phases 0 through 6 and Waves 1 through 4 (`v0.1.0` through `v0.9.6`) on `HolyArtist31656/YAPS`.
+
+## v0.9.6 (2026-12-22)
+
+A physics accuracy release on MuJoCo 4.1.0, plus a macOS library that loads on any Mac. Simulated trajectories differ from `v0.9.5`, so record new replay hashes.
+
+### Drivetrain
+
+* Each wheel now has its own friction ellipse and its own share of the robot weight. Before, driving and turning at once could use about 1.7 times the grip the tires had.
+* Drive force acts at the carpet, below the center of mass. A tall robot with grippy tread lifts its front wheels on a hard launch and can fall over. Set the height with `withCenterOfMassHeightMeters(...)` (default `0.154` m).
+* Current limits and back-EMF also apply while braking. Braking charges the battery, so `totalSupplyCurrentAmps()` can be negative.
+* Wheels lose their grip when they leave the carpet, for example when a robot rides up on FUEL.
+* Hardware adapters map to modules in the order you register them: front left, front right, back left, back right.
+* Fixed robots that jumped or flipped after a collision. Nearly frictionless bumper contacts sometimes kept the solver from converging. These contacts now have no friction.
+* `YapsWorld` uses the friction of the configured wheel preset. Gear ratio, wheel radius and battery pack are now settings, and four treads have pull-test values.
+
+### Game pieces and field
+
+* FUEL bounce and rolling resistance are calibrated: 0.65 restitution on carpet, 0.50 between balls, and 0.95 m/s^2 rolling deceleration.
+* Walls, Hub funnels and nets stop FUEL at up to 15 m/s.
+* Added ellipsoid drag and Magnus lift, a `launchGamePiece(...)` overload with spin, and optional seeded variation between balls.
+
+### Motors, battery and sensors
+
+* Motor constants match WPILib `DCMotor`. Added `MINION` and `NEO_2`.
+* Battery resistance rises as the pack empties. The default brownout voltage is 6.8 V everywhere.
+* The IMU reads the real chassis rotation and acceleration, and `setRobotPose(...)` no longer causes a spike.
+* Turret and arm limits are read as radians.
+
+### Native library
+
+* The macOS library is universal (arm64 and x86_64) and finds MuJoCo next to itself.
+* A diverged solver now reports an error. MuJoCo used to reset the world silently.
+* Poses and velocities match the reported time, and angular velocity always uses world axes.
+* Added `NativePhysicsBridge.copyBodyState(...)`, which reads a body without creating objects.
+
+### API changes
+
+* `RobotSimulationConfig` has new record components. Create it with the builder.
+* Robots start with their wheels on the carpet (`z = 0.15` m). Before, they dropped from `0.25` m.
+* In headless worlds, `setDriveModuleVoltages(...)` moves the robot along its heading instead of always along field X.
+
+### Pull requests
+
+* **#46**: native tests that cannot run are reported as skipped.
+* **#47**: macOS universal library.
+* **#49**: solver errors, timing and velocity frames.
+* **#50**: joint limits, IMU, wheel presets, motors and battery.
+* **#51**: FUEL bounce, containment, flight and variation.
+* **`feat/wheel-plane-weight-transfer-and-elliptic-cone`**: wheel loads, tipping, braking and the full-field stability tests.
 
 ## Wave 4: 504-Game-Piece Compliant Arena, Hexagonal Funnels & Multi-Threaded 500 Hz Solver
 

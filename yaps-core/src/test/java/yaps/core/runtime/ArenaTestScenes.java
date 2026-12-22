@@ -6,6 +6,7 @@ package yaps.core.runtime;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
+import yaps.core.config.RobotSimulationConfig;
 import yaps.core.config.SimulationWorldConfig;
 import yaps.core.field.SeasonFieldRegistry;
 import yaps.core.field.StandardArenaFieldProvider;
@@ -47,6 +48,7 @@ final class ArenaTestScenes {
             manifest(),
             STEP_SECONDS,
             55.0,
+            RobotSimulationConfig.DEFAULT_CENTER_OF_MASS_HEIGHT_METERS,
             1,
             balls,
             RADIUS,

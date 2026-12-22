@@ -2,12 +2,12 @@
 
 ## `yaps.core.drivetrain`
 
-* **`SwerveWheelPreset`**: Tread friction presets. `YapsWorld` limits drive force with the static longitudinal value.
+* **`SwerveWheelPreset`**: Tread friction presets. `YapsWorld` limits each wheel with the static longitudinal and lateral values.
   * Spectrum 3847 pull-test values: `NEOPRENE_TREAD` (1.426), `BILLET_BLUE_NITRILE_SPECTRUM` (1.542), `VEX_GRIP_V2` (1.916), and `PRINTED_TPU_90A` (2.106).
   * Engineering estimates: `BILLET_BLUE_NITRILE` (1.15, the default), `BILLET_SPIKE_TREAD`, `COLSON_PERFORMA_FRESH`, `COLSON_PERFORMA_WORN`, and `ANDYMARK_HIGRIP`.
-* **`AnisotropicFrictionCircleTireModel`**: Elliptical longitudinal and lateral tire-to-carpet grip limiter.
+* **`AnisotropicFrictionCircleTireModel`**: Elliptical longitudinal and lateral tire-to-carpet grip limiter. `limitToStaticGrip(...)` shortens a requested force to the edge of the ellipse and keeps its direction.
 * **`DynamicLugreTireModel`**: Stateful 2D bristle friction model for transient slip and scrub torque.
-* **`WeightTransferModel`**: 3D center-of-gravity load shift across all four swerve corners during acceleration and cornering.
+* **`WeightTransferModel`**: Load on each of the four wheels during acceleration and cornering. Lifted wheels carry zero, and the four loads always add up to the robot weight. `YapsWorld` uses it on every substep.
 
 ## `yaps.core.electrical`
 

@@ -17,12 +17,17 @@ final class DriveWheelPresetTractionTest {
 
   private static final double RATIO_TOLERANCE = 0.05;
 
-  /** High current limits on a light robot keep every wheel under test limited by traction. */
+  /**
+   * High current limits on a light robot keep every wheel under test limited by traction. The low
+   * center of mass keeps all four wheels loaded, because the grippiest tread would otherwise bring
+   * the robot to the edge of a wheelie.
+   */
   private static RobotSimulationConfig tractionLimited(final SwerveWheelPreset wheel) {
     return RobotSimulationConfig.builder()
         .withYassSwerve(wheel, 40.0, 0.60)
         .withDriveMotor(BrushlessMotorPreset.KRAKEN_X60_FOC)
         .withDriveCurrentLimits(120.0, 100.0)
+        .withCenterOfMassHeightMeters(0.05)
         .build();
   }
 

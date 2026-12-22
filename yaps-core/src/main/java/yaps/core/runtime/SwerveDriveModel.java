@@ -1,0 +1,414 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package yaps.core.runtime;
+
+import java.util.Arrays;
+import java.util.List;
+import yaps.core.config.RobotSimulationConfig;
+import yaps.core.drivetrain.AnisotropicFrictionCircleTireModel;
+import yaps.core.drivetrain.TireForceResult;
+import yaps.core.drivetrain.WeightTransferModel;
+import yaps.core.electrical.BrushlessMotorThermalModel;
+import yaps.core.electrical.MotorElectricalState;
+import yaps.core.scene.ArenaFieldSpec;
+import yaps.core.sensors.BodyFrameImuModel;
+
+/**
+ * Drive force of one four-wheel swerve robot, computed wheel by wheel at the carpet.
+ *
+ * <p>Each wheel asks for a force from its velocity error, or from its motor voltage. The force is
+ * limited by the friction ellipse at that wheel's share of the robot weight, and along the wheel
+ * heading by what the motor can deliver. The four forces act at the contact points, so together
+ * they also give the pitch, roll and yaw torque about the center of mass.
+ *
+ * <p>Simplifications: modules steer instantly, wheels are held at the edge of grip rather than
+ * spinning freely, and the wheelbase equals the track width. Forces stay horizontal on ramps.
+ */
+final class SwerveDriveModel {
+
+  private static final int WHEELS = 4;
+
+  /** Chassis velocity loop gains and passive rolling losses, summed over all four wheels. */
+  private static final double VELOCITY_GAIN = 420.0;
+
+  private static final double YAW_RATE_GAIN = 140.0;
+  private static final double ROLLING_LOSS = 18.0;
+  private static final double YAW_LOSS = 8.0;
+  private static final double OPEN_LOOP_YAW_LOSS = 12.0;
+
+  /** A wheel grips fully up to the first clearance and not at all from the second. */
+  private static final double FULL_GRIP_CLEARANCE_METERS = 0.005;
+
+  private static final double LIFTED_CLEARANCE_METERS = 0.025;
+
+  /** Below this target speed a module holds its last heading, as robot code does. */
+  private static final double MIN_STEERING_SPEED_MPS = 0.01;
+
+  private final WeightTransferModel weightTransfer;
+  private final AnisotropicFrictionCircleTireModel tire;
+  private final List<ArenaFieldSpec.BumpRamp> ramps;
+  private final double massKilograms;
+  private final double centerOfMassZ;
+  private final double metersPerRotorRadian;
+  private final double forcePerNewtonMeter;
+  private final double torqueConstant;
+  private final double freeCurrentAmps;
+  private final double ambientCelsius;
+  private final double yawLeverSquaredSum;
+  private final double[] wheelX = new double[WHEELS];
+  private final double[] wheelY = new double[WHEELS];
+
+  /** Empty for a robot without an electrical model. */
+  private final BrushlessMotorThermalModel[] motors;
+
+  private final MotorElectricalState motorState = new MotorElectricalState();
+  private final TireForceResult tireForce = new TireForceResult();
+  private final double[] normalForces = new double[WHEELS];
+  private final double[] headingX = new double[WHEELS];
+  private final double[] headingY = new double[WHEELS];
+  private final double[] rotorPositions = new double[WHEELS];
+  private final double[] rotorVelocities = new double[WHEELS];
+  private final double[] volts = new double[WHEELS];
+
+  private boolean velocityControl;
+  private double targetVx;
+  private double targetVy;
+  private double targetOmega;
+  // Force of the previous step in the yaw frame. It sets the load transfer of the next step.
+  private double previousForward;
+  private double previousLeft;
+
+  private double forceX;
+  private double forceY;
+  private double torqueX;
+  private double torqueY;
+  private double torqueZ;
+  private double supplyCurrentAmps;
+  private double peakWindingCelsius;
+
+  SwerveDriveModel(
+      final RobotSimulationConfig config,
+      final List<ArenaFieldSpec.BumpRamp> ramps,
+      final boolean electrical,
+      final double ambientTemperatureCelsius) {
+    this.ramps = List.copyOf(ramps);
+    double half = 0.5 * config.trackWidthMeters();
+    double[] forward = {1.0, 1.0, -1.0, -1.0};
+    double[] left = {1.0, -1.0, 1.0, -1.0};
+    for (int i = 0; i < WHEELS; i++) {
+      wheelX[i] = half * forward[i];
+      wheelY[i] = half * left[i];
+      headingX[i] = 1.0;
+    }
+    yawLeverSquaredSum = WHEELS * 2.0 * half * half;
+    massKilograms = config.chassisMassKilograms();
+    centerOfMassZ = config.centerOfMassHeightMeters() - ArenaMjcf.RESTING_HEIGHT_METERS;
+    weightTransfer =
+        new WeightTransferModel(
+            massKilograms,
+            config.centerOfMassHeightMeters(),
+            config.trackWidthMeters(),
+            config.trackWidthMeters(),
+            BodyFrameImuModel.STANDARD_GRAVITY_MPS2);
+    tire = new AnisotropicFrictionCircleTireModel(config.wheelPreset());
+    metersPerRotorRadian = config.wheelRadiusMeters() / config.driveGearRatio();
+    forcePerNewtonMeter = config.driveGearRatio() / config.wheelRadiusMeters();
+    torqueConstant = config.driveMotorPreset().torqueConstantNmPerAmp();
+    freeCurrentAmps = config.driveMotorPreset().freeCurrentAmps();
+    // Robots without motors have no voltage input, so they hold their position until commanded.
+    velocityControl = !electrical;
+    ambientCelsius = ambientTemperatureCelsius;
+    peakWindingCelsius = ambientTemperatureCelsius;
+    motors = new BrushlessMotorThermalModel[electrical ? WHEELS : 0];
+    Arrays.setAll(
+        motors,
+        i ->
+            new BrushlessMotorThermalModel(
+                config.driveMotorPreset(),
+                config.driveStatorCurrentLimitAmps(),
+                config.driveSupplyCurrentLimitAmps(),
+                ambientTemperatureCelsius));
+  }
+
+  /** Tracks a world-frame chassis velocity. */
+  void setVelocityTarget(final double vx, final double vy, final double omega) {
+    velocityControl = true;
+    targetVx = vx;
+    targetVy = vy;
+    targetOmega = omega;
+  }
+
+  /** Drives all wheels straight ahead with the voltages of {@link #setVoltage}. */
+  void useOpenLoopVoltage() {
+    velocityControl = false;
+  }
+
+  void setVoltage(final int wheel, final double voltage) {
+    volts[wheel] = voltage;
+  }
+
+  /** Forgets the load transfer after a teleport to rest. */
+  void clearMotion() {
+    previousForward = 0.0;
+    previousLeft = 0.0;
+    Arrays.fill(rotorVelocities, 0.0);
+  }
+
+  /**
+   * Computes the wheel forces for the next physics step.
+   *
+   * @param state robot pose and velocity
+   * @param busVolts battery voltage at the motor controllers
+   * @param outputScale brownout throttle in [0, 1], applied to motor output only
+   * @param onCarpet true to skip the wheel height check, for a world without MuJoCo
+   * @param dtSeconds motor model step
+   */
+  void step(
+      final ChassisState state,
+      final double busVolts,
+      final double outputScale,
+      final boolean onCarpet,
+      final double dtSeconds) {
+    double r00 = 1.0 - 2.0 * (state.qy * state.qy + state.qz * state.qz);
+    double r10 = 2.0 * (state.qx * state.qy + state.qw * state.qz);
+    double r20 = 2.0 * (state.qx * state.qz - state.qw * state.qy);
+    double r01 = 2.0 * (state.qx * state.qy - state.qw * state.qz);
+    double r11 = 1.0 - 2.0 * (state.qx * state.qx + state.qz * state.qz);
+    double r21 = 2.0 * (state.qy * state.qz + state.qw * state.qx);
+    double r02 = 2.0 * (state.qx * state.qz + state.qw * state.qy);
+    double r12 = 2.0 * (state.qy * state.qz - state.qw * state.qx);
+    double r22 = state.upZ();
+    double yaw = Math.atan2(r10, r00);
+    double cosYaw = Math.cos(yaw);
+    double sinYaw = Math.sin(yaw);
+
+    double upright = uprightFraction(state);
+    weightTransfer.computeNormalForces(
+        previousForward / massKilograms, previousLeft / massKilograms, normalForces);
+
+    double targetForward = cosYaw * targetVx + sinYaw * targetVy;
+    double targetLeft = -sinYaw * targetVx + cosYaw * targetVy;
+    double linearGain = VELOCITY_GAIN / WHEELS;
+    double spinGain = YAW_RATE_GAIN / yawLeverSquaredSum;
+    double linearLoss = ROLLING_LOSS / WHEELS;
+    double spinLoss = (velocityControl ? YAW_LOSS : OPEN_LOOP_YAW_LOSS) / yawLeverSquaredSum;
+
+    double sumForward = 0.0;
+    double sumLeft = 0.0;
+    double sumTorqueX = 0.0;
+    double sumTorqueY = 0.0;
+    double sumTorqueZ = 0.0;
+    supplyCurrentAmps = 0.0;
+    peakWindingCelsius = ambientCelsius;
+    for (int i = 0; i < WHEELS; i++) {
+      // Contact point relative to the body origin, in world axes.
+      double bodyZ = -ArenaMjcf.RESTING_HEIGHT_METERS;
+      double armX = r00 * wheelX[i] + r01 * wheelY[i] + r02 * bodyZ;
+      double armY = r10 * wheelX[i] + r11 * wheelY[i] + r12 * bodyZ;
+      double armZ = r20 * wheelX[i] + r21 * wheelY[i] + r22 * bodyZ;
+      double armForward = cosYaw * armX + sinYaw * armY;
+      double armLeft = -sinYaw * armX + cosYaw * armY;
+
+      // Contact point velocity in the yaw frame: chassis motion, then the part due to yaw.
+      double linearX = state.vx + state.wy * armZ;
+      double linearY = state.vy - state.wx * armZ;
+      double linearForward = cosYaw * linearX + sinYaw * linearY;
+      double linearLeft = -sinYaw * linearX + cosYaw * linearY;
+      double spinForward = -state.wz * armLeft;
+      double spinLeft = state.wz * armForward;
+
+      if (velocityControl) {
+        steer(i, targetForward - targetOmega * armLeft, targetLeft + targetOmega * armForward);
+      } else {
+        headingX[i] = 1.0;
+        headingY[i] = 0.0;
+      }
+      double hx = headingX[i];
+      double hy = headingY[i];
+      double rollingSpeed = (linearForward + spinForward) * hx + (linearLeft + spinLeft) * hy;
+      double rotorVelocity = rollingSpeed / metersPerRotorRadian;
+      rotorVelocities[i] = rotorVelocity;
+      rotorPositions[i] += rotorVelocity * dtSeconds;
+
+      double lossForward = -linearLoss * linearForward - spinLoss * spinForward;
+      double lossLeft = -linearLoss * linearLeft - spinLoss * spinLeft;
+      double lossAlong = lossForward * hx + lossLeft * hy;
+      double demandAcross = -lossForward * hy + lossLeft * hx;
+      // The wheel hub sits one wheel radius above the contact point, along the robot's up axis.
+      double load =
+          normalForces[i]
+              * upright
+              * wheelContactFraction(
+                  state.x + armX + r02 * ArenaMjcf.WHEEL_RADIUS,
+                  state.y + armY + r12 * ArenaMjcf.WHEEL_RADIUS,
+                  state.z + armZ + r22 * ArenaMjcf.WHEEL_RADIUS,
+                  onCarpet);
+      double motorForce;
+      if (velocityControl) {
+        double errorSpin = targetOmega - state.wz;
+        double wantForward =
+            linearGain * (targetForward - linearForward) - spinGain * errorSpin * armLeft;
+        double wantLeft =
+            linearGain * (targetLeft - linearLeft) + spinGain * errorSpin * armForward;
+        demandAcross += -wantForward * hy + wantLeft * hx;
+        // Ask the motor only for what the tire can carry next to the sideways demand.
+        tire.limitToStaticGrip(
+            load, (wantForward * hx + wantLeft * hy) + lossAlong, demandAcross, tireForce);
+        motorForce =
+            deliverForce(
+                i,
+                tireForce.longitudinalForceNewtons() - lossAlong,
+                rotorVelocity,
+                busVolts,
+                outputScale,
+                dtSeconds);
+      } else {
+        motorForce = applyVoltage(i, rotorVelocity, busVolts, outputScale, dtSeconds);
+      }
+      tire.limitToStaticGrip(load, motorForce + lossAlong, demandAcross, tireForce);
+
+      double along = tireForce.longitudinalForceNewtons();
+      double across = tireForce.lateralForceNewtons();
+      double forward = along * hx - across * hy;
+      double left = along * hy + across * hx;
+      double worldX = cosYaw * forward - sinYaw * left;
+      double worldY = sinYaw * forward + cosYaw * left;
+      double leverX = armX - r02 * centerOfMassZ;
+      double leverY = armY - r12 * centerOfMassZ;
+      double leverZ = armZ - r22 * centerOfMassZ;
+      sumForward += forward;
+      sumLeft += left;
+      sumTorqueX -= leverZ * worldY;
+      sumTorqueY += leverZ * worldX;
+      sumTorqueZ += leverX * worldY - leverY * worldX;
+    }
+    previousForward = sumForward;
+    previousLeft = sumLeft;
+    forceX = cosYaw * sumForward - sinYaw * sumLeft;
+    forceY = sinYaw * sumForward + cosYaw * sumLeft;
+    torqueX = sumTorqueX;
+    torqueY = sumTorqueY;
+    torqueZ = sumTorqueZ;
+  }
+
+  /** Turns a module along its target velocity, reversing the wheel instead of turning past 90. */
+  private void steer(final int wheel, final double forward, final double left) {
+    double speed = Math.hypot(forward, left);
+    if (speed < MIN_STEERING_SPEED_MPS) {
+      return;
+    }
+    double sign = forward * headingX[wheel] + left * headingY[wheel] < 0.0 ? -1.0 : 1.0;
+    headingX[wheel] = sign * forward / speed;
+    headingY[wheel] = sign * left / speed;
+  }
+
+  private double deliverForce(
+      final int wheel,
+      final double forceNewtons,
+      final double rotorVelocity,
+      final double busVolts,
+      final double outputScale,
+      final double dtSeconds) {
+    if (motors.length == 0) {
+      return forceNewtons;
+    }
+    // Add back the free-running loss that the motor model takes off the shaft.
+    double lossAmps =
+        Math.abs(rotorVelocity) > 1.0e-6 ? Math.copySign(freeCurrentAmps, rotorVelocity) : 0.0;
+    double amps = forceNewtons / forcePerNewtonMeter / torqueConstant + lossAmps;
+    motors[wheel].stepTorqueCurrentFoc(
+        amps * outputScale, busVolts, rotorVelocity, dtSeconds, motorState);
+    return recordMotor();
+  }
+
+  private double applyVoltage(
+      final int wheel,
+      final double rotorVelocity,
+      final double busVolts,
+      final double outputScale,
+      final double dtSeconds) {
+    if (motors.length == 0) {
+      return 0.0;
+    }
+    motors[wheel].stepVoltage(
+        volts[wheel] * outputScale, busVolts, rotorVelocity, dtSeconds, motorState);
+    return recordMotor();
+  }
+
+  /** Adds up the signed supply current and returns the force at the wheel rim. */
+  private double recordMotor() {
+    supplyCurrentAmps += motorState.supplyCurrentAmps();
+    peakWindingCelsius = Math.max(peakWindingCelsius, motorState.windingTemperatureCelsius());
+    return motorState.shaftTorqueNm() * forcePerNewtonMeter;
+  }
+
+  /** Fades traction out when the robot tips over. */
+  private static double uprightFraction(final ChassisState state) {
+    return Math.clamp((state.upZ() - 0.65) / 0.25, 0.0, 1.0);
+  }
+
+  /**
+   * Returns how much of its grip a wheel keeps: 1 on the carpet or a ramp, 0 once it is lifted, for
+   * example because the robot rides on a game piece.
+   */
+  private double wheelContactFraction(
+      final double hubX, final double hubY, final double hubZ, final boolean onCarpet) {
+    if (onCarpet) {
+      return 1.0;
+    }
+    double clearance = hubZ - ArenaMjcf.WHEEL_RADIUS;
+    for (int i = 0; i < ramps.size(); i++) {
+      ArenaFieldSpec.BumpRamp ramp = ramps.get(i);
+      double halfLength = 0.5 * ramp.lengthX();
+      double distance = Math.abs(hubX - ramp.xCenter());
+      if (distance < halfLength && Math.abs(hubY - ramp.yCenter()) < 0.5 * ramp.widthY()) {
+        double height = ramp.crestHeightM() * (1.0 - distance / halfLength);
+        double cosSlope = halfLength / Math.hypot(halfLength, ramp.crestHeightM());
+        clearance = (hubZ - height) * cosSlope - ArenaMjcf.WHEEL_RADIUS;
+      }
+    }
+    return Math.clamp(
+        (LIFTED_CLEARANCE_METERS - clearance)
+            / (LIFTED_CLEARANCE_METERS - FULL_GRIP_CLEARANCE_METERS),
+        0.0,
+        1.0);
+  }
+
+  double forceX() {
+    return forceX;
+  }
+
+  double forceY() {
+    return forceY;
+  }
+
+  double torqueX() {
+    return torqueX;
+  }
+
+  double torqueY() {
+    return torqueY;
+  }
+
+  double torqueZ() {
+    return torqueZ;
+  }
+
+  /** Returns the summed motor supply current, negative while braking returns energy. */
+  double supplyCurrentAmps() {
+    return supplyCurrentAmps;
+  }
+
+  double peakWindingCelsius() {
+    return peakWindingCelsius;
+  }
+
+  double rotorPosition(final int wheel) {
+    return rotorPositions[wheel];
+  }
+
+  double rotorVelocity(final int wheel) {
+    return rotorVelocities[wheel];
+  }
+}

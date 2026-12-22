@@ -39,6 +39,38 @@ public final class SwerveTirePhysicsTest {
     assertEquals(0.0, loads[WeightTransferModel.FRONT_LEFT], 1e-12);
     assertEquals(0.0, loads[WeightTransferModel.BACK_LEFT], 1e-12);
     assertTrue(loads[WeightTransferModel.FRONT_RIGHT] > 0.0);
+
+    // Lifted wheels hand over their load, but the robot does not get heavier.
+    for (final double[] accel : new double[][] {{0.0, 8.0}, {12.0, 0.0}, {-9.0, 7.0}}) {
+      assertTrue(highCgModel.computeNormalForces(accel[0], accel[1], loads));
+      assertEquals(60.0 * GRAVITY, loads[0] + loads[1] + loads[2] + loads[3], 1e-9);
+    }
+  }
+
+  @Test
+  void staticGripLimitKeepsDirectionAndStopsAtTheEllipse() {
+    final SwerveWheelPreset wheel = SwerveWheelPreset.BILLET_BLUE_NITRILE;
+    final AnisotropicFrictionCircleTireModel model = new AnisotropicFrictionCircleTireModel(wheel);
+    final TireForceResult result = new TireForceResult();
+    final double load = 140.0;
+    final double maxX = wheel.staticFrictionLongitudinal() * load;
+    final double maxY = wheel.staticFrictionLateral() * load;
+
+    model.limitToStaticGrip(load, 50.0, -40.0, result);
+    assertEquals(50.0, result.longitudinalForceNewtons(), 1e-12);
+    assertEquals(-40.0, result.lateralForceNewtons(), 1e-12);
+    assertFalse(result.isSlipping());
+
+    model.limitToStaticGrip(load, 900.0, -600.0, result);
+    final double x = result.longitudinalForceNewtons();
+    final double y = result.lateralForceNewtons();
+    assertEquals(1.0, (x / maxX) * (x / maxX) + (y / maxY) * (y / maxY), 1e-12);
+    assertEquals(-600.0 / 900.0, y / x, 1e-12);
+    assertTrue(result.isSlipping());
+
+    model.limitToStaticGrip(0.0, 900.0, -600.0, result);
+    assertEquals(0.0, result.longitudinalForceNewtons());
+    assertEquals(0.0, result.lateralForceNewtons());
   }
 
   @Test

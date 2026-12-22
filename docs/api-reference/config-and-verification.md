@@ -13,6 +13,7 @@ Immutable `record` created via `RobotSimulationConfig.builder()`.
 * **`DEFAULT_BROWNOUT_VOLTAGE_VOLTS`** (`6.8`): Default SystemCore brownout throttling threshold in volts.
 * **`DEFAULT_DRIVE_GEAR_RATIO`** (`6.75`): Default drive motor turns per wheel turn.
 * **`DEFAULT_WHEEL_RADIUS_METERS`** (`0.0508`): Default drive wheel radius in meters.
+* **`DEFAULT_CENTER_OF_MASS_HEIGHT_METERS`** (`0.154`): Default height of the center of mass above the carpet in meters.
 
 ### Builder methods
 
@@ -21,15 +22,16 @@ Immutable `record` created via `RobotSimulationConfig.builder()`.
 * **`withPhoenixSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`** (`Builder`): Configures Phoenix 6 swerve defaults on CAN FD.
 * **`withRevSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`** (`Builder`): Configures REV SPARK swerve defaults.
 * **`withDriveMotor(BrushlessMotorPreset motor)`** (`Builder`): Sets the electro-thermal drive motor preset.
-* **`withDriveCurrentLimits(double statorCurrentLimitAmps, double supplyCurrentLimitAmps)`** (`Builder`): Sets per-motor stator and supply current limits coupled to holonomic drive force and battery draw.
+* **`withDriveCurrentLimits(double statorCurrentLimitAmps, double supplyCurrentLimitAmps)`** (`Builder`): Sets per-motor stator and supply current limits for driving and braking.
 * **`withBrownoutVoltageVolts(double brownoutVolts)`** (`Builder`): Sets the bus voltage floor where drive output throttles to prevent deep battery collapse.
 * **`withDriveGearRatio(double motorTurnsPerWheelTurn)`** (`Builder`): Sets the drive gear ratio.
 * **`withWheelRadiusMeters(double radiusMeters)`** (`Builder`): Sets the drive wheel radius. The wheel preset does not set it for you, so pass `wheel.radiusMeters()` for any wheel that is not 4 in.
+* **`withCenterOfMassHeightMeters(double heightMeters)`** (`Builder`): Sets how high the robot's center of mass sits above the carpet. A tall robot with grippy tread lifts its wheels or falls over. See [when a robot tips](../documentation/tutorials/drivetrain-and-electrical.md#when-a-robot-tips).
 * **`withBatteryPack(LeadAcidBatteryPreset pack)`** (`Builder`): Selects the battery pack. The default is `LeadAcidBatteryPreset.COMPETITION`.
 * **`withImu(BodyFrameImuPreset imu)`** (`Builder`): Sets the 6-axis IMU noise and bias preset.
 * **`withDeterministicSeed(long seed)`** (`Builder`): Fixes the PRNG seed for bit-exact replay.
 * **`withGamePieceVariation(GamePieceVariationSpec variation)`** (`Builder`): Gives each arena ball its own mass and stiffness, sampled from the deterministic seed. The default is [`GamePieceVariationSpec.none()`](gamepiece-and-aerodynamics.md#gamepiecevariationspec).
-* **`withHardwareAdapter(HardwareSimulationAdapter adapter)`** (`Builder`): Registers a vendor hardware simulation adapter.
+* **`withHardwareAdapter(HardwareSimulationAdapter adapter)`** (`Builder`): Registers a vendor hardware simulation adapter. The first four drive the front left, front right, back left and back right modules, in that order.
 * **`build()`** (`RobotSimulationConfig`): Validates all limits and returns the immutable configuration.
 
 ## `yaps.core.verification.WpilogSysIdCalibrator`
