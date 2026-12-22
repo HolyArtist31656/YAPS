@@ -13,8 +13,11 @@ import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import yaps.core.config.SimulationWorldConfig;
+import yaps.core.scene.RobotModel;
 import yaps.spi.PhysicsKernelBackend;
 
 /**
@@ -86,11 +89,49 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           ValueLayout.JAVA_INT.withName("contact_buffer_full_warnings"),
           ValueLayout.JAVA_INT.withName("constraint_buffer_full_warnings"));
 
+  private static final StructLayout JOINT_STATE_LAYOUT =
+      MemoryLayout.structLayout(
+          ValueLayout.JAVA_INT.withName("joint_id"),
+          ValueLayout.JAVA_INT.withName("reserved"),
+          ValueLayout.JAVA_DOUBLE.withName("position"),
+          ValueLayout.JAVA_DOUBLE.withName("velocity"));
+
+  private static final StructLayout MODEL_INFO_LAYOUT =
+      MemoryLayout.structLayout(
+          ValueLayout.JAVA_INT.withName("body_count"),
+          ValueLayout.JAVA_INT.withName("joint_count"),
+          ValueLayout.JAVA_INT.withName("scalar_joint_count"),
+          ValueLayout.JAVA_INT.withName("actuator_count"));
+
+  private static final StructLayout ROBOT_PLACEMENT_LAYOUT =
+      MemoryLayout.structLayout(
+          ValueLayout.ADDRESS.withName("mjcf_xml"),
+          ValueLayout.ADDRESS.withName("asset_directory"),
+          ValueLayout.ADDRESS.withName("root_body"),
+          ValueLayout.ADDRESS.withName("name_prefix"),
+          ValueLayout.JAVA_DOUBLE.withName("origin_x_m"),
+          ValueLayout.JAVA_DOUBLE.withName("origin_y_m"),
+          ValueLayout.JAVA_DOUBLE.withName("origin_z_m"),
+          ValueLayout.JAVA_DOUBLE.withName("wheel_offset_x_m"),
+          ValueLayout.JAVA_DOUBLE.withName("wheel_offset_y_m"),
+          ValueLayout.JAVA_DOUBLE.withName("wheel_center_z_m"),
+          ValueLayout.JAVA_DOUBLE.withName("wheel_radius_m"));
+
+  private static final int OBJECT_BODY = 0;
+  private static final int OBJECT_JOINT = 1;
+  private static final int OBJECT_ACTUATOR = 2;
+
+  private static final long JOINT_STATE_STRIDE = JOINT_STATE_LAYOUT.byteSize();
   private static final long ACTUATOR_STRIDE = ACTUATOR_COMMAND_LAYOUT.byteSize();
   private static final long BODY_STATE_STRIDE = BODY_STATE_LAYOUT.byteSize();
 
   private final Arena arena;
   private final MethodHandle loadMjcfHandle;
+  private final MethodHandle loadMjcfWithRobotHandle;
+  private final MethodHandle modelInfoHandle;
+  private final MethodHandle objectNameHandle;
+  private final MethodHandle massPropertiesHandle;
+  private final MethodHandle readJointStatesHandle;
   private final MethodHandle worldDestroyHandle;
   private final MethodHandle worldStepHandle;
   private final MethodHandle setBodyWrenchHandle;
@@ -99,13 +140,18 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MethodHandle readBodyStatesHandle;
   private final MethodHandle lastErrorHandle;
   private final MemorySegment worldHandle;
-  private final MemorySegment commandBuffer;
-  private final MemorySegment bodyStateBuffer;
+  private MemorySegment commandBuffer;
+  private MemorySegment bodyStateBuffer;
+  private MemorySegment jointStateBuffer;
   private final MemorySegment bodyCountSegment;
   private final MemorySegment stepStatsSegment;
   private final boolean mujocoEnabled;
-  private final int maxBodies;
-  private final int maxActuators;
+  private int maxBodies;
+  private int maxActuators;
+  private int maxJoints;
+  private List<String> bodyNames = List.of();
+  private List<String> jointNames = List.of();
+  private List<String> actuatorNames = List.of();
 
   private int pendingCommandCount;
   private int lastBodyCount;
@@ -121,6 +167,11 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private NativePhysicsBridge(
       final Arena arena,
       final MethodHandle loadMjcfHandle,
+      final MethodHandle loadMjcfWithRobotHandle,
+      final MethodHandle modelInfoHandle,
+      final MethodHandle objectNameHandle,
+      final MethodHandle massPropertiesHandle,
+      final MethodHandle readJointStatesHandle,
       final MethodHandle worldDestroyHandle,
       final MethodHandle worldStepHandle,
       final MethodHandle setBodyWrenchHandle,
@@ -133,6 +184,11 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final SimulationWorldConfig config) {
     this.arena = arena;
     this.loadMjcfHandle = loadMjcfHandle;
+    this.loadMjcfWithRobotHandle = loadMjcfWithRobotHandle;
+    this.modelInfoHandle = modelInfoHandle;
+    this.objectNameHandle = objectNameHandle;
+    this.massPropertiesHandle = massPropertiesHandle;
+    this.readJointStatesHandle = readJointStatesHandle;
     this.worldDestroyHandle = worldDestroyHandle;
     this.worldStepHandle = worldStepHandle;
     this.setBodyWrenchHandle = setBodyWrenchHandle;
@@ -147,6 +203,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     this.commandBuffer =
         arena.allocate(ACTUATOR_COMMAND_LAYOUT, Math.max(1, config.maxActuators()));
     this.bodyStateBuffer = arena.allocate(BODY_STATE_LAYOUT, config.maxBodies());
+    this.jointStateBuffer = arena.allocate(JOINT_STATE_LAYOUT);
     this.bodyCountSegment = arena.allocate(ValueLayout.JAVA_INT);
     this.stepStatsSegment = arena.allocate(STEP_STATS_LAYOUT);
   }
@@ -236,6 +293,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.ADDRESS,
                   ValueLayout.JAVA_INT,
                   ValueLayout.ADDRESS,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
                   ValueLayout.ADDRESS));
 
       final boolean mujocoEnabled = ((int) isMujocoHandle.invokeExact()) != 0;
@@ -285,9 +344,53 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                       MemoryLayout.sequenceLayout(
                           LAST_ERROR_CAPACITY_BYTES, ValueLayout.JAVA_BYTE)),
                   ValueLayout.ADDRESS));
+      final MethodHandle loadMjcfWithRobotHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_load_mjcf_with_robot"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.ADDRESS));
+      final MethodHandle modelInfoHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_model_info"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+      final MethodHandle objectNameHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_object_name"),
+              FunctionDescriptor.of(
+                  ValueLayout.ADDRESS.withTargetLayout(
+                      MemoryLayout.sequenceLayout(Long.MAX_VALUE, ValueLayout.JAVA_BYTE)),
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.JAVA_INT));
+      final MethodHandle massPropertiesHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_mass_properties"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS));
+      final MethodHandle readJointStatesHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_read_joint_states"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS));
       return new NativePhysicsBridge(
           arena,
           loadMjcfHandle,
+          loadMjcfWithRobotHandle,
+          modelInfoHandle,
+          objectNameHandle,
+          massPropertiesHandle,
+          readJointStatesHandle,
           destroyHandle,
           stepHandle,
           setBodyWrenchHandle,
@@ -340,14 +443,147 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
         throw new IllegalStateException(
             "yaps_world_load_mjcf failed with status code " + status + nativeErrorDetail());
       }
-      clearStepResults();
-      totalSubstepsExecuted = 0;
-      simulatedTimeSeconds = 0.0;
+      onModelLoaded();
     } catch (final Throwable t) {
       if (t instanceof RuntimeException runtimeException) {
         throw runtimeException;
       }
       throw new IllegalStateException("Unexpected error invoking yaps_world_load_mjcf", t);
+    }
+  }
+
+  /**
+   * Loads an arena and places a robot from its own MJCF document in it.
+   *
+   * <p>The body and actuator buffers grow if the robot needs more room than the world configuration
+   * asked for. Success and failure otherwise behave as for {@link #loadMjcf(String)}.
+   *
+   * @param arenaXml MJCF XML string of the arena, without the robot
+   * @param robot robot to add
+   * @param placement start position, wheel positions and name prefix
+   * @throws IllegalStateException if parsing, attaching or compilation fails, with the MuJoCo error
+   *     text in the message, or if the bridge is closed
+   */
+  public void loadMjcfWithRobot(
+      final String arenaXml, final RobotModel robot, final RobotPlacement placement) {
+    ensureOpen();
+    Objects.requireNonNull(arenaXml, "arenaXml");
+    Objects.requireNonNull(robot, "robot");
+    Objects.requireNonNull(placement, "placement");
+    try (Arena callArena = Arena.ofConfined()) {
+      final Path assets = robot.assetDirectory();
+      final MemorySegment segment = callArena.allocate(ROBOT_PLACEMENT_LAYOUT);
+      segment.set(ValueLayout.ADDRESS, 0L, callArena.allocateFrom(robot.mjcfXml()));
+      segment.set(
+          ValueLayout.ADDRESS,
+          8L,
+          assets == null
+              ? MemorySegment.NULL
+              : callArena.allocateFrom(assets.toAbsolutePath().toString()));
+      segment.set(ValueLayout.ADDRESS, 16L, callArena.allocateFrom(robot.rootBodyName()));
+      segment.set(ValueLayout.ADDRESS, 24L, callArena.allocateFrom(placement.namePrefix()));
+      segment.set(ValueLayout.JAVA_DOUBLE, 32L, placement.xMeters());
+      segment.set(ValueLayout.JAVA_DOUBLE, 40L, placement.yMeters());
+      segment.set(ValueLayout.JAVA_DOUBLE, 48L, placement.zMeters());
+      segment.set(ValueLayout.JAVA_DOUBLE, 56L, placement.wheelOffsetMeters());
+      segment.set(ValueLayout.JAVA_DOUBLE, 64L, placement.wheelOffsetMeters());
+      segment.set(
+          ValueLayout.JAVA_DOUBLE, 72L, placement.wheelRadiusMeters() - robot.originHeightMeters());
+      segment.set(ValueLayout.JAVA_DOUBLE, 80L, placement.wheelRadiusMeters());
+      final int status =
+          (int)
+              loadMjcfWithRobotHandle.invokeExact(
+                  worldHandle, callArena.allocateFrom(arenaXml), segment);
+      if (status != STATUS_OK) {
+        throw new IllegalStateException(
+            "yaps_world_load_mjcf_with_robot failed with status code "
+                + status
+                + nativeErrorDetail());
+      }
+      onModelLoaded();
+      growBuffers(bodyNames.size(), actuatorNames.size());
+    } catch (final Throwable t) {
+      if (t instanceof RuntimeException runtimeException) {
+        throw runtimeException;
+      }
+      throw new IllegalStateException(
+          "Unexpected error invoking yaps_world_load_mjcf_with_robot", t);
+    }
+  }
+
+  /**
+   * Returns the MJCF names of all dynamic bodies. The position in the list is the body index that
+   * {@link #readBodySnapshot(int)} and the body setters take. Unnamed bodies are empty strings.
+   *
+   * @return immutable list of body names, empty if no scene is loaded
+   */
+  public List<String> bodyNames() {
+    return bodyNames;
+  }
+
+  /**
+   * Returns the MJCF names of all slide and hinge joints. The position in the list is the index
+   * that {@link #jointPosition(int)} and {@link #jointVelocity(int)} take.
+   *
+   * @return immutable list of joint names, empty if no scene is loaded
+   */
+  public List<String> jointNames() {
+    return jointNames;
+  }
+
+  /**
+   * Returns the MJCF names of all actuators. The position in the list is the actuator ID that
+   * {@link #queueActuatorCommand} takes.
+   *
+   * @return immutable list of actuator names, empty if no scene is loaded
+   */
+  public List<String> actuatorNames() {
+    return actuatorNames;
+  }
+
+  /**
+   * Returns the position of a slide or hinge joint after the most recent load or step.
+   *
+   * @param index index in {@link #jointNames()}
+   * @return position in meters or radians
+   */
+  public double jointPosition(final int index) {
+    ensureOpen();
+    return jointStateBuffer.get(ValueLayout.JAVA_DOUBLE, jointOffset(index) + 8L);
+  }
+
+  /**
+   * Returns the velocity of a slide or hinge joint after the most recent load or step.
+   *
+   * @param index index in {@link #jointNames()}
+   * @return velocity in m/s or rad/s
+   */
+  public double jointVelocity(final int index) {
+    ensureOpen();
+    return jointStateBuffer.get(ValueLayout.JAVA_DOUBLE, jointOffset(index) + 16L);
+  }
+
+  /**
+   * Returns the mass and center of mass of a body and everything attached to it.
+   *
+   * @param bodyIndex zero-based dynamic body index
+   * @return mass properties at the current joint positions
+   */
+  public BodyMassProperties massProperties(final int bodyIndex) {
+    ensureOpen();
+    try (Arena callArena = Arena.ofConfined()) {
+      final MemorySegment out = callArena.allocate(ValueLayout.JAVA_DOUBLE, 7L);
+      final int status = (int) massPropertiesHandle.invokeExact(worldHandle, bodyIndex, out);
+      if (status != STATUS_OK) {
+        throw new IllegalArgumentException("No body with index " + bodyIndex);
+      }
+      final double[] v = out.toArray(ValueLayout.JAVA_DOUBLE);
+      return new BodyMassProperties(v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
+    } catch (final Throwable t) {
+      if (t instanceof RuntimeException runtimeException) {
+        throw runtimeException;
+      }
+      throw new IllegalStateException("Unexpected error invoking yaps_world_mass_properties", t);
     }
   }
 
@@ -640,6 +876,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   bodyStateBuffer,
                   maxBodies,
                   bodyCountSegment,
+                  jointStateBuffer,
+                  maxJoints,
                   stepStatsSegment);
     } catch (final Throwable t) {
       throw new IllegalStateException("Unexpected error invoking yaps_world_step", t);
@@ -692,6 +930,71 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       throw new IllegalStateException("Unexpected error invoking yaps_world_destroy", t);
     } finally {
       arena.close();
+    }
+  }
+
+  private long jointOffset(final int index) {
+    return Objects.checkIndex(index, jointNames.size()) * JOINT_STATE_STRIDE;
+  }
+
+  /** Resets the step results, and reads the names and initial joint states of the new model. */
+  private void onModelLoaded() throws Throwable {
+    clearStepResults();
+    pendingCommandCount = 0;
+    totalSubstepsExecuted = 0;
+    simulatedTimeSeconds = 0.0;
+    try (Arena callArena = Arena.ofConfined()) {
+      final MemorySegment info = callArena.allocate(MODEL_INFO_LAYOUT);
+      requireOk((int) modelInfoHandle.invokeExact(worldHandle, info), "yaps_world_model_info");
+      bodyNames = readNames(OBJECT_BODY, info.get(ValueLayout.JAVA_INT, 0L));
+      actuatorNames = readNames(OBJECT_ACTUATOR, info.get(ValueLayout.JAVA_INT, 12L));
+
+      final int jointCount = info.get(ValueLayout.JAVA_INT, 8L);
+      if (jointCount > maxJoints) {
+        jointStateBuffer = arena.allocate(JOINT_STATE_LAYOUT, jointCount);
+        maxJoints = jointCount;
+      }
+      final MemorySegment written = callArena.allocate(ValueLayout.JAVA_INT);
+      requireOk(
+          (int)
+              readJointStatesHandle.invokeExact(worldHandle, jointStateBuffer, maxJoints, written),
+          "yaps_world_read_joint_states");
+      final List<String> names = new ArrayList<>(jointCount);
+      for (int i = 0; i < jointCount; i++) {
+        final int id = jointStateBuffer.get(ValueLayout.JAVA_INT, i * JOINT_STATE_STRIDE);
+        names.add(readName(OBJECT_JOINT, id));
+      }
+      jointNames = List.copyOf(names);
+    }
+  }
+
+  private void growBuffers(final int bodies, final int actuators) {
+    if (bodies > maxBodies) {
+      bodyStateBuffer = arena.allocate(BODY_STATE_LAYOUT, bodies);
+      maxBodies = bodies;
+    }
+    if (actuators > maxActuators) {
+      commandBuffer = arena.allocate(ACTUATOR_COMMAND_LAYOUT, actuators);
+      maxActuators = actuators;
+    }
+  }
+
+  private List<String> readNames(final int kind, final int count) throws Throwable {
+    final List<String> names = new ArrayList<>(count);
+    for (int i = 0; i < count; i++) {
+      names.add(readName(kind, i));
+    }
+    return List.copyOf(names);
+  }
+
+  private String readName(final int kind, final int id) throws Throwable {
+    return ((MemorySegment) objectNameHandle.invokeExact(worldHandle, kind, id)).getString(0L);
+  }
+
+  private void requireOk(final int status, final String function) {
+    if (status != STATUS_OK) {
+      throw new IllegalStateException(
+          function + " failed with status code " + status + nativeErrorDetail());
     }
   }
 

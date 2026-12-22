@@ -30,6 +30,12 @@ static int check_struct_layouts(void) {
   YAPS_REQUIRE(sizeof(YapsActuatorCommand) == 24U);
   YAPS_REQUIRE(sizeof(YapsBodyState) == 112U);
   YAPS_REQUIRE(offsetof(YapsBodyState, angular_velocity_z_rps) == 104U);
+  YAPS_REQUIRE(sizeof(YapsJointState) == 24U);
+  YAPS_REQUIRE(offsetof(YapsJointState, position) == 8U);
+  YAPS_REQUIRE(sizeof(YapsModelInfo) == 16U);
+  YAPS_REQUIRE(offsetof(YapsModelInfo, actuator_count) == 12U);
+  YAPS_REQUIRE(sizeof(YapsRobotPlacement) == 88U);
+  YAPS_REQUIRE(offsetof(YapsRobotPlacement, wheel_radius_m) == 80U);
   YAPS_REQUIRE(sizeof(YapsStepStats) == 32U);
   YAPS_REQUIRE(offsetof(YapsStepStats, solver_iterations_used) == 20U);
   YAPS_REQUIRE(offsetof(YapsStepStats, contact_buffer_full_warnings) == 24U);
@@ -54,13 +60,13 @@ static int check_world_config_and_command_limits(YapsWorldConfig config) {
   const YapsActuatorCommand commands[2] = {{0U, 0U, 1.0, 12.0}, {1U, 0U, 1.0, 12.0}};
   uint32_t body_count = 99U;
   YAPS_REQUIRE(
-      yaps_world_step(world, 0.001, commands, 2U, NULL, 0U, &body_count, NULL) ==
+      yaps_world_step(world, 0.001, commands, 2U, NULL, 0U, &body_count, NULL, 0U, NULL) ==
       YAPS_STATUS_CAPACITY_EXCEEDED);
   YAPS_REQUIRE(strstr(yaps_world_last_error(world), "max_actuators") != NULL);
 
   /* A later success clears the message. */
   YAPS_REQUIRE(
-      yaps_world_step(world, 0.001, commands, 1U, NULL, 0U, &body_count, NULL) == YAPS_STATUS_OK);
+      yaps_world_step(world, 0.001, commands, 1U, NULL, 0U, &body_count, NULL, 0U, NULL) == YAPS_STATUS_OK);
   YAPS_REQUIRE(strcmp(yaps_world_last_error(world), "") == 0);
 
   /* A world without a scene has no bodies to read. */
@@ -95,12 +101,12 @@ static int check_mujoco_failure_reporting(const YapsWorldConfig* config) {
 
   /* Two dynamic bodies do not fit in one slot, and the failed call must not advance time. */
   YAPS_REQUIRE(
-      yaps_world_step(world, 0.001, NULL, 0U, states, 1U, &body_count, &stats) ==
+      yaps_world_step(world, 0.001, NULL, 0U, states, 1U, &body_count, NULL, 0U, &stats) ==
       YAPS_STATUS_CAPACITY_EXCEEDED);
   YAPS_REQUIRE(body_count == 0U);
   YAPS_REQUIRE(yaps_world_last_error(world)[0] != '\0');
   YAPS_REQUIRE(
-      yaps_world_step(world, 0.001, NULL, 0U, states, 2U, &body_count, &stats) == YAPS_STATUS_OK);
+      yaps_world_step(world, 0.001, NULL, 0U, states, 2U, &body_count, NULL, 0U, &stats) == YAPS_STATUS_OK);
   YAPS_REQUIRE(body_count == 2U);
   YAPS_REQUIRE(stats.total_substeps_executed == 1ULL);
   YAPS_REQUIRE(stats.contact_buffer_full_warnings == 0U);
@@ -119,21 +125,99 @@ static int check_mujoco_failure_reporting(const YapsWorldConfig* config) {
       yaps_world_set_body_wrench(world, 0U, 1e15, 0.0, 0.0, 0.0, 0.0, 0.0) == YAPS_STATUS_OK);
   body_count = 99U;
   YAPS_REQUIRE(
-      yaps_world_step(world, 0.02, NULL, 0U, states, 2U, &body_count, &stats) ==
+      yaps_world_step(world, 0.02, NULL, 0U, states, 2U, &body_count, NULL, 0U, &stats) ==
       YAPS_STATUS_SOLVER_DIVERGED);
   YAPS_REQUIRE(body_count == 0U);
   YAPS_REQUIRE(strstr(yaps_world_last_error(world), "mjWARN_BADQACC") != NULL);
   YAPS_REQUIRE(
       yaps_world_set_body_wrench(world, 0U, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) == YAPS_STATUS_OK);
   YAPS_REQUIRE(
-      yaps_world_step(world, 0.02, NULL, 0U, states, 2U, &body_count, &stats) ==
+      yaps_world_step(world, 0.02, NULL, 0U, states, 2U, &body_count, NULL, 0U, &stats) ==
       YAPS_STATUS_SOLVER_DIVERGED);
   YAPS_REQUIRE(
       yaps_world_read_body_states(world, states, 2U, &body_count) == YAPS_STATUS_SOLVER_DIVERGED);
   YAPS_REQUIRE(yaps_world_load_mjcf(world, TWO_FREE_SPHERES_MJCF) == YAPS_STATUS_OK);
   YAPS_REQUIRE(
-      yaps_world_step(world, 0.02, NULL, 0U, states, 2U, &body_count, &stats) == YAPS_STATUS_OK);
+      yaps_world_step(world, 0.02, NULL, 0U, states, 2U, &body_count, NULL, 0U, &stats) == YAPS_STATUS_OK);
   YAPS_REQUIRE(body_count == 2U);
+
+  yaps_world_destroy(world);
+  return 0;
+}
+
+static int check_robot_attachment(const YapsWorldConfig* config) {
+  static const char ARENA[] =
+      "<mujoco><worldbody><geom name='carpet' type='plane' size='5 5 0.1'/></worldbody></mujoco>";
+  static const char ROBOT[] =
+      "<mujoco><worldbody><geom name='floor' type='plane' size='1 1 0.1'/>"
+      "<body name='robot' pos='9 9 9'><freejoint/>"
+      "<geom type='box' size='0.3 0.3 0.05' pos='0 0 0.15' mass='40'/>"
+      "<body name='lift' pos='0 0 0.2'><joint name='lift' type='slide' axis='0 0 1' ref='0.3'/>"
+      "<geom type='box' size='0.1 0.1 0.1' mass='5' contype='0' conaffinity='0'/></body>"
+      "</body></worldbody>"
+      "<actuator><position name='lift' joint='lift' kp='5000' kv='300'/></actuator></mujoco>";
+  YapsRobotPlacement robot = {
+      .mjcf_xml = ROBOT, .asset_directory = NULL, .root_body = "robot", .name_prefix = "r/",
+      .origin_x_m = 1.0, .origin_y_m = 2.0, .origin_z_m = 0.0,
+      .wheel_offset_x_m = 0.25, .wheel_offset_y_m = 0.25, .wheel_center_z_m = 0.05,
+      .wheel_radius_m = 0.05};
+  YapsWorld* world = NULL;
+  YapsModelInfo info;
+  YapsBodyState bodies[2];
+  YapsJointState joints[1];
+  uint32_t count = 99U;
+  YapsMassProperties mass;
+  YAPS_REQUIRE(yaps_world_create(config, &world) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_model_info(world, &info) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(info.body_count == 0U);
+
+  robot.root_body = "chassis";
+  YAPS_REQUIRE(
+      yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_BACKEND_FAILURE);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "chassis") != NULL);
+  robot.root_body = "lift";
+  YAPS_REQUIRE(
+      yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_BACKEND_FAILURE);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "freejoint") != NULL);
+  robot.root_body = "robot";
+  robot.origin_x_m = NAN;
+  YAPS_REQUIRE(
+      yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_NON_FINITE_INPUT);
+  robot.origin_x_m = 1.0;
+
+  YAPS_REQUIRE(yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_model_info(world, &info) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(info.body_count == 2U);
+  YAPS_REQUIRE(info.joint_count == 2U);
+  YAPS_REQUIRE(info.scalar_joint_count == 1U);
+  YAPS_REQUIRE(info.actuator_count == 1U);
+  YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_BODY, 0U), "r/robot") == 0);
+  YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_JOINT, 1U), "r/lift") == 0);
+  YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_ACTUATOR, 0U), "r/lift") == 0);
+  YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_ACTUATOR, 1U), "") == 0);
+
+  /* The four wheels weigh nothing. */
+  YAPS_REQUIRE(yaps_world_mass_properties(world, 0U, &mass) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(fabs(mass.total_mass_kg - 45.0) < 1e-9);
+  YAPS_REQUIRE(mass.total_center_m[2] > mass.own_center_m[2]);
+  YAPS_REQUIRE(yaps_world_mass_properties(world, 2U, &mass) == YAPS_STATUS_INVALID_ARGUMENT);
+
+  YAPS_REQUIRE(yaps_world_read_joint_states(world, joints, 1U, &count) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(count == 1U);
+  YAPS_REQUIRE(joints[0].joint_id == 1U);
+  YAPS_REQUIRE(fabs(joints[0].position - 0.3) < 1e-12);
+
+  const YapsActuatorCommand command = {0U, 3U, 0.5, 12.0};
+  YAPS_REQUIRE(
+      yaps_world_step(world, 1.0, &command, 1U, bodies, 2U, &count, joints, 0U, NULL) ==
+      YAPS_STATUS_CAPACITY_EXCEEDED);
+  YAPS_REQUIRE(
+      yaps_world_step(world, 1.0, &command, 1U, bodies, 2U, &count, joints, 1U, NULL) ==
+      YAPS_STATUS_OK);
+  YAPS_REQUIRE(count == 2U);
+  YAPS_REQUIRE(fabs(joints[0].position - 0.5) < 0.02);
+  YAPS_REQUIRE(fabs(bodies[0].position_x_meters - 1.0) < 1e-3);
+  YAPS_REQUIRE(fabs(bodies[0].position_z_meters) < 0.005);
 
   yaps_world_destroy(world);
   return 0;
@@ -163,7 +247,7 @@ int main(void) {
   uint32_t body_count = 99U;
   YapsStepStats stats;
   YAPS_REQUIRE(
-      yaps_world_step(world, 0.02, &bad_cmd, 1U, states, 4U, &body_count, &stats) ==
+      yaps_world_step(world, 0.02, &bad_cmd, 1U, states, 4U, &body_count, NULL, 0U, &stats) ==
       YAPS_STATUS_NON_FINITE_INPUT);
 
   /* Verify nominal 20 ms WPILib loop advances exactly 20 x 1 ms substeps. */
@@ -174,7 +258,7 @@ int main(void) {
       .bus_voltage_volts = 12.4
   };
   YAPS_REQUIRE(
-      yaps_world_step(world, 0.02, &good_cmd, 1U, states, 4U, &body_count, &stats) ==
+      yaps_world_step(world, 0.02, &good_cmd, 1U, states, 4U, &body_count, NULL, 0U, &stats) ==
       YAPS_STATUS_OK);
   YAPS_REQUIRE(body_count == 0U);
   YAPS_REQUIRE(stats.total_substeps_executed == 20ULL);
@@ -186,6 +270,7 @@ int main(void) {
   YAPS_REQUIRE(check_world_config_and_command_limits(config) == 0);
   if (yaps_backend_is_mujoco_enabled() != 0) {
     YAPS_REQUIRE(check_mujoco_failure_reporting(&config) == 0);
+    YAPS_REQUIRE(check_robot_attachment(&config) == 0);
   }
   printf("yaps_abi_smoke_test: PASS (mujoco=%d)\n", (int)yaps_backend_is_mujoco_enabled());
   return 0;

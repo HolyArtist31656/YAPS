@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <new>
+#include <string>
 #include <thread>
 
 #include "yaps_fpu_guard.hpp"
@@ -27,6 +28,10 @@ constexpr double MAX_SUBSTEP_SECONDS = 0.02;
 static_assert(sizeof(YapsWorldConfig) == 40U && offsetof(YapsWorldConfig, worker_threads) == 32U);
 static_assert(sizeof(YapsActuatorCommand) == 24U);
 static_assert(sizeof(YapsBodyState) == 112U);
+static_assert(sizeof(YapsJointState) == 24U);
+static_assert(sizeof(YapsModelInfo) == 16U);
+static_assert(sizeof(void*) != 8U || (sizeof(YapsRobotPlacement) == 88U &&
+                                      offsetof(YapsRobotPlacement, origin_x_m) == 32U));
 static_assert(sizeof(YapsStepStats) == 32U &&
               offsetof(YapsStepStats, contact_buffer_full_warnings) == 24U);
 
@@ -47,6 +52,7 @@ struct YapsWorld {
 #if defined(YAPS_WITH_MUJOCO)
   mjModel* model{nullptr};
   mjData* data{nullptr};
+  uint32_t scalar_joint_count{0};
   /** Set when MuJoCo reports a bad state; only a successful MJCF load clears it. */
   bool diverged{false};
   /** True when qpos or qvel changed after the derived body kinematics were last computed. */
@@ -229,7 +235,190 @@ uint32_t write_body_states(const YapsWorld& world, YapsBodyState* out_body_state
   return body_count;
 }
 
+bool is_scalar_joint(const mjModel& model, int joint_id) noexcept {
+  return model.jnt_type[joint_id] == mjJNT_SLIDE || model.jnt_type[joint_id] == mjJNT_HINGE;
+}
+
+uint32_t count_scalar_joints(const mjModel& model) noexcept {
+  uint32_t count = 0;
+  for (int id = 0; id < model.njnt; ++id) {
+    count += is_scalar_joint(model, id) ? 1U : 0U;
+  }
+  return count;
+}
+
+/** Checks that every slide and hinge joint fits in the caller's buffer. */
+bool fits_joint_capacity(YapsWorld& world, uint32_t joint_capacity) noexcept {
+  if (world.scalar_joint_count <= joint_capacity) {
+    return true;
+  }
+  set_error(world, "joint state buffer too small: model has ", "");
+  append_error(world, uint64_t{world.scalar_joint_count});
+  append_error(world, " slide and hinge joints but capacity is ");
+  append_error(world, uint64_t{joint_capacity});
+  return false;
+}
+
+/** Writes one state per slide or hinge joint. The caller has already checked the capacity. */
+void write_joint_states(const YapsWorld& world, YapsJointState* out_joint_states) noexcept {
+  const mjModel& model = *world.model;
+  uint32_t slot = 0;
+  for (int id = 0; id < model.njnt; ++id) {
+    if (is_scalar_joint(model, id)) {
+      YapsJointState& dst = out_joint_states[slot++];
+      dst.joint_id = static_cast<uint32_t>(id);
+      dst.reserved = 0U;
+      dst.position = world.data->qpos[model.jnt_qposadr[id]];
+      dst.velocity = world.data->qvel[model.jnt_dofadr[id]];
+    }
+  }
+}
+
+struct SpecDeleter {
+  void operator()(mjSpec* spec) const noexcept { mj_deleteSpec(spec); }
+};
+using SpecPtr = std::unique_ptr<mjSpec, SpecDeleter>;
+
+/** Parses an MJCF string. On failure, records an error and returns null. */
+SpecPtr parse_mjcf(YapsWorld& world, const char* xml, const char* error_prefix) {
+  char error_buffer[YAPS_LAST_ERROR_CAPACITY] = {};
+  SpecPtr spec(mj_parseXMLString(xml, nullptr, error_buffer, sizeof(error_buffer)));
+  if (!spec) {
+    set_error(world, error_prefix, error_buffer);
+  }
+  return spec;
+}
+
+/** Compiles a spec and makes it the world's model. On failure the previous model stays. */
+YapsStatusCode install_spec(YapsWorld& world, mjSpec* spec) {
+  mjModel* compiled_model = mj_compile(spec, nullptr);
+  if (compiled_model == nullptr) {
+    const char* compile_error = mjs_getError(spec);
+    set_error(world, "MJCF compile error: ",
+              compile_error != nullptr ? compile_error : "no detail available");
+    return YAPS_STATUS_BACKEND_FAILURE;
+  }
+
+  compiled_model->opt.timestep = world.config.substep_seconds;
+  compiled_model->opt.gravity[0] = 0.0;
+  compiled_model->opt.gravity[1] = 0.0;
+  compiled_model->opt.gravity[2] = world.config.gravity_z_meters_per_sec_sq;
+
+  mjData* compiled_data = mj_makeData(compiled_model);
+  if (compiled_data == nullptr) {
+    mj_deleteModel(compiled_model);
+    set_error(world, "mj_makeData could not allocate the simulation state", "");
+    return YAPS_STATUS_OUT_OF_MEMORY;
+  }
+
+  const int worker_threads =
+      resolve_worker_threads(world.config.worker_threads, static_cast<int>(compiled_model->nbody));
+  if (worker_threads > 1) {
+    mju_threadpool(compiled_data, worker_threads);
+  }
+  mj_forward(compiled_model, compiled_data);
+
+  if (world.data != nullptr) {
+    mju_threadpool(world.data, 0);
+    mj_deleteData(world.data);
+  }
+  if (world.model != nullptr) {
+    mj_deleteModel(world.model);
+  }
+  world.model = compiled_model;
+  world.data = compiled_data;
+  world.scalar_joint_count = count_scalar_joints(*compiled_model);
+  world.diverged = false;
+  world.kinematics_dirty = false;
+  world.total_substeps = 0;
+  world.simulated_time_seconds = 0.0;
+  return YAPS_STATUS_OK;
+}
+
+/** Makes a relative asset folder of an MJCF compiler element start from the robot's folder. */
+void anchor_directory(mjString* directory, const char* base) {
+  const std::string current = mjs_getString(directory);
+  const bool absolute = !current.empty() && (current[0] == '/' || current[0] == '\\' ||
+                                             (current.size() > 1U && current[1] == ':'));
+  if (!absolute) {
+    mjs_setString(directory, (std::string(base) + "/" + current).c_str());
+  }
+}
+
+/**
+ * Adds the four spheres the robot slides on. Like the wheels of the built-in chassis, they only
+ * push: traction is applied as a wrench, and a small friction can keep the solver from converging.
+ */
+void add_wheel_contacts(mjsBody* root, const YapsRobotPlacement& robot) {
+  for (const double side_x : {1.0, -1.0}) {
+    for (const double side_y : {1.0, -1.0}) {
+      mjsGeom* wheel = mjs_addGeom(root, nullptr);
+      wheel->type = mjGEOM_SPHERE;
+      wheel->size[0] = robot.wheel_radius_m;
+      wheel->pos[0] = side_x * robot.wheel_offset_x_m;
+      wheel->pos[1] = side_y * robot.wheel_offset_y_m;
+      wheel->pos[2] = robot.wheel_center_z_m;
+      wheel->mass = 0.0;  // The robot's MJCF already accounts for its wheels.
+      wheel->condim = 1;
+      wheel->priority = 2;  // Above the carpet, whose contacts have friction.
+      wheel->solref[0] = 0.024;
+      wheel->solref[1] = 1.0;
+    }
+  }
+}
+
+/** Moves the robot's body tree from its own spec into the arena. */
+YapsStatusCode attach_robot(YapsWorld& world, mjSpec* arena, mjSpec* source,
+                            const YapsRobotPlacement& robot) {
+  mjsBody* root = mjs_findBody(source, robot.root_body);
+  if (root == nullptr) {
+    set_error(world, "robot MJCF has no body named ", robot.root_body);
+    return YAPS_STATUS_BACKEND_FAILURE;
+  }
+  const mjsJoint* joint = mjs_asJoint(mjs_firstChild(root, mjOBJ_JOINT, 0));
+  if (joint == nullptr || joint->type != mjJNT_FREE) {
+    set_error(world, "the robot's root body needs a <freejoint/>: ", robot.root_body);
+    return YAPS_STATUS_BACKEND_FAILURE;
+  }
+  if (robot.asset_directory != nullptr) {
+    anchor_directory(source->compiler.meshdir, robot.asset_directory);
+    anchor_directory(source->compiler.texturedir, robot.asset_directory);
+  }
+
+  // The arena's solver options win. Without this, MuJoCo prints a warning for each one that differs.
+  source->option = arena->option;
+  source->authored = arena->authored;
+
+  mjsFrame* frame = mjs_addFrame(mjs_findBody(arena, "world"), nullptr);
+  const mjsElement* attached =
+      mjs_attach(frame->element, root->element, robot.name_prefix, "");
+  mjsBody* placed =
+      mjs_findBody(arena, (std::string(robot.name_prefix) + robot.root_body).c_str());
+  if (attached == nullptr || placed == nullptr) {
+    const char* detail = mjs_getError(arena);
+    set_error(world, "could not attach the robot to the arena: ",
+              detail != nullptr ? detail : "no detail available");
+    return YAPS_STATUS_BACKEND_FAILURE;
+  }
+
+  placed->pos[0] = robot.origin_x_m;
+  placed->pos[1] = robot.origin_y_m;
+  placed->pos[2] = robot.origin_z_m;
+  placed->quat[0] = 1.0;
+  placed->quat[1] = placed->quat[2] = placed->quat[3] = 0.0;
+  mjs_defaultOrientation(&placed->alt);
+  add_wheel_contacts(placed, robot);
+  return YAPS_STATUS_OK;
+}
+
 #endif  // YAPS_WITH_MUJOCO
+
+bool is_finite_placement(const YapsRobotPlacement& robot) noexcept {
+  return std::isfinite(robot.origin_x_m) && std::isfinite(robot.origin_y_m) &&
+         std::isfinite(robot.origin_z_m) && std::isfinite(robot.wheel_offset_x_m) &&
+         std::isfinite(robot.wheel_offset_y_m) && std::isfinite(robot.wheel_center_z_m) &&
+         std::isfinite(robot.wheel_radius_m);
+}
 
 }  // namespace
 
@@ -273,56 +462,107 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
 #if defined(YAPS_WITH_MUJOCO)
   const yaps::native::DeterministicFpuGuard fpu_guard;
 
-  char error_buffer[YAPS_LAST_ERROR_CAPACITY] = {};
-  mjSpec* spec = mj_parseXMLString(mjcf_xml, nullptr, error_buffer, sizeof(error_buffer));
-  if (spec == nullptr) {
-    set_error(*world, "MJCF parse error: ", error_buffer);
+  const SpecPtr spec = parse_mjcf(*world, mjcf_xml, "MJCF parse error: ");
+  return spec ? install_spec(*world, spec.get()) : YAPS_STATUS_BACKEND_FAILURE;
+#else
+  return YAPS_STATUS_OK;
+#endif
+}
+
+YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot(
+    YapsWorld* world, const char* arena_xml, const YapsRobotPlacement* robot) {
+  if (world == nullptr || arena_xml == nullptr || arena_xml[0] == '\0' || robot == nullptr ||
+      robot->mjcf_xml == nullptr || robot->mjcf_xml[0] == '\0' || robot->root_body == nullptr ||
+      robot->root_body[0] == '\0' || robot->name_prefix == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  clear_error(*world);
+  if (!is_finite_placement(*robot)) {
+    return YAPS_STATUS_NON_FINITE_INPUT;
+  }
+  if (robot->wheel_radius_m <= 0.0) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  const yaps::native::DeterministicFpuGuard fpu_guard;
+  // The arena refers to the robot's spec until it is compiled, so it must be destroyed first.
+  const SpecPtr source = parse_mjcf(*world, robot->mjcf_xml, "robot MJCF parse error: ");
+  if (!source) {
     return YAPS_STATUS_BACKEND_FAILURE;
   }
-
-  mjModel* compiled_model = mj_compile(spec, nullptr);
-  if (compiled_model == nullptr) {
-    // The message belongs to the spec, so copy it before deleting the spec.
-    const char* compile_error = mjs_getError(spec);
-    set_error(*world, "MJCF compile error: ",
-              compile_error != nullptr ? compile_error : "no detail available");
-    mj_deleteSpec(spec);
+  const SpecPtr arena = parse_mjcf(*world, arena_xml, "arena MJCF parse error: ");
+  if (!arena) {
     return YAPS_STATUS_BACKEND_FAILURE;
   }
-  mj_deleteSpec(spec);
+  const YapsStatusCode status = attach_robot(*world, arena.get(), source.get(), *robot);
+  return status == YAPS_STATUS_OK ? install_spec(*world, arena.get()) : status;
+#else
+  return YAPS_STATUS_OK;
+#endif
+}
 
-  compiled_model->opt.timestep = world->config.substep_seconds;
-  compiled_model->opt.gravity[0] = 0.0;
-  compiled_model->opt.gravity[1] = 0.0;
-  compiled_model->opt.gravity[2] = world->config.gravity_z_meters_per_sec_sq;
-
-  mjData* compiled_data = mj_makeData(compiled_model);
-  if (compiled_data == nullptr) {
-    mj_deleteModel(compiled_model);
-    set_error(*world, "mj_makeData could not allocate the simulation state", "");
-    return YAPS_STATUS_OUT_OF_MEMORY;
+YAPS_API YapsStatusCode yaps_world_model_info(const YapsWorld* world, YapsModelInfo* out_info) {
+  if (world == nullptr || out_info == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
   }
-
-  const int worker_threads =
-      resolve_worker_threads(world->config.worker_threads, static_cast<int>(compiled_model->nbody));
-  if (worker_threads > 1) {
-    mju_threadpool(compiled_data, worker_threads);
-  }
-  mj_forward(compiled_model, compiled_data);
-
-  if (world->data != nullptr) {
-    mju_threadpool(world->data, 0);
-    mj_deleteData(world->data);
-  }
+  *out_info = YapsModelInfo{};
+#if defined(YAPS_WITH_MUJOCO)
   if (world->model != nullptr) {
-    mj_deleteModel(world->model);
+    out_info->body_count = dynamic_body_count(*world->model);
+    out_info->joint_count = static_cast<uint32_t>(world->model->njnt);
+    out_info->scalar_joint_count = world->scalar_joint_count;
+    out_info->actuator_count = static_cast<uint32_t>(world->model->nu);
   }
-  world->model = compiled_model;
-  world->data = compiled_data;
-  world->diverged = false;
-  world->kinematics_dirty = false;
-  world->total_substeps = 0;
-  world->simulated_time_seconds = 0.0;
+#endif
+  return YAPS_STATUS_OK;
+}
+
+YAPS_API const char* yaps_world_object_name(
+    const YapsWorld* world, YapsObjectKind kind, uint32_t index) {
+  const char* name = nullptr;
+#if defined(YAPS_WITH_MUJOCO)
+  // mj_id2name() returns null for an id that is out of range.
+  if (world != nullptr && world->model != nullptr && index < static_cast<uint32_t>(INT32_MAX)) {
+    const int id = static_cast<int>(index);
+    switch (kind) {
+      case YAPS_OBJECT_BODY:
+        name = mj_id2name(world->model, mjOBJ_BODY, id + 1);
+        break;
+      case YAPS_OBJECT_JOINT:
+        name = mj_id2name(world->model, mjOBJ_JOINT, id);
+        break;
+      case YAPS_OBJECT_ACTUATOR:
+        name = mj_id2name(world->model, mjOBJ_ACTUATOR, id);
+        break;
+    }
+  }
+#else
+  (void)world;
+  (void)kind;
+  (void)index;
+#endif
+  return name != nullptr ? name : "";
+}
+
+YAPS_API YapsStatusCode yaps_world_mass_properties(
+    const YapsWorld* world, uint32_t body_index, YapsMassProperties* out_properties) {
+  if (world == nullptr || out_properties == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  *out_properties = YapsMassProperties{};
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model == nullptr || body_index >= dynamic_body_count(*world->model)) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const std::size_t body = body_index + 1U;
+  const std::size_t base = body * 3U;
+  out_properties->total_mass_kg = world->model->body_subtreemass[body];
+  mjtNum from_origin[3];
+  mju_sub3(from_origin, world->data->subtree_com + base, world->data->xpos + base);
+  mju_mulMatTVec3(out_properties->total_center_m, world->data->xmat + body * 9U, from_origin);
+  mju_copy3(out_properties->own_center_m, world->model->body_ipos + base);
+#else
+  (void)body_index;
 #endif
   return YAPS_STATUS_OK;
 }
@@ -483,6 +723,8 @@ YAPS_API YapsStatusCode yaps_world_step(
     YapsBodyState* out_body_states,
     uint32_t body_capacity,
     uint32_t* out_body_count,
+    YapsJointState* out_joint_states,
+    uint32_t joint_capacity,
     YapsStepStats* out_stats) {
   if (world == nullptr || out_body_count == nullptr) {
     return YAPS_STATUS_INVALID_ARGUMENT;
@@ -502,7 +744,13 @@ YAPS_API YapsStatusCode yaps_world_step(
   if (command_count > 0 && commands == nullptr) {
     return YAPS_STATUS_INVALID_ARGUMENT;
   }
-  if (command_count > world->config.max_actuators) {
+  uint32_t command_capacity = world->config.max_actuators;
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model != nullptr) {
+    command_capacity = std::max(command_capacity, static_cast<uint32_t>(world->model->nu));
+  }
+#endif
+  if (command_count > command_capacity) {
     set_error(*world, "actuator command count exceeds max_actuators", "");
     return YAPS_STATUS_CAPACITY_EXCEEDED;
   }
@@ -525,7 +773,8 @@ YAPS_API YapsStatusCode yaps_world_step(
 
 #if defined(YAPS_WITH_MUJOCO)
   if (world->model != nullptr && world->data != nullptr) {
-    if (!fits_body_capacity(*world, body_capacity)) {
+    if (!fits_body_capacity(*world, body_capacity) ||
+        (out_joint_states != nullptr && !fits_joint_capacity(*world, joint_capacity))) {
       *out_body_count = 0;
       return YAPS_STATUS_CAPACITY_EXCEEDED;
     }
@@ -560,6 +809,9 @@ YAPS_API YapsStatusCode yaps_world_step(
     // mj_step integrates last, which leaves xpos, xquat and cvel one substep behind data->time.
     refresh_kinematics(*world);
     *out_body_count = write_body_states(*world, out_body_states);
+    if (out_joint_states != nullptr) {
+      write_joint_states(*world, out_joint_states);
+    }
     if (out_stats != nullptr) {
       out_stats->total_substeps_executed = world->total_substeps;
       out_stats->simulated_time_seconds = world->simulated_time_seconds;
@@ -574,6 +826,8 @@ YAPS_API YapsStatusCode yaps_world_step(
   }
 #endif
 
+  (void)out_joint_states;
+  (void)joint_capacity;
   for (uint64_t s = 0; s < effective_substeps; ++s) {
     world->total_substeps += 1;
     world->simulated_time_seconds += world->config.substep_seconds;
@@ -619,6 +873,36 @@ YAPS_API YapsStatusCode yaps_world_read_body_states(
       refresh_kinematics(*world);
     }
     *out_body_count = write_body_states(*world, out_body_states);
+  }
+#endif
+  return YAPS_STATUS_OK;
+}
+
+YAPS_API YapsStatusCode yaps_world_read_joint_states(
+    YapsWorld* world,
+    YapsJointState* out_joint_states,
+    uint32_t joint_capacity,
+    uint32_t* out_joint_count) {
+  if (world == nullptr || out_joint_count == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  *out_joint_count = 0;
+  if (joint_capacity > 0 && out_joint_states == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->diverged) {
+    set_error(*world, "world is unusable after an earlier solver divergence",
+              "; reload the MJCF to recover");
+    return YAPS_STATUS_SOLVER_DIVERGED;
+  }
+  clear_error(*world);
+  if (world->model != nullptr && world->data != nullptr) {
+    if (!fits_joint_capacity(*world, joint_capacity)) {
+      return YAPS_STATUS_CAPACITY_EXCEEDED;
+    }
+    write_joint_states(*world, out_joint_states);
+    *out_joint_count = world->scalar_joint_count;
   }
 #endif
   return YAPS_STATUS_OK;

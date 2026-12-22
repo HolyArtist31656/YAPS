@@ -5,9 +5,14 @@ package yaps.core.runtime;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.DoubleConsumer;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
 import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
@@ -18,7 +23,9 @@ import yaps.core.config.SimulationWorldConfig;
 import yaps.core.electrical.LeadAcidBatteryModel;
 import yaps.core.field.SeasonFieldRegistry;
 import yaps.core.nativebridge.NativePhysicsBridge;
+import yaps.core.nativebridge.RobotPlacement;
 import yaps.core.scene.ArenaFieldSpec;
+import yaps.core.scene.RobotModel;
 import yaps.core.sensors.AdvantageScopePoseBridge;
 import yaps.core.sensors.BodyFrameImuModel;
 import yaps.spi.HardwareSimulationAdapter;
@@ -32,6 +39,10 @@ import yaps.spi.SeasonFieldProvider;
  */
 public final class YapsWorld implements AutoCloseable {
 
+  /** Height of the built-in chassis body's origin above the carpet in meters. */
+  public static final double BUILT_IN_ORIGIN_HEIGHT_METERS = ArenaMjcf.RESTING_HEIGHT_METERS;
+
+  private static final String ROBOT_MODEL_PREFIX = "robot_0/";
   private static final double AMBIENT_TEMP_CELSIUS = 22.0;
   private static final double SUBSTEP_SECONDS = 0.001;
   private static final double ARENA_STEP_SECONDS = 0.002;
@@ -98,6 +109,16 @@ public final class YapsWorld implements AutoCloseable {
   public record ArenaObstacle(
       double minX, double minY, double maxX, double maxY, double heightMeters) {}
 
+  // Indices of the native dynamic bodies, looked up by name once at load.
+  private final int[] robotBody;
+  private final int[] gamePieceBody;
+  private final int[] flexPanelBody;
+  private final Map<String, Integer> jointIndexByName = new HashMap<>();
+  private final Map<String, Integer> actuatorIndexByName = new HashMap<>();
+  private final double[] motorCommands;
+  private final boolean[] motorCommandChanged;
+  private final double originHeightMeters;
+
   private final int gamePieceCount;
   private final double gamePieceRadiusMeters;
   private final boolean[] gpActive;
@@ -125,7 +146,8 @@ public final class YapsWorld implements AutoCloseable {
         robotCount,
         0,
         DEFAULT_GAME_PIECE_RADIUS_METERS,
-        List.of());
+        List.of(),
+        null);
   }
 
   private YapsWorld(
@@ -135,7 +157,37 @@ public final class YapsWorld implements AutoCloseable {
       final int robotCount,
       final int gamePieceCount,
       final double gamePieceRadiusMeters,
-      final List<ArenaFieldSpec.BumpRamp> ramps) {
+      final List<ArenaFieldSpec.BumpRamp> ramps,
+      final @Nullable RobotModel robotModel) {
+    List<String> bodies = nativeBridge != null ? nativeBridge.bodyNames() : List.of();
+    Map<String, Integer> bodyIndexByName = new HashMap<>();
+    for (int i = 0; i < bodies.size(); i++) {
+      bodyIndexByName.put(bodies.get(i), i);
+    }
+    this.robotBody = new int[robotCount];
+    for (int i = 0; i < robotCount; i++) {
+      this.robotBody[i] =
+          indexOrDefault(
+              bodyIndexByName,
+              robotModel != null
+                  ? ROBOT_MODEL_PREFIX + robotModel.rootBodyName()
+                  : ArenaMjcf.robotBodyName(i),
+              i);
+    }
+    this.gamePieceBody = new int[gamePieceCount];
+    for (int i = 0; i < gamePieceCount; i++) {
+      this.gamePieceBody[i] = indexOrDefault(bodyIndexByName, "fuel_" + i, robotCount + i);
+    }
+    this.flexPanelBody = findFlexPanelBodies(bodies, robotBody, gamePieceBody);
+    if (nativeBridge != null && robotModel != null) {
+      indexRobotNames(nativeBridge.jointNames(), jointIndexByName);
+      indexRobotNames(nativeBridge.actuatorNames(), actuatorIndexByName);
+    }
+    int actuators = nativeBridge != null ? nativeBridge.actuatorNames().size() : 0;
+    this.motorCommands = new double[actuators];
+    this.motorCommandChanged = new boolean[actuators];
+    this.originHeightMeters =
+        robotModel != null ? robotModel.originHeightMeters() : BUILT_IN_ORIGIN_HEIGHT_METERS;
     this.gamePieceCount = gamePieceCount;
     this.gamePieceRadiusMeters = gamePieceRadiusMeters;
     this.gpActive = new boolean[gamePieceCount];
@@ -162,11 +214,15 @@ public final class YapsWorld implements AutoCloseable {
     this.headlessYawInertia = ArenaMjcf.robotInertia(config.chassisMassKilograms(), false)[1];
     this.robots = new ChassisState[robotCount];
     this.drives = new SwerveDriveModel[robotCount];
+    DriveChassis chassis =
+        nativeBridge != null && robotModel != null
+            ? DriveChassis.of(config, nativeBridge.massProperties(robotBody[0]), originHeightMeters)
+            : DriveChassis.builtIn(config);
     double[][] spawns = ArenaMjcf.spawnPositions(manifest);
     for (int i = 0; i < robotCount; i++) {
       this.robots[i] = new ChassisState();
-      this.robots[i].setLevelPose(spawns[i][0], spawns[i][1], ArenaMjcf.RESTING_HEIGHT_METERS, 0.0);
-      this.drives[i] = new SwerveDriveModel(config, ramps, i == 0, AMBIENT_TEMP_CELSIUS);
+      this.robots[i].setLevelPose(spawns[i][0], spawns[i][1], originHeightMeters, 0.0);
+      this.drives[i] = new SwerveDriveModel(config, chassis, ramps, i == 0, AMBIENT_TEMP_CELSIUS);
     }
     this.adapters = config.adapters().toArray(HardwareSimulationAdapter[]::new);
     this.adapterCommands = new boolean[adapters.length];
@@ -240,6 +296,85 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /**
+   * Creates a live YAPS simulation world with a custom robot in place of the built-in chassis.
+   *
+   * <p>The robot starts with its wheels on the carpet. Drive forces act on its root body, and its
+   * mechanisms ride along. Mass and center of mass come from the robot's MJCF, so {@link
+   * RobotSimulationConfig#chassisMassKilograms()} and {@link
+   * RobotSimulationConfig#centerOfMassHeightMeters()} are not used. The wheels stand at the corners
+   * of a square as wide as {@link RobotSimulationConfig#trackWidthMeters()}.
+   *
+   * <p>The grip of each wheel assumes that the center of mass stays where it is at the start: as
+   * high as the mechanisms put it then, and centered between the wheels. Tipping uses the real one.
+   *
+   * @param config validated robot simulation configuration
+   * @param nativeLibraryPath absolute path to {@code libyaps_native.so} / {@code .dll} / {@code
+   *     .dylib}
+   * @param robot robot to simulate
+   * @return initialized live {@link YapsWorld} instance
+   * @throws IllegalStateException if the robot cannot be loaded, or if the native library was built
+   *     without MuJoCo
+   */
+  public static YapsWorld create(
+      final RobotSimulationConfig config, final Path nativeLibraryPath, final RobotModel robot) {
+    Objects.requireNonNull(config, "config must not be null");
+    Objects.requireNonNull(nativeLibraryPath, "nativeLibraryPath must not be null");
+    Objects.requireNonNull(robot, "robot must not be null");
+    SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
+    NativePhysicsBridge bridge =
+        NativePhysicsBridge.open(nativeLibraryPath, robotWorldConfig(config));
+    try {
+      if (!bridge.isMujocoEnabled()) {
+        throw new IllegalStateException("A custom robot needs a native library with MuJoCo");
+      }
+      double[] spawn = ArenaMjcf.spawnPositions(provider.manifest())[0];
+      bridge.loadMjcfWithRobot(
+          robotArenaMjcf(config, provider.manifest(), 0),
+          robot,
+          new RobotPlacement(
+              ROBOT_MODEL_PREFIX,
+              spawn[0],
+              spawn[1],
+              robot.originHeightMeters(),
+              0.5 * config.trackWidthMeters(),
+              config.wheelRadiusMeters()));
+      return new YapsWorld(
+          config, provider, bridge, 1, 0, DEFAULT_GAME_PIECE_RADIUS_METERS, List.of(), robot);
+    } catch (RuntimeException ex) {
+      bridge.close();
+      throw ex;
+    }
+  }
+
+  /** Builds a field with walls and robots, but no game pieces. */
+  private static String robotArenaMjcf(
+      final RobotSimulationConfig config, final SeasonFieldManifest manifest, final int robots) {
+    return new ArenaMjcf(
+            manifest,
+            SUBSTEP_SECONDS,
+            config.chassisMassKilograms(),
+            config.centerOfMassHeightMeters(),
+            robots,
+            0,
+            DEFAULT_GAME_PIECE_RADIUS_METERS,
+            ProjectileAerodynamicsPreset.FUEL_SPHERE.massKilograms(),
+            List.of(),
+            null,
+            config.gamePieceVariation(),
+            config.deterministicSeed())
+        .build();
+  }
+
+  private static SimulationWorldConfig robotWorldConfig(final RobotSimulationConfig config) {
+    return new SimulationWorldConfig(
+        SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
+        SUBSTEP_SECONDS,
+        config.deterministicSeed(),
+        64,
+        32);
+  }
+
+  /**
    * Creates a live multi-robot YAPS simulation world (1 to 6 robots) backed by native MuJoCo 4.1.0
    * so alliance and opponent bumper collisions resolve directly in 3D rigid-body physics.
    *
@@ -255,30 +390,10 @@ public final class YapsWorld implements AutoCloseable {
     Objects.requireNonNull(nativeLibraryPath, "nativeLibraryPath must not be null");
     validateRobotCount(robotCount);
     SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
-    SimulationWorldConfig nativeConfig =
-        new SimulationWorldConfig(
-            SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
-            SUBSTEP_SECONDS,
-            config.deterministicSeed(),
-            64,
-            32);
-    NativePhysicsBridge bridge = NativePhysicsBridge.open(nativeLibraryPath, nativeConfig);
+    NativePhysicsBridge bridge =
+        NativePhysicsBridge.open(nativeLibraryPath, robotWorldConfig(config));
     try {
-      bridge.loadMjcf(
-          new ArenaMjcf(
-                  provider.manifest(),
-                  SUBSTEP_SECONDS,
-                  config.chassisMassKilograms(),
-                  config.centerOfMassHeightMeters(),
-                  robotCount,
-                  0,
-                  DEFAULT_GAME_PIECE_RADIUS_METERS,
-                  ProjectileAerodynamicsPreset.FUEL_SPHERE.massKilograms(),
-                  List.of(),
-                  null,
-                  config.gamePieceVariation(),
-                  config.deterministicSeed())
-              .build());
+      bridge.loadMjcf(robotArenaMjcf(config, provider.manifest(), robotCount));
       return new YapsWorld(config, provider, bridge, robotCount);
     } catch (RuntimeException ex) {
       bridge.close();
@@ -309,6 +424,75 @@ public final class YapsWorld implements AutoCloseable {
     validateRobotCount(robotCount);
     SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
     return new YapsWorld(config, provider, null, robotCount);
+  }
+
+  /**
+   * Returns the actuator names of the custom robot, as written in its MJCF.
+   *
+   * @return immutable set of names, empty for the built-in chassis
+   */
+  public Set<String> motorNames() {
+    return Set.copyOf(actuatorIndexByName.keySet());
+  }
+
+  /**
+   * Returns the slide and hinge joint names of the custom robot, as written in its MJCF.
+   *
+   * @return immutable set of names, empty for the built-in chassis
+   */
+  public Set<String> jointNames() {
+    return Set.copyOf(jointIndexByName.keySet());
+  }
+
+  /**
+   * Commands one actuator of the custom robot. The value takes effect at the next physics step and
+   * holds until it is changed.
+   *
+   * <p>The value goes to MuJoCo unchanged, so the actuator in the MJCF decides what it means: a
+   * {@code <position>} actuator takes a target position, a {@code <motor>} a force or torque.
+   * Commands start at zero. These actuators do not draw battery current.
+   *
+   * @param actuatorName actuator name in the robot's MJCF
+   * @param value finite command
+   * @throws IllegalArgumentException if the robot has no such actuator or the value is not finite
+   */
+  public void setMotorCommand(final String actuatorName, final double value) {
+    int index = requireIndex(actuatorIndexByName, actuatorName, "actuator");
+    motorCommands[index] = requireFinite(value, "value");
+    motorCommandChanged[index] = true;
+  }
+
+  /**
+   * Returns the position of a slide or hinge joint of the custom robot.
+   *
+   * @param jointName joint name in the robot's MJCF
+   * @return position in meters or radians
+   * @throws IllegalArgumentException if the robot has no such joint
+   */
+  public double jointPosition(final String jointName) {
+    int index = requireIndex(jointIndexByName, jointName, "slide or hinge joint");
+    return Objects.requireNonNull(nativeBridge).jointPosition(index);
+  }
+
+  /**
+   * Returns the velocity of a slide or hinge joint of the custom robot.
+   *
+   * @param jointName joint name in the robot's MJCF
+   * @return velocity in m/s or rad/s
+   * @throws IllegalArgumentException if the robot has no such joint
+   */
+  public double jointVelocity(final String jointName) {
+    int index = requireIndex(jointIndexByName, jointName, "slide or hinge joint");
+    return Objects.requireNonNull(nativeBridge).jointVelocity(index);
+  }
+
+  /**
+   * Returns the height of the reported robot poses above the carpet when the wheels touch it.
+   *
+   * @return origin height in meters
+   */
+  public double robotOriginHeightMeters() {
+    return originHeightMeters;
   }
 
   /**
@@ -379,7 +563,7 @@ public final class YapsWorld implements AutoCloseable {
     }
     if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
       nativeBridge.setBodyPose(
-          robotIndex,
+          robotBody[robotIndex],
           robot.x,
           robot.y,
           robot.z,
@@ -482,14 +666,14 @@ public final class YapsWorld implements AutoCloseable {
         });
 
     if (nativeBridge != null && nativeBridge.bodyCount() > 0) {
-      for (int i = 0; i < gamePieceCount && robotCount + i < nativeBridge.bodyCount(); i++) {
-        nativeBridge.copyBodyState(robotCount + i, bodyState);
+      for (int i = 0; i < gamePieceCount; i++) {
+        nativeBridge.copyBodyState(gamePieceBody[i], bodyState);
         gpX[i] = bodyState[0];
         gpY[i] = bodyState[1];
         gpZ[i] = bodyState[2];
       }
       flexPanels.clear();
-      int fStart = robotCount + gamePieceCount, fN = Math.max(0, nativeBridge.bodyCount() - fStart);
+      int fN = flexPanelBody.length;
       if (flexRestX.length != fN) {
         flexRestX = new double[fN];
         flexRestY = new double[fN];
@@ -498,7 +682,7 @@ public final class YapsWorld implements AutoCloseable {
         flexRestQy = new double[fN];
         flexRestQz = new double[fN];
         for (int k = 0; k < fN; k++) {
-          var b = nativeBridge.readBodySnapshot(fStart + k);
+          var b = nativeBridge.readBodySnapshot(flexPanelBody[k]);
           flexRestX[k] = b.positionXMeters();
           flexRestY[k] = b.positionYMeters();
           flexRestQw[k] = b.quaternionW();
@@ -509,7 +693,7 @@ public final class YapsWorld implements AutoCloseable {
       }
       double mp = 0.0, mf = 0.0;
       for (int k = 0; k < fN; k++) {
-        var b = nativeBridge.readBodySnapshot(fStart + k);
+        var b = nativeBridge.readBodySnapshot(flexPanelBody[k]);
         flexPanels.add(
             new AdvantageScopePoseBridge.TelemetryPose(
                 b.positionXMeters(),
@@ -555,7 +739,8 @@ public final class YapsWorld implements AutoCloseable {
         centerPose,
         projectiles,
         contacts,
-        mujocoActive);
+        mujocoActive,
+        originHeightMeters);
   }
 
   @Override
@@ -595,10 +780,11 @@ public final class YapsWorld implements AutoCloseable {
           applyWrench(r);
         }
       }
+      queueChangedMotorCommands(nativeBridge);
       nativeBridge.step(physicsStepSeconds);
-      int bodies = nativeBridge.bodyCount();
-      for (int r = 0; r < robotCount && r < bodies; r++) {
-        nativeBridge.copyBodyState(r, bodyState);
+      boolean hasBodies = nativeBridge.bodyCount() > 0;
+      for (int r = 0; r < robotCount && hasBodies; r++) {
+        nativeBridge.copyBodyState(robotBody[r], bodyState);
         robots[r].load(bodyState);
       }
     }
@@ -658,7 +844,7 @@ public final class YapsWorld implements AutoCloseable {
     SwerveDriveModel drive = drives[robotIndex];
     Objects.requireNonNull(nativeBridge)
         .setBodyWrench(
-            robotIndex,
+            robotBody[robotIndex],
             drive.forceX(),
             drive.forceY(),
             0.0,
@@ -720,6 +906,62 @@ public final class YapsWorld implements AutoCloseable {
     return nativeBridge == null
         ? 0
         : nativeBridge.contactBufferFullWarnings() + nativeBridge.constraintBufferFullWarnings();
+  }
+
+  /** Without MuJoCo there are no bodies, and the native stub accepts any index. */
+  private static int indexOrDefault(
+      final Map<String, Integer> indexByName, final String name, final int fallback) {
+    return Objects.requireNonNullElse(indexByName.get(name), fallback);
+  }
+
+  /** The panels are all bodies that belong neither to a robot nor to a game piece. */
+  private static int[] findFlexPanelBodies(
+      final List<String> bodies, final int[] robots, final int[] gamePieces) {
+    boolean[] other = new boolean[bodies.size()];
+    for (int[] group : List.of(robots, gamePieces)) {
+      for (int index : group) {
+        if (index < other.length) {
+          other[index] = true;
+        }
+      }
+    }
+    return IntStream.range(0, bodies.size())
+        .filter(i -> !other[i] && !bodies.get(i).startsWith(ROBOT_MODEL_PREFIX))
+        .toArray();
+  }
+
+  private static void indexRobotNames(
+      final List<String> names, final Map<String, Integer> indexByName) {
+    for (int i = 0; i < names.size(); i++) {
+      String name = names.get(i);
+      if (name.startsWith(ROBOT_MODEL_PREFIX)) {
+        indexByName.put(name.substring(ROBOT_MODEL_PREFIX.length()), i);
+      }
+    }
+  }
+
+  private static int requireIndex(
+      final Map<String, Integer> indexByName, final String name, final String kind) {
+    Integer index = indexByName.get(Objects.requireNonNull(name, "name must not be null"));
+    if (index == null) {
+      throw new IllegalArgumentException(
+          "The robot has no "
+              + kind
+              + " named '"
+              + name
+              + "'. It has: "
+              + new TreeSet<>(indexByName.keySet()));
+    }
+    return index;
+  }
+
+  private void queueChangedMotorCommands(final NativePhysicsBridge bridge) {
+    for (int i = 0; i < motorCommands.length; i++) {
+      if (motorCommandChanged[i]) {
+        motorCommandChanged[i] = false;
+        bridge.queueActuatorCommand(i, 0, motorCommands[i], lastBusVoltageVolts);
+      }
+    }
   }
 
   private static double requireFinite(final double value, final String fieldName) {
@@ -801,7 +1043,7 @@ public final class YapsWorld implements AutoCloseable {
                   c.gamePieceVariation(),
                   c.deterministicSeed())
               .build());
-      return new YapsWorld(c, prov, br, r, g, rad, spec == null ? List.of() : spec.ramps());
+      return new YapsWorld(c, prov, br, r, g, rad, spec == null ? List.of() : spec.ramps(), null);
     } catch (RuntimeException ex) {
       br.close();
       throw ex;
@@ -821,7 +1063,7 @@ public final class YapsWorld implements AutoCloseable {
       final RobotSimulationConfig c, final int r, final int g, final double rad) {
     validateRobotCount(r);
     return new YapsWorld(
-        c, resolveFieldProvider(c.seasonFieldIdentifier()), null, r, g, rad, List.of());
+        c, resolveFieldProvider(c.seasonFieldIdentifier()), null, r, g, rad, List.of(), null);
   }
 
   /**
@@ -873,7 +1115,7 @@ public final class YapsWorld implements AutoCloseable {
       gpVy[i] = 0;
       gpVz[i] = 0;
     }
-    if (nativeBridge != null) nativeBridge.setBodyPose(robotCount + i, x, y, z, 1, 0, 0, 0, zv);
+    if (nativeBridge != null) nativeBridge.setBodyPose(gamePieceBody[i], x, y, z, 1, 0, 0, 0, zv);
   }
 
   /**
@@ -929,7 +1171,8 @@ public final class YapsWorld implements AutoCloseable {
     gpVx[i] = vx;
     gpVy[i] = vy;
     gpVz[i] = vz;
-    if (nativeBridge != null) nativeBridge.setBodyVelocity(robotCount + i, vx, vy, vz, wx, wy, wz);
+    if (nativeBridge != null)
+      nativeBridge.setBodyVelocity(gamePieceBody[i], vx, vy, vz, wx, wy, wz);
   }
 
   /**
@@ -949,7 +1192,7 @@ public final class YapsWorld implements AutoCloseable {
     gpVy[i] = 0;
     gpVz[i] = 0;
     if (nativeBridge != null)
-      nativeBridge.setBodyPose(robotCount + i, px, py, pz, 1, 0, 0, 0, true);
+      nativeBridge.setBodyPose(gamePieceBody[i], px, py, pz, 1, 0, 0, 0, true);
   }
 
   /**

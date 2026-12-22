@@ -20,7 +20,7 @@ import yaps.core.sensors.BodyFrameImuModel;
  * <p>Each wheel asks for a force from its velocity error, or from its motor voltage. The force is
  * limited by the friction ellipse at that wheel's share of the robot weight, and along the wheel
  * heading by what the motor can deliver. The four forces act at the contact points, so together
- * they also give the pitch, roll and yaw torque about the center of mass.
+ * they also give the pitch, roll and yaw torque about the point where MuJoCo applies the wrench.
  *
  * <p>Simplifications: modules steer instantly, wheels are held at the edge of grip rather than
  * spinning freely, and the wheelbase equals the track width. Forces stay horizontal on ramps.
@@ -48,8 +48,7 @@ final class SwerveDriveModel {
   private final WeightTransferModel weightTransfer;
   private final AnisotropicFrictionCircleTireModel tire;
   private final List<ArenaFieldSpec.BumpRamp> ramps;
-  private final double massKilograms;
-  private final double centerOfMassZ;
+  private final DriveChassis chassis;
   private final double metersPerRotorRadian;
   private final double forcePerNewtonMeter;
   private final double torqueConstant;
@@ -87,8 +86,18 @@ final class SwerveDriveModel {
   private double supplyCurrentAmps;
   private double peakWindingCelsius;
 
+  /** Creates the drive of a built-in chassis. */
   SwerveDriveModel(
       final RobotSimulationConfig config,
+      final List<ArenaFieldSpec.BumpRamp> ramps,
+      final boolean electrical,
+      final double ambientTemperatureCelsius) {
+    this(config, DriveChassis.builtIn(config), ramps, electrical, ambientTemperatureCelsius);
+  }
+
+  SwerveDriveModel(
+      final RobotSimulationConfig config,
+      final DriveChassis chassis,
       final List<ArenaFieldSpec.BumpRamp> ramps,
       final boolean electrical,
       final double ambientTemperatureCelsius) {
@@ -102,12 +111,11 @@ final class SwerveDriveModel {
       headingX[i] = 1.0;
     }
     yawLeverSquaredSum = WHEELS * 2.0 * half * half;
-    massKilograms = config.chassisMassKilograms();
-    centerOfMassZ = config.centerOfMassHeightMeters() - ArenaMjcf.RESTING_HEIGHT_METERS;
+    this.chassis = chassis;
     weightTransfer =
         new WeightTransferModel(
-            massKilograms,
-            config.centerOfMassHeightMeters(),
+            chassis.massKilograms(),
+            chassis.centerOfMassHeightMeters(),
             config.trackWidthMeters(),
             config.trackWidthMeters(),
             BodyFrameImuModel.STANDARD_GRAVITY_MPS2);
@@ -185,7 +193,9 @@ final class SwerveDriveModel {
 
     double upright = uprightFraction(state);
     weightTransfer.computeNormalForces(
-        previousForward / massKilograms, previousLeft / massKilograms, normalForces);
+        previousForward / chassis.massKilograms(),
+        previousLeft / chassis.massKilograms(),
+        normalForces);
 
     double targetForward = cosYaw * targetVx + sinYaw * targetVy;
     double targetLeft = -sinYaw * targetVx + cosYaw * targetVy;
@@ -193,6 +203,15 @@ final class SwerveDriveModel {
     double spinGain = YAW_RATE_GAIN / yawLeverSquaredSum;
     double linearLoss = ROLLING_LOSS / WHEELS;
     double spinLoss = (velocityControl ? YAW_LOSS : OPEN_LOOP_YAW_LOSS) / yawLeverSquaredSum;
+
+    double wrenchX = chassis.wrenchPointX();
+    double wrenchY = chassis.wrenchPointY();
+    double wrenchZ = chassis.wrenchPointZ();
+    double pointX = r00 * wrenchX + r01 * wrenchY + r02 * wrenchZ;
+    double pointY = r10 * wrenchX + r11 * wrenchY + r12 * wrenchZ;
+    double pointZ = r20 * wrenchX + r21 * wrenchY + r22 * wrenchZ;
+    double bodyZ = -chassis.originHeightMeters();
+    double wheelRadius = chassis.wheelRadiusMeters();
 
     double sumForward = 0.0;
     double sumLeft = 0.0;
@@ -203,7 +222,6 @@ final class SwerveDriveModel {
     peakWindingCelsius = ambientCelsius;
     for (int i = 0; i < WHEELS; i++) {
       // Contact point relative to the body origin, in world axes.
-      double bodyZ = -ArenaMjcf.RESTING_HEIGHT_METERS;
       double armX = r00 * wheelX[i] + r01 * wheelY[i] + r02 * bodyZ;
       double armY = r10 * wheelX[i] + r11 * wheelY[i] + r12 * bodyZ;
       double armZ = r20 * wheelX[i] + r21 * wheelY[i] + r22 * bodyZ;
@@ -240,9 +258,9 @@ final class SwerveDriveModel {
           normalForces[i]
               * upright
               * wheelContactFraction(
-                  state.x + armX + r02 * ArenaMjcf.WHEEL_RADIUS,
-                  state.y + armY + r12 * ArenaMjcf.WHEEL_RADIUS,
-                  state.z + armZ + r22 * ArenaMjcf.WHEEL_RADIUS,
+                  state.x + armX + r02 * wheelRadius,
+                  state.y + armY + r12 * wheelRadius,
+                  state.z + armZ + r22 * wheelRadius,
                   onCarpet);
       double motorForce;
       if (velocityControl) {
@@ -274,9 +292,9 @@ final class SwerveDriveModel {
       double left = along * hy + across * hx;
       double worldX = cosYaw * forward - sinYaw * left;
       double worldY = sinYaw * forward + cosYaw * left;
-      double leverX = armX - r02 * centerOfMassZ;
-      double leverY = armY - r12 * centerOfMassZ;
-      double leverZ = armZ - r22 * centerOfMassZ;
+      double leverX = armX - pointX;
+      double leverY = armY - pointY;
+      double leverZ = armZ - pointZ;
       sumForward += forward;
       sumLeft += left;
       sumTorqueX -= leverZ * worldY;
@@ -357,7 +375,7 @@ final class SwerveDriveModel {
     if (onCarpet) {
       return 1.0;
     }
-    double clearance = hubZ - ArenaMjcf.WHEEL_RADIUS;
+    double clearance = hubZ - chassis.wheelRadiusMeters();
     for (int i = 0; i < ramps.size(); i++) {
       ArenaFieldSpec.BumpRamp ramp = ramps.get(i);
       double halfLength = 0.5 * ramp.lengthX();
@@ -365,7 +383,7 @@ final class SwerveDriveModel {
       if (distance < halfLength && Math.abs(hubY - ramp.yCenter()) < 0.5 * ramp.widthY()) {
         double height = ramp.crestHeightM() * (1.0 - distance / halfLength);
         double cosSlope = halfLength / Math.hypot(halfLength, ramp.crestHeightM());
-        clearance = (hubZ - height) * cosSlope - ArenaMjcf.WHEEL_RADIUS;
+        clearance = (hubZ - height) * cosSlope - chassis.wheelRadiusMeters();
       }
     }
     return Math.clamp(

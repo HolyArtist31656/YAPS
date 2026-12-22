@@ -140,6 +140,11 @@ record ArenaMjcf(
     };
   }
 
+  /** Returns the body name of a built-in robot. */
+  static String robotBodyName(final int index) {
+    return index == 0 ? "robot_chassis" : "robot_" + index;
+  }
+
   /**
    * Returns the Blue-origin XY spawn positions of up to six robots.
    *
@@ -259,7 +264,7 @@ record ArenaMjcf(
           String.format(
               Locale.ROOT,
               "<body name=\"%s\" pos=\"%.3f %.3f %.3f\"><freejoint/>",
-              i == 0 ? "robot_chassis" : "robot_" + i,
+              robotBodyName(i),
               spawns[i][0],
               spawns[i][1],
               RESTING_HEIGHT_METERS));
