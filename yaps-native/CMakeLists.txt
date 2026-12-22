@@ -42,9 +42,24 @@ if(YAPS_ENABLE_MUJOCO)
         set(MUJOCO_FRAMEWORK "${YAPS_MUJOCO_DIR}/mujoco.framework")
         target_include_directories(yaps_native PRIVATE "${MUJOCO_FRAMEWORK}/Headers")
         target_link_libraries(yaps_native PRIVATE "${MUJOCO_FRAMEWORK}")
-        set_target_properties(yaps_native PROPERTIES
-            BUILD_RPATH "${YAPS_MUJOCO_DIR}"
-            INSTALL_RPATH "@loader_path"
+        # Ship MuJoCo beside yaps_native, as on Linux and Windows. GradleRIO extracts every library
+        # into one flat folder, so the framework's nested path would not exist there.
+        file(GLOB MUJOCO_DYLIB "${MUJOCO_FRAMEWORK}/Versions/A/libmujoco.*.dylib")
+        list(LENGTH MUJOCO_DYLIB MUJOCO_DYLIB_COUNT)
+        if(NOT MUJOCO_DYLIB_COUNT EQUAL 1)
+            message(FATAL_ERROR "Expected one libmujoco.*.dylib in ${MUJOCO_FRAMEWORK}/Versions/A")
+        endif()
+        get_filename_component(MUJOCO_DYLIB_NAME "${MUJOCO_DYLIB}" NAME)
+        add_custom_command(TARGET yaps_native POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MUJOCO_DYLIB}"
+                "$<TARGET_FILE_DIR:yaps_native>/"
+            COMMAND ${CMAKE_INSTALL_NAME_TOOL} -change
+                "@rpath/mujoco.framework/Versions/A/${MUJOCO_DYLIB_NAME}"
+                "@loader_path/${MUJOCO_DYLIB_NAME}"
+                "$<TARGET_FILE:yaps_native>"
+            COMMAND codesign --force --sign - "$<TARGET_FILE:yaps_native>"
+            VERBATIM
         )
     elseif(WIN32)
         target_include_directories(yaps_native PRIVATE "${YAPS_MUJOCO_DIR}/include")
@@ -78,9 +93,7 @@ target_link_libraries(yaps_abi_smoke_test PRIVATE yaps_native)
 if(NOT MSVC)
     target_compile_options(yaps_abi_smoke_test PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 endif()
-if(YAPS_ENABLE_MUJOCO AND APPLE)
-    set_target_properties(yaps_abi_smoke_test PROPERTIES BUILD_RPATH "${YAPS_MUJOCO_DIR}")
-elseif(YAPS_ENABLE_MUJOCO AND UNIX)
+if(YAPS_ENABLE_MUJOCO AND UNIX AND NOT APPLE)
     set_target_properties(yaps_abi_smoke_test PROPERTIES BUILD_RPATH "$ORIGIN;${YAPS_MUJOCO_DIR}/lib")
 endif()
 add_test(NAME yaps_abi_smoke_test COMMAND yaps_abi_smoke_test)

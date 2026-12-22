@@ -30,7 +30,8 @@ jobs:
             artifact_glob: yaps-native/build/Release/*.dll
           - os: macos-15
             classifier: osxuniversal
-            artifact_glob: yaps-native/build/libyaps_native.dylib
+            cmake_args: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"'
+            artifact_glob: yaps-native/build/lib*.dylib
     steps:
       - uses: actions/checkout@v4
       - name: Download MuJoCo 4.1.0 SDK (Linux)
@@ -65,7 +66,7 @@ jobs:
       - name: Configure Native Build with MuJoCo 4.1.0
         shell: bash
         run: |
-          cmake -S yaps-native -B yaps-native/build             -DCMAKE_BUILD_TYPE=Release             -DYAPS_ENABLE_MUJOCO=ON             -DYAPS_MUJOCO_DIR="$PWD/third_party/mujoco"
+          cmake -S yaps-native -B yaps-native/build             -DCMAKE_BUILD_TYPE=Release             -DYAPS_ENABLE_MUJOCO=ON             -DYAPS_MUJOCO_DIR="$PWD/third_party/mujoco" ${{ matrix.cmake_args }}
       - name: Build Native Kernel
         run: |
           cmake --build yaps-native/build --config Release
@@ -81,6 +82,19 @@ jobs:
           else
             cp -P third_party/mujoco/lib/libmujoco.so* yaps-native/build/
           fi
+      - name: Check macOS Library Loads From a Flat Folder
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          LIB_DIR="yaps-native/build"
+          for arch in arm64 x86_64; do
+            lipo -archs "$LIB_DIR/libyaps_native.dylib" | grep -qw "$arch"
+          done
+          mkdir -p "$RUNNER_TEMP/flat"
+          cp "$LIB_DIR"/*.dylib "$RUNNER_TEMP/flat/"
+          mv third_party third_party.hidden
+          trap 'mv third_party.hidden third_party' EXIT
+          python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1])' "$RUNNER_TEMP/flat/libyaps_native.dylib"
       - name: Upload Platform Native Artifact
         uses: actions/upload-artifact@v4
         with:
