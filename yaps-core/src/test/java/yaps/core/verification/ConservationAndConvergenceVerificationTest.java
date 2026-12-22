@@ -87,16 +87,26 @@ public final class ConservationAndConvergenceVerificationTest {
             .withArticulatedArm(new ArticulatedArmSpec("arm", 0.0, 0.0, 2.0, 2.0, 0.8, 0.0, 0.0))
             .build();
 
-    final double referenceOmega = runArmAndReadOmegaY(libraryPath, mjcf, 0.00025);
-    final double errCoarse =
-        Math.abs(runArmAndReadOmegaY(libraryPath, mjcf, 0.004) - referenceOmega);
-    final double errMedium =
-        Math.abs(runArmAndReadOmegaY(libraryPath, mjcf, 0.002) - referenceOmega);
-    final double errFine = Math.abs(runArmAndReadOmegaY(libraryPath, mjcf, 0.001) - referenceOmega);
+    // The arm angle carries Euler's first-order error. Angular velocity does not: released from
+    // rest, semi-implicit Euler is second-order accurate in it, which is asserted separately below.
+    final RigidBodySnapshot reference = runArm(libraryPath, mjcf, 0.00025);
+    final RigidBodySnapshot coarse = runArm(libraryPath, mjcf, 0.004);
+    final RigidBodySnapshot medium = runArm(libraryPath, mjcf, 0.002);
+    final RigidBodySnapshot fine = runArm(libraryPath, mjcf, 0.001);
+    final double errCoarse = Math.abs(armAngleRadians(coarse) - armAngleRadians(reference));
+    final double errMedium = Math.abs(armAngleRadians(medium) - armAngleRadians(reference));
+    final double errFine = Math.abs(armAngleRadians(fine) - armAngleRadians(reference));
 
     assertTrue(errCoarse > 1e-4, "Coarse Euler error should be observable");
     assertTrue(errMedium < errCoarse * 0.6, "Halving dt (4ms -> 2ms) must cut Euler error ~2x");
     assertTrue(errFine < errMedium * 0.6, "Halving dt (2ms -> 1ms) must cut Euler error ~2x");
+
+    // A state read one substep late would add a first-order error here and fail both checks.
+    final double omega = reference.angularVelocityYRps();
+    final double omegaErrCoarse = Math.abs(coarse.angularVelocityYRps() - omega);
+    final double omegaErrMedium = Math.abs(medium.angularVelocityYRps() - omega);
+    assertTrue(omegaErrCoarse < 1e-3, "Angular velocity must match the reported time");
+    assertTrue(omegaErrMedium < omegaErrCoarse * 0.3, "Halving dt must cut omega error ~4x");
   }
 
   @Test
@@ -116,7 +126,7 @@ public final class ConservationAndConvergenceVerificationTest {
       Assumptions.assumeTrue(bridge.isMujocoEnabled(), "MuJoCo backend not enabled");
       bridge.loadMjcf(mjcf);
 
-      // Apply upward force exceeding cascading gravity load (3*g + 2*2*g ≈ 68.6 N).
+      // Apply upward force exceeding cascading gravity load (3*g + 2*2*g ~ 68.6 N).
       for (int tick = 0; tick < 20; tick++) {
         bridge.queueActuatorCommand(0, 1, 140.0, 12.0);
         bridge.step(0.02);
@@ -166,7 +176,11 @@ public final class ConservationAndConvergenceVerificationTest {
     }
   }
 
-  private static double runArmAndReadOmegaY(
+  private static double armAngleRadians(final RigidBodySnapshot arm) {
+    return 2.0 * Math.atan2(arm.quaternionY(), arm.quaternionW());
+  }
+
+  private static RigidBodySnapshot runArm(
       final Path libraryPath, final String mjcf, final double substepSeconds) {
     final SimulationWorldConfig config =
         SimulationWorldConfig.builder().withSubstepSeconds(substepSeconds).build();
@@ -174,7 +188,7 @@ public final class ConservationAndConvergenceVerificationTest {
       Assumptions.assumeTrue(bridge.isMujocoEnabled(), "MuJoCo backend not enabled");
       bridge.loadMjcf(mjcf);
       bridge.step(0.4);
-      return bridge.readBodySnapshot(0).angularVelocityYRps();
+      return bridge.readBodySnapshot(0);
     }
   }
 }

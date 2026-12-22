@@ -16,6 +16,9 @@
  *      Java 25 MemorySegment access.
  *   2. yaps_world_step() performs zero dynamic heap allocations and NEVER invokes Java upcalls.
  *   3. All floating-point inputs are validated fail-closed (NaN / Inf rejected).
+ *   4. Body velocities are world-frame in both directions. Linear velocity is that of the body
+ *      frame origin (the reported position), not of the center of mass. Angular velocity is
+ *      expressed in world axes, so a value read from YapsBodyState can be written back unchanged.
  */
 
 #ifndef YAPS_PHYSICS_ABI_H
@@ -38,6 +41,12 @@
 extern "C" {
 #endif
 
+/** Largest accepted YapsWorldConfig.worker_threads value. */
+#define YAPS_MAX_WORKER_THREADS 64U
+
+/** Size in bytes, including the terminator, of the buffer behind yaps_world_last_error(). */
+#define YAPS_LAST_ERROR_CAPACITY 1024U
+
 /** Opaque handle representing an isolated deterministic physics world instance. */
 typedef struct YapsWorld YapsWorld;
 
@@ -48,30 +57,45 @@ typedef enum YapsStatusCode {
   YAPS_STATUS_NON_FINITE_INPUT = 2,
   YAPS_STATUS_OUT_OF_MEMORY = 3,
   YAPS_STATUS_BACKEND_FAILURE = 4,
-  YAPS_STATUS_CAPACITY_EXCEEDED = 5
+  YAPS_STATUS_CAPACITY_EXCEEDED = 5,
+  /** The solver hit a NaN, Inf or huge state. The world stays unusable until MJCF is reloaded. */
+  YAPS_STATUS_SOLVER_DIVERGED = 6
 } YapsStatusCode;
 
-/** Immutable world initialization parameters. */
+/** Immutable world initialization parameters (40 bytes). */
 typedef struct YapsWorldConfig {
   double gravity_z_meters_per_sec_sq; /**< Vertical gravity acceleration (default -9.80665). */
   double substep_seconds;             /**< Fixed internal substep duration (default 0.001 s = 1 kHz). */
   uint64_t deterministic_seed;        /**< Master PRNG seed for deterministic noise and jitter. */
   uint32_t max_bodies;                /**< Pre-allocated rigid/articulated body capacity. */
   uint32_t max_actuators;             /**< Pre-allocated actuator command slot capacity. */
+  uint32_t worker_threads;            /**< 0 = automatic, 1 = single-threaded, 2 or more = size of
+                                           the MuJoCo worker pool (max YAPS_MAX_WORKER_THREADS). */
+  uint32_t reserved;                  /**< Explicit padding to an 8-byte boundary; set to 0. */
 } YapsWorldConfig;
 
 /** Per-actuator command written by Java into the off-heap command buffer before each step. */
 typedef struct YapsActuatorCommand {
   uint32_t actuator_id;        /**< Stable actuator index assigned at robot assembly creation. */
-  uint32_t control_mode;       /**< 0 = voltage/duty, 1 = torque-current, 2 = velocity, 3 = position. */
-  double command_value;        /**< Mode-specific setpoint in SI units (V, N*m, rad/s, or rad). */
+  uint32_t control_mode;       /**< 0 = voltage/duty, 1 = torque-current, 2 = velocity,
+                                    3 = position. Informational: never rejected and never alters
+                                    the setpoint. */
+  double command_value;        /**< Setpoint copied unchanged to MuJoCo data->ctrl[actuator_id]. Its
+                                    meaning is set by the MJCF actuator (motor, position, ...). */
   double bus_voltage_volts;    /**< Local ESC supply voltage after battery sag and wire drop. */
 } YapsActuatorCommand;
 
-/** Per-body 6-DoF kinematic snapshot written by the native kernel after each step. */
+/**
+ * Per-body 6-DoF kinematic snapshot written by the native kernel after each step.
+ *
+ * Poses and velocities belong to the simulated time reported with them. See design invariant 4 for
+ * the velocity frame.
+ */
 typedef struct YapsBodyState {
   uint32_t body_id;            /**< Stable body index (1-based MuJoCo dynamic body index). */
-  uint32_t contact_flags;      /**< Bitmask of active contact surfaces. */
+  uint32_t contact_flags;      /**< 1 if a geom of this body was in a contact in the most recent
+                                    collision pass, else 0. Flex contacts have no geom and are
+                                    not reported. */
   double position_x_meters;
   double position_y_meters;
   double position_z_meters;
@@ -87,12 +111,14 @@ typedef struct YapsBodyState {
   double angular_velocity_z_rps;
 } YapsBodyState;
 
-/** Diagnostic telemetry written alongside the state snapshot after each batched step. */
+/** Diagnostic telemetry written alongside the state snapshot after each batched step (32 bytes). */
 typedef struct YapsStepStats {
   uint64_t total_substeps_executed;
   double simulated_time_seconds;
   uint32_t active_contact_count;
-  uint32_t solver_iterations_used;
+  uint32_t solver_iterations_used;          /**< Maximum over constraint islands, last substep. */
+  uint32_t contact_buffer_full_warnings;    /**< mjWARN_CONTACTFULL count since the MJCF load. */
+  uint32_t constraint_buffer_full_warnings; /**< mjWARN_CNSTRFULL count since the MJCF load. */
 } YapsStepStats;
 
 /**
@@ -112,7 +138,9 @@ YAPS_API YapsStatusCode yaps_world_create(const YapsWorldConfig* config, YapsWor
 
 /**
  * Loads an MJCF XML scene description into an existing physics world, compiling the MuJoCo model
- * and applying the world's configured gravity and fixed substep duration.
+ * and applying the world's configured gravity and fixed substep duration. Success clears a latched
+ * YAPS_STATUS_SOLVER_DIVERGED state. Failure keeps the previously loaded model, and
+ * yaps_world_last_error() then holds the MuJoCo parser or compiler message.
  *
  * @param world    Valid world handle.
  * @param mjcf_xml Null-terminated UTF-8 MJCF XML string.
@@ -149,7 +177,13 @@ YAPS_API YapsStatusCode yaps_world_set_body_wrench(
     double torque_y_nm,
     double torque_z_nm);
 
-/** Teleports a free-joint rigid body to a world-frame pose and optionally zeroes its velocity. */
+/**
+ * Teleports a free-joint rigid body to a world-frame pose and optionally zeroes its velocity.
+ *
+ * With zero_velocity == 0 the world-frame linear velocity is kept, and the spin is kept relative to
+ * the body, so it turns with the new orientation. Call yaps_world_set_body_velocity() afterwards to
+ * set a specific world-frame spin.
+ */
 YAPS_API YapsStatusCode yaps_world_set_body_pose(
     YapsWorld* world,
     uint32_t body_index,
@@ -163,16 +197,45 @@ YAPS_API YapsStatusCode yaps_world_set_body_pose(
     uint8_t zero_velocity);
 
 /**
- * Advances the physics world synchronously by step_seconds using fixed internal substeps.
+ * Sets the world-frame linear and world-frame angular velocity of a free-joint rigid body.
  *
- * IMPORTANT FOR JAVA 25 FFM: Do NOT bind this function with Linker.Option.critical().
+ * The linear velocity applies to the body frame origin. The angular velocity is rotated into
+ * MuJoCo's body-local qvel convention using the body's current orientation, so set the pose first
+ * when changing both.
+ *
+ * @param world      Valid world handle.
+ * @param body_index 0-based dynamic body index.
+ * @param vx_mps     World-frame linear velocity along +X in m/s.
+ * @param vy_mps     World-frame linear velocity along +Y in m/s.
+ * @param vz_mps     World-frame linear velocity along +Z in m/s.
+ * @param wx_rps     World-frame angular velocity about +X in rad/s.
+ * @param wy_rps     World-frame angular velocity about +Y in rad/s.
+ * @param wz_rps     World-frame angular velocity about +Z in rad/s.
+ * @return YAPS_STATUS_OK on success, or an error status code.
  */
-/** Sets world-frame linear and body-frame angular velocity of a free-joint rigid body. */
 YAPS_API YapsStatusCode yaps_world_set_body_velocity(
     YapsWorld* world, uint32_t body_index,
     double vx_mps, double vy_mps, double vz_mps,
     double wx_rps, double wy_rps, double wz_rps);
 
+/**
+ * Advances the physics world synchronously by step_seconds using fixed internal substeps.
+ *
+ * IMPORTANT FOR JAVA 25 FFM: Do NOT bind this function with Linker.Option.critical().
+ *
+ * @param world           Valid world handle.
+ * @param step_seconds    Finite positive duration, rounded to a whole number of substeps (min 1).
+ * @param commands        Actuator commands, or NULL when command_count is 0.
+ * @param command_count   Number of commands.
+ * @param out_body_states Receives one state per dynamic body.
+ * @param body_capacity   Length of out_body_states.
+ * @param out_body_count  Receives the number of states written.
+ * @param out_stats       Optional diagnostics; written only on YAPS_STATUS_OK.
+ * @return YAPS_STATUS_OK on success. YAPS_STATUS_CAPACITY_EXCEEDED if the model has more dynamic
+ *     bodies than body_capacity; the world is then not advanced. YAPS_STATUS_SOLVER_DIVERGED, with
+ *     *out_body_count set to 0, if MuJoCo raised mjWARN_BADQPOS, mjWARN_BADQVEL or mjWARN_BADQACC;
+ *     every later step fails the same way until yaps_world_load_mjcf() succeeds.
+ */
 YAPS_API YapsStatusCode yaps_world_step(
     YapsWorld* world,
     double step_seconds,
@@ -182,6 +245,33 @@ YAPS_API YapsStatusCode yaps_world_step(
     uint32_t body_capacity,
     uint32_t* out_body_count,
     YapsStepStats* out_stats);
+
+/**
+ * Reads the current body states without advancing time.
+ *
+ * Kinematics are recomputed first if a pose or velocity setter ran since the last step. Contact
+ * flags still describe the most recent collision pass.
+ *
+ * @param world           Valid world handle.
+ * @param out_body_states Receives one state per dynamic body.
+ * @param body_capacity   Length of out_body_states.
+ * @param out_body_count  Receives the number of states written.
+ * @return YAPS_STATUS_OK on success, or an error status code as for yaps_world_step().
+ */
+YAPS_API YapsStatusCode yaps_world_read_body_states(
+    YapsWorld* world,
+    YapsBodyState* out_body_states,
+    uint32_t body_capacity,
+    uint32_t* out_body_count);
+
+/**
+ * Describes why the most recent load, step or state read on this world failed.
+ *
+ * @param world World handle, or NULL.
+ * @return Null-terminated message, or "" when there is none. Never NULL. The pointer stays valid
+ *     until the next call on this world.
+ */
+YAPS_API const char* yaps_world_last_error(const YapsWorld* world);
 
 #ifdef __cplusplus
 }

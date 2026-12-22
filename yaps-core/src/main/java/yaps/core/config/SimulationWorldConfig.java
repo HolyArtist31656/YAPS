@@ -14,19 +14,29 @@ package yaps.core.config;
  * @param deterministicSeed master seed driving all deterministic noise, jitter, and PRNG streams
  * @param maxBodies pre-allocated capacity for rigid and articulated bodies
  * @param maxActuators pre-allocated capacity for motor and actuator command slots
+ * @param workerThreads native solver threads: {@code 0} chooses automatically from the scene size
+ *     and host CPU, {@code 1} runs single-threaded, and larger values set the MuJoCo worker pool
+ *     size (at most {@value #MAX_WORKER_THREADS})
  */
 public record SimulationWorldConfig(
     double gravityMetersPerSecondSquared,
     double substepSeconds,
     long deterministicSeed,
     int maxBodies,
-    int maxActuators) {
+    int maxActuators,
+    int workerThreads) {
 
   /** Standard Earth gravitational acceleration along the NWU Z-axis (m/s^2). */
   public static final double STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED = -9.80665;
 
   /** Default 1 kHz internal physics substep interval (seconds). */
   public static final double DEFAULT_SUBSTEP_SECONDS = 0.001;
+
+  /** Worker thread setting that lets the native kernel choose. */
+  public static final int AUTOMATIC_WORKER_THREADS = 0;
+
+  /** Largest accepted worker thread count. */
+  public static final int MAX_WORKER_THREADS = 64;
 
   /** Validates all physical parameters fail-closed on construction. */
   public SimulationWorldConfig {
@@ -42,6 +52,34 @@ public record SimulationWorldConfig(
     if (maxActuators < 0) {
       throw new IllegalArgumentException("maxActuators must be non-negative");
     }
+    if (workerThreads < AUTOMATIC_WORKER_THREADS || workerThreads > MAX_WORKER_THREADS) {
+      throw new IllegalArgumentException(
+          "workerThreads must be in [0, " + MAX_WORKER_THREADS + "]");
+    }
+  }
+
+  /**
+   * Creates a configuration that chooses the worker thread count automatically.
+   *
+   * @param gravityMetersPerSecondSquared vertical gravitational acceleration in m/s^2
+   * @param substepSeconds fixed internal physics substep duration in seconds
+   * @param deterministicSeed master deterministic seed
+   * @param maxBodies pre-allocated body capacity
+   * @param maxActuators pre-allocated actuator command capacity
+   */
+  public SimulationWorldConfig(
+      final double gravityMetersPerSecondSquared,
+      final double substepSeconds,
+      final long deterministicSeed,
+      final int maxBodies,
+      final int maxActuators) {
+    this(
+        gravityMetersPerSecondSquared,
+        substepSeconds,
+        deterministicSeed,
+        maxBodies,
+        maxActuators,
+        AUTOMATIC_WORKER_THREADS);
   }
 
   /**
@@ -60,6 +98,7 @@ public record SimulationWorldConfig(
     private long deterministicSeed = 1L;
     private int maxBodies = 256;
     private int maxActuators = 128;
+    private int workerThreads = AUTOMATIC_WORKER_THREADS;
 
     private Builder() {}
 
@@ -119,6 +158,18 @@ public record SimulationWorldConfig(
     }
 
     /**
+     * Sets the native solver thread count.
+     *
+     * @param threads {@code 0} for automatic, {@code 1} for single-threaded, or the MuJoCo worker
+     *     pool size
+     * @return this builder
+     */
+    public Builder withWorkerThreads(final int threads) {
+      this.workerThreads = threads;
+      return this;
+    }
+
+    /**
      * Builds and validates the immutable {@link SimulationWorldConfig}.
      *
      * @return validated world configuration
@@ -129,7 +180,8 @@ public record SimulationWorldConfig(
           substepSeconds,
           deterministicSeed,
           maxBodies,
-          maxActuators);
+          maxActuators,
+          workerThreads);
     }
   }
 }

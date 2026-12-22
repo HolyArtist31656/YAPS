@@ -4,7 +4,9 @@
 #include "yaps/yaps_physics_abi.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 
 #define YAPS_REQUIRE(condition)                                                  \
   do {                                                                           \
@@ -13,6 +15,129 @@
       return 1;                                                                  \
     }                                                                            \
   } while (0)
+
+static const char TWO_FREE_SPHERES_MJCF[] =
+    "<mujoco><worldbody>"
+    "<body name='a' pos='0 0 5'><freejoint/><geom type='sphere' size='0.1' mass='1'/></body>"
+    "<body name='b' pos='3 0 5'><freejoint/><geom type='sphere' size='0.1' mass='1'/></body>"
+    "</worldbody></mujoco>";
+
+/* NativePhysicsBridge.java addresses these structs by byte offset, so layout is part of the ABI. */
+static int check_struct_layouts(void) {
+  YAPS_REQUIRE(sizeof(YapsWorldConfig) == 40U);
+  YAPS_REQUIRE(offsetof(YapsWorldConfig, max_actuators) == 28U);
+  YAPS_REQUIRE(offsetof(YapsWorldConfig, worker_threads) == 32U);
+  YAPS_REQUIRE(sizeof(YapsActuatorCommand) == 24U);
+  YAPS_REQUIRE(sizeof(YapsBodyState) == 112U);
+  YAPS_REQUIRE(offsetof(YapsBodyState, angular_velocity_z_rps) == 104U);
+  YAPS_REQUIRE(sizeof(YapsStepStats) == 32U);
+  YAPS_REQUIRE(offsetof(YapsStepStats, solver_iterations_used) == 20U);
+  YAPS_REQUIRE(offsetof(YapsStepStats, contact_buffer_full_warnings) == 24U);
+  YAPS_REQUIRE(offsetof(YapsStepStats, constraint_buffer_full_warnings) == 28U);
+  YAPS_REQUIRE(YAPS_STATUS_CAPACITY_EXCEEDED == 5);
+  YAPS_REQUIRE(YAPS_STATUS_SOLVER_DIVERGED == 6);
+  return 0;
+}
+
+static int check_world_config_and_command_limits(YapsWorldConfig config) {
+  YapsWorld* world = NULL;
+  config.worker_threads = YAPS_MAX_WORKER_THREADS + 1U;
+  YAPS_REQUIRE(yaps_world_create(&config, &world) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(world == NULL);
+
+  config.worker_threads = 2U;
+  config.max_actuators = 1U;
+  YAPS_REQUIRE(yaps_world_create(&config, &world) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(strcmp(yaps_world_last_error(NULL), "") == 0);
+  YAPS_REQUIRE(strcmp(yaps_world_last_error(world), "") == 0);
+
+  const YapsActuatorCommand commands[2] = {{0U, 0U, 1.0, 12.0}, {1U, 0U, 1.0, 12.0}};
+  uint32_t body_count = 99U;
+  YAPS_REQUIRE(
+      yaps_world_step(world, 0.001, commands, 2U, NULL, 0U, &body_count, NULL) ==
+      YAPS_STATUS_CAPACITY_EXCEEDED);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "max_actuators") != NULL);
+
+  /* A later success clears the message. */
+  YAPS_REQUIRE(
+      yaps_world_step(world, 0.001, commands, 1U, NULL, 0U, &body_count, NULL) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(strcmp(yaps_world_last_error(world), "") == 0);
+
+  /* A world without a scene has no bodies to read. */
+  body_count = 99U;
+  YAPS_REQUIRE(yaps_world_read_body_states(world, NULL, 0U, &body_count) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(body_count == 0U);
+
+  yaps_world_destroy(world);
+  return 0;
+}
+
+static int check_mujoco_failure_reporting(const YapsWorldConfig* config) {
+  YapsWorld* world = NULL;
+  YapsBodyState states[2];
+  YapsStepStats stats;
+  uint32_t body_count = 99U;
+  YAPS_REQUIRE(yaps_world_create(config, &world) == YAPS_STATUS_OK);
+
+  /* Parser and compiler messages both reach the caller. */
+  YAPS_REQUIRE(
+      yaps_world_load_mjcf(world, "<mujoco><worldbody><nonsense/></worldbody></mujoco>") ==
+      YAPS_STATUS_BACKEND_FAILURE);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "nonsense") != NULL);
+  YAPS_REQUIRE(
+      yaps_world_load_mjcf(
+          world, "<mujoco><worldbody><body><freejoint/></body></worldbody></mujoco>") ==
+      YAPS_STATUS_BACKEND_FAILURE);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "compile error") != NULL);
+
+  YAPS_REQUIRE(yaps_world_load_mjcf(world, TWO_FREE_SPHERES_MJCF) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(strcmp(yaps_world_last_error(world), "") == 0);
+
+  /* Two dynamic bodies do not fit in one slot, and the failed call must not advance time. */
+  YAPS_REQUIRE(
+      yaps_world_step(world, 0.001, NULL, 0U, states, 1U, &body_count, &stats) ==
+      YAPS_STATUS_CAPACITY_EXCEEDED);
+  YAPS_REQUIRE(body_count == 0U);
+  YAPS_REQUIRE(yaps_world_last_error(world)[0] != '\0');
+  YAPS_REQUIRE(
+      yaps_world_step(world, 0.001, NULL, 0U, states, 2U, &body_count, &stats) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(body_count == 2U);
+  YAPS_REQUIRE(stats.total_substeps_executed == 1ULL);
+  YAPS_REQUIRE(stats.contact_buffer_full_warnings == 0U);
+  YAPS_REQUIRE(stats.constraint_buffer_full_warnings == 0U);
+
+  /* A setter is visible to a state read without another step. */
+  YAPS_REQUIRE(
+      yaps_world_set_body_pose(world, 1U, 7.0, 0.0, 5.0, 1.0, 0.0, 0.0, 0.0, 1U) ==
+      YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_read_body_states(world, states, 2U, &body_count) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(body_count == 2U);
+  YAPS_REQUIRE(fabs(states[1].position_x_meters - 7.0) < 1e-12);
+
+  /* Divergence is reported, latched, and cleared by a reload. */
+  YAPS_REQUIRE(
+      yaps_world_set_body_wrench(world, 0U, 1e15, 0.0, 0.0, 0.0, 0.0, 0.0) == YAPS_STATUS_OK);
+  body_count = 99U;
+  YAPS_REQUIRE(
+      yaps_world_step(world, 0.02, NULL, 0U, states, 2U, &body_count, &stats) ==
+      YAPS_STATUS_SOLVER_DIVERGED);
+  YAPS_REQUIRE(body_count == 0U);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "mjWARN_BADQACC") != NULL);
+  YAPS_REQUIRE(
+      yaps_world_set_body_wrench(world, 0U, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(
+      yaps_world_step(world, 0.02, NULL, 0U, states, 2U, &body_count, &stats) ==
+      YAPS_STATUS_SOLVER_DIVERGED);
+  YAPS_REQUIRE(
+      yaps_world_read_body_states(world, states, 2U, &body_count) == YAPS_STATUS_SOLVER_DIVERGED);
+  YAPS_REQUIRE(yaps_world_load_mjcf(world, TWO_FREE_SPHERES_MJCF) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(
+      yaps_world_step(world, 0.02, NULL, 0U, states, 2U, &body_count, &stats) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(body_count == 2U);
+
+  yaps_world_destroy(world);
+  return 0;
+}
 
 int main(void) {
   YapsWorldConfig config = {
@@ -56,6 +181,12 @@ int main(void) {
   YAPS_REQUIRE(fabs(stats.simulated_time_seconds - 0.02) < 1e-12);
 
   yaps_world_destroy(world);
-  printf("yaps_abi_smoke_test: PASS (20 substeps @ 1 kHz, fail-closed NaN verified)\n");
+
+  YAPS_REQUIRE(check_struct_layouts() == 0);
+  YAPS_REQUIRE(check_world_config_and_command_limits(config) == 0);
+  if (yaps_backend_is_mujoco_enabled() != 0) {
+    YAPS_REQUIRE(check_mujoco_failure_reporting(&config) == 0);
+  }
+  printf("yaps_abi_smoke_test: PASS (mujoco=%d)\n", (int)yaps_backend_is_mujoco_enabled());
   return 0;
 }

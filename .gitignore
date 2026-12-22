@@ -10,3 +10,4 @@ yaps-native/build/
 .vscode/
 .DS_Store
 *.tmp
+MUJOCO_LOG.TXT
