@@ -60,6 +60,36 @@ public final class NativePhysicsBridgeTest {
   }
 
   @Test
+  void setpointReachesMjcfActuatorUnchangedForEveryControlMode() {
+    final Path libraryPath = NativeLibraryTestSupport.requireMujoco();
+    final String mjcf =
+        """
+        <mujoco model="position_servo">
+          <worldbody>
+            <body name="slider">
+              <joint name="slide" type="slide" axis="1 0 0" damping="20"/>
+              <geom type="sphere" size="0.1" mass="1.0"/>
+            </body>
+          </worldbody>
+          <actuator>
+            <position joint="slide" kp="100"/>
+          </actuator>
+        </mujoco>
+        """;
+    final SimulationWorldConfig config = SimulationWorldConfig.builder().build();
+
+    for (final int controlMode : new int[] {0, 1, 2, 3, 99}) {
+      try (NativePhysicsBridge bridge = NativePhysicsBridge.open(libraryPath, config)) {
+        bridge.loadMjcf(mjcf);
+        bridge.queueActuatorCommand(0, controlMode, 0.35, 12.0);
+        bridge.step(3.0);
+        assertEquals(
+            0.35, bridge.readBodySnapshot(0).positionXMeters(), 1e-6, "mode " + controlMode);
+      }
+    }
+  }
+
+  @Test
   void closeIsIdempotentAndBlocksSubsequentSteps() {
     final Path libraryPath = requireNativeLibraryPath();
     final SimulationWorldConfig config = SimulationWorldConfig.builder().build();

@@ -24,11 +24,20 @@ import yaps.spi.PhysicsKernelBackend;
  * <p>Command and state snapshot buffers are pre-allocated once in a confined off-heap {@link Arena}
  * so hot-loop {@link #step(double)} invocations perform zero heap allocations and never use {@code
  * Linker.Option.critical} on multi-substep solves.
+ *
+ * <p>Body velocities are world-frame in both directions: linear velocity is that of the body frame
+ * origin and angular velocity is expressed in world axes, so a {@link RigidBodySnapshot} velocity
+ * can be passed back to {@link #setBodyVelocity} unchanged.
  */
 public final class NativePhysicsBridge implements PhysicsKernelBackend {
 
   private static final int STATUS_OK = 0;
   private static final int STATUS_NON_FINITE_INPUT = 2;
+  private static final int STATUS_CAPACITY_EXCEEDED = 5;
+  private static final int STATUS_SOLVER_DIVERGED = 6;
+
+  /** Mirrors {@code YAPS_LAST_ERROR_CAPACITY} in {@code yaps_physics_abi.h}. */
+  private static final long LAST_ERROR_CAPACITY_BYTES = 1024L;
 
   private static final StructLayout WORLD_CONFIG_LAYOUT =
       MemoryLayout.structLayout(
@@ -36,7 +45,9 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           ValueLayout.JAVA_DOUBLE.withName("substep_seconds"),
           ValueLayout.JAVA_LONG.withName("deterministic_seed"),
           ValueLayout.JAVA_INT.withName("max_bodies"),
-          ValueLayout.JAVA_INT.withName("max_actuators"));
+          ValueLayout.JAVA_INT.withName("max_actuators"),
+          ValueLayout.JAVA_INT.withName("worker_threads"),
+          ValueLayout.JAVA_INT.withName("reserved"));
 
   private static final StructLayout ACTUATOR_COMMAND_LAYOUT =
       MemoryLayout.structLayout(
@@ -68,7 +79,9 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           ValueLayout.JAVA_LONG.withName("total_substeps_executed"),
           ValueLayout.JAVA_DOUBLE.withName("simulated_time_seconds"),
           ValueLayout.JAVA_INT.withName("active_contact_count"),
-          ValueLayout.JAVA_INT.withName("solver_iterations_used"));
+          ValueLayout.JAVA_INT.withName("solver_iterations_used"),
+          ValueLayout.JAVA_INT.withName("contact_buffer_full_warnings"),
+          ValueLayout.JAVA_INT.withName("constraint_buffer_full_warnings"));
 
   private static final long ACTUATOR_STRIDE = ACTUATOR_COMMAND_LAYOUT.byteSize();
   private static final long BODY_STATE_STRIDE = BODY_STATE_LAYOUT.byteSize();
@@ -80,6 +93,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MethodHandle setBodyWrenchHandle;
   private final MethodHandle setBodyPoseHandle;
   private final MethodHandle setBodyVelocityHandle;
+  private final MethodHandle readBodyStatesHandle;
+  private final MethodHandle lastErrorHandle;
   private final MemorySegment worldHandle;
   private final MemorySegment commandBuffer;
   private final MemorySegment bodyStateBuffer;
@@ -92,6 +107,10 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private int pendingCommandCount;
   private int lastBodyCount;
   private int lastActiveContactCount;
+  private int lastSolverIterationsUsed;
+  private int contactBufferFullWarnings;
+  private int constraintBufferFullWarnings;
+  private boolean bodyStatesStale;
   private long totalSubstepsExecuted;
   private double simulatedTimeSeconds;
   private boolean closed;
@@ -104,6 +123,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MethodHandle setBodyWrenchHandle,
       final MethodHandle setBodyPoseHandle,
       final MethodHandle setBodyVelocityHandle,
+      final MethodHandle readBodyStatesHandle,
+      final MethodHandle lastErrorHandle,
       final MemorySegment worldHandle,
       final boolean mujocoEnabled,
       final SimulationWorldConfig config) {
@@ -114,6 +135,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     this.setBodyWrenchHandle = setBodyWrenchHandle;
     this.setBodyPoseHandle = setBodyPoseHandle;
     this.setBodyVelocityHandle = setBodyVelocityHandle;
+    this.readBodyStatesHandle = readBodyStatesHandle;
+    this.lastErrorHandle = lastErrorHandle;
     this.worldHandle = worldHandle;
     this.mujocoEnabled = mujocoEnabled;
     this.maxBodies = config.maxBodies();
@@ -220,6 +243,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       configSegment.set(ValueLayout.JAVA_LONG, 16L, config.deterministicSeed());
       configSegment.set(ValueLayout.JAVA_INT, 24L, config.maxBodies());
       configSegment.set(ValueLayout.JAVA_INT, 28L, config.maxActuators());
+      configSegment.set(ValueLayout.JAVA_INT, 32L, config.workerThreads());
 
       final MemorySegment outWorldPtr = arena.allocate(ValueLayout.ADDRESS);
       final int status = (int) createHandle.invokeExact(configSegment, outWorldPtr);
@@ -241,6 +265,23 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.JAVA_DOUBLE,
                   ValueLayout.JAVA_DOUBLE,
                   ValueLayout.JAVA_DOUBLE));
+      final MethodHandle readBodyStatesHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_read_body_states"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS));
+      final MethodHandle lastErrorHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_last_error"),
+              FunctionDescriptor.of(
+                  ValueLayout.ADDRESS.withTargetLayout(
+                      MemoryLayout.sequenceLayout(
+                          LAST_ERROR_CAPACITY_BYTES, ValueLayout.JAVA_BYTE)),
+                  ValueLayout.ADDRESS));
       return new NativePhysicsBridge(
           arena,
           loadMjcfHandle,
@@ -249,6 +290,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           setBodyWrenchHandle,
           setBodyPoseHandle,
           setBodyVelocityHandle,
+          readBodyStatesHandle,
+          lastErrorHandle,
           worldHandle,
           mujocoEnabled,
           config);
@@ -273,9 +316,13 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   /**
    * Loads an MJCF XML scene description into the native MuJoCo world.
    *
+   * <p>A successful load also recovers a world whose solver diverged. After a failed load the
+   * previous scene, if any, stays in place.
+   *
    * @param mjcfXml non-blank MJCF XML string
    * @throws IllegalArgumentException if {@code mjcfXml} is blank
-   * @throws IllegalStateException if compilation fails or the bridge is closed
+   * @throws IllegalStateException if parsing or compilation fails, with the MuJoCo error text in
+   *     the message, or if the bridge is closed
    */
   public void loadMjcf(final String mjcfXml) {
     ensureOpen();
@@ -287,10 +334,10 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MemorySegment xmlSegment = callArena.allocateFrom(mjcfXml);
       final int status = (int) loadMjcfHandle.invokeExact(worldHandle, xmlSegment);
       if (status != STATUS_OK) {
-        throw new IllegalStateException("yaps_world_load_mjcf failed with status code " + status);
+        throw new IllegalStateException(
+            "yaps_world_load_mjcf failed with status code " + status + nativeErrorDetail());
       }
-      lastBodyCount = 0;
-      lastActiveContactCount = 0;
+      clearStepResults();
       totalSubstepsExecuted = 0;
       simulatedTimeSeconds = 0.0;
     } catch (final Throwable t) {
@@ -304,9 +351,13 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   /**
    * Queues an actuator command in the pre-allocated off-heap command buffer for the next step.
    *
+   * <p>The native kernel copies {@code commandValue} unchanged to MuJoCo {@code
+   * data->ctrl[actuatorId]}. The actuator element in the MJCF (motor, position, velocity and so on)
+   * decides what the value means; {@code controlMode} is informational and is never rejected.
+   *
    * @param actuatorId stable actuator identifier
    * @param controlMode actuator control mode code
-   * @param commandValue mode-specific SI setpoint
+   * @param commandValue finite setpoint in the units expected by the MJCF actuator
    * @param busVoltageVolts local ESC bus voltage in volts
    * @throws IllegalStateException if the bridge is closed or actuator capacity is exceeded
    */
@@ -355,7 +406,41 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   }
 
   /**
+   * Returns the solver iterations used by the last substep of the most recent step, as the maximum
+   * over all constraint islands.
+   *
+   * @return solver iteration count
+   */
+  public int solverIterationsUsed() {
+    return lastSolverIterationsUsed;
+  }
+
+  /**
+   * Returns how often MuJoCo ran out of contact buffer space since the MJCF was loaded. Any value
+   * above zero means contacts were dropped, which can look like bodies passing through each other.
+   *
+   * @return cumulative {@code mjWARN_CONTACTFULL} count
+   */
+  public int contactBufferFullWarnings() {
+    return contactBufferFullWarnings;
+  }
+
+  /**
+   * Returns how often MuJoCo ran out of constraint buffer space since the MJCF was loaded. Any
+   * value above zero means constraints were dropped.
+   *
+   * @return cumulative {@code mjWARN_CNSTRFULL} count
+   */
+  public int constraintBufferFullWarnings() {
+    return constraintBufferFullWarnings;
+  }
+
+  /**
    * Reads an immutable 6-DoF rigid-body snapshot from the off-heap state buffer.
+   *
+   * <p>If {@link #setBodyPose} or {@link #setBodyVelocity} ran since the last step, body states are
+   * first recomputed so the snapshot reflects the change. Contact flags still describe the last
+   * step.
    *
    * @param index zero-based snapshot index in {@code [0, bodyCount())}
    * @return immutable rigid-body kinematic snapshot
@@ -366,6 +451,9 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     if (index < 0 || index >= lastBodyCount) {
       throw new IndexOutOfBoundsException(
           "Body snapshot index " + index + " out of bounds for count " + lastBodyCount);
+    }
+    if (bodyStatesStale) {
+      refreshBodyStates();
     }
     final long offset = index * BODY_STATE_STRIDE;
     return new RigidBodySnapshot(
@@ -437,6 +525,10 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   /**
    * Teleports a free-joint rigid body in the native MuJoCo world and optionally zeroes velocity.
    *
+   * <p>When velocity is kept, linear velocity stays the same in the world frame, while spin stays
+   * the same relative to the body and so turns with the new orientation. Call {@link
+   * #setBodyVelocity} afterwards to set a specific world-frame spin.
+   *
    * @param bodyIndex zero-based dynamic body index
    * @param posXMeters world X position in meters
    * @param posYMeters world Y position in meters
@@ -478,11 +570,21 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       if (status != 0) {
         throw new IllegalStateException("yaps_world_set_body_pose failed with status " + status);
       }
+      bodyStatesStale = true;
     } catch (Throwable ex) {
       throw new IllegalStateException("Failed to invoke yaps_world_set_body_pose", ex);
     }
   }
 
+  /**
+   * Advances the native world by {@code stepSeconds} and refreshes the body snapshots.
+   *
+   * @param stepSeconds finite positive duration in seconds
+   * @throws IllegalArgumentException if the duration or a queued command is not finite
+   * @throws IllegalStateException if the bridge is closed, if the scene has more dynamic bodies
+   *     than {@link SimulationWorldConfig#maxBodies()}, or if the solver diverged. After a
+   *     divergence every step fails until {@link #loadMjcf(String)} succeeds.
+   */
   @Override
   public void step(final double stepSeconds) {
     ensureOpen();
@@ -513,14 +615,30 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       throw new IllegalArgumentException(
           "Native physics kernel rejected non-finite input (status " + status + ")");
     }
+    if (status == STATUS_SOLVER_DIVERGED) {
+      // The buffer still holds the last good step, which must not be mistaken for current state.
+      lastBodyCount = 0;
+      lastActiveContactCount = 0;
+      throw new IllegalStateException(
+          "Native physics solver diverged (status " + status + ")" + nativeErrorDetail());
+    }
+    if (status == STATUS_CAPACITY_EXCEEDED) {
+      throw new IllegalStateException(
+          "Native physics capacity exceeded (status " + status + ")" + nativeErrorDetail());
+    }
     if (status != STATUS_OK) {
-      throw new IllegalStateException("yaps_world_step failed with status code " + status);
+      throw new IllegalStateException(
+          "yaps_world_step failed with status code " + status + nativeErrorDetail());
     }
 
     lastBodyCount = bodyCountSegment.get(ValueLayout.JAVA_INT, 0L);
     totalSubstepsExecuted = stepStatsSegment.get(ValueLayout.JAVA_LONG, 0L);
     simulatedTimeSeconds = stepStatsSegment.get(ValueLayout.JAVA_DOUBLE, 8L);
     lastActiveContactCount = stepStatsSegment.get(ValueLayout.JAVA_INT, 16L);
+    lastSolverIterationsUsed = stepStatsSegment.get(ValueLayout.JAVA_INT, 20L);
+    contactBufferFullWarnings = stepStatsSegment.get(ValueLayout.JAVA_INT, 24L);
+    constraintBufferFullWarnings = stepStatsSegment.get(ValueLayout.JAVA_INT, 28L);
+    bodyStatesStale = false;
   }
 
   @Override
@@ -543,6 +661,43 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     }
   }
 
+  private void clearStepResults() {
+    lastBodyCount = 0;
+    lastActiveContactCount = 0;
+    lastSolverIterationsUsed = 0;
+    contactBufferFullWarnings = 0;
+    constraintBufferFullWarnings = 0;
+    bodyStatesStale = false;
+  }
+
+  private void refreshBodyStates() {
+    final int status;
+    try {
+      status =
+          (int)
+              readBodyStatesHandle.invokeExact(
+                  worldHandle, bodyStateBuffer, maxBodies, bodyCountSegment);
+    } catch (final Throwable t) {
+      throw new IllegalStateException("Unexpected error invoking yaps_world_read_body_states", t);
+    }
+    if (status != STATUS_OK) {
+      throw new IllegalStateException(
+          "yaps_world_read_body_states failed with status code " + status + nativeErrorDetail());
+    }
+    bodyStatesStale = false;
+  }
+
+  /** Returns the native error text prefixed with {@code ": "}, or an empty string if none. */
+  private String nativeErrorDetail() {
+    final String detail;
+    try {
+      detail = ((MemorySegment) lastErrorHandle.invokeExact(worldHandle)).getString(0L);
+    } catch (final Throwable t) {
+      throw new IllegalStateException("Unexpected error invoking yaps_world_last_error", t);
+    }
+    return detail.isEmpty() ? "" : ": " + detail;
+  }
+
   private void ensureOpen() {
     if (closed) {
       throw new IllegalStateException("NativePhysicsBridge has been closed");
@@ -550,15 +705,18 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   }
 
   /**
-   * Sets body velocity.
+   * Sets the world-frame linear and angular velocity of a free-joint rigid body.
    *
-   * @param bodyIndex body index
-   * @param vx vx
-   * @param vy vy
-   * @param vz vz
-   * @param wx wx
-   * @param wy wy
-   * @param wz wz
+   * <p>The linear velocity applies to the body frame origin. The native kernel rotates the angular
+   * velocity into the body's current orientation, so set the pose first when changing both.
+   *
+   * @param bodyIndex zero-based dynamic body index
+   * @param vx world-frame linear velocity along +X in m/s
+   * @param vy world-frame linear velocity along +Y in m/s
+   * @param vz world-frame linear velocity along +Z in m/s
+   * @param wx world-frame angular velocity about +X in rad/s
+   * @param wy world-frame angular velocity about +Y in rad/s
+   * @param wz world-frame angular velocity about +Z in rad/s
    */
   public void setBodyVelocity(
       final int bodyIndex,
@@ -574,6 +732,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       int st =
           (int) setBodyVelocityHandle.invokeExact(worldHandle, bodyIndex, vx, vy, vz, wx, wy, wz);
       if (st != 0) throw new IllegalStateException("yaps_world_set_body_velocity failed: " + st);
+      bodyStatesStale = true;
     } catch (Throwable ex) {
       throw new IllegalStateException("Failed to invoke yaps_world_set_body_velocity", ex);
     }

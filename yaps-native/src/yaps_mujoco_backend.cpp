@@ -4,11 +4,13 @@
 #include "yaps/yaps_physics_abi.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
-#include <thread>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <new>
+#include <thread>
 
 #include "yaps_fpu_guard.hpp"
 
@@ -20,6 +22,13 @@ namespace {
 
 constexpr double MIN_SUBSTEP_SECONDS = 1e-5;
 constexpr double MAX_SUBSTEP_SECONDS = 0.02;
+
+// NativePhysicsBridge.java mirrors these layouts by byte offset.
+static_assert(sizeof(YapsWorldConfig) == 40U && offsetof(YapsWorldConfig, worker_threads) == 32U);
+static_assert(sizeof(YapsActuatorCommand) == 24U);
+static_assert(sizeof(YapsBodyState) == 112U);
+static_assert(sizeof(YapsStepStats) == 32U &&
+              offsetof(YapsStepStats, contact_buffer_full_warnings) == 24U);
 
 bool is_valid_config(const YapsWorldConfig& config) noexcept {
   return std::isfinite(config.gravity_z_meters_per_sec_sq) &&
@@ -38,12 +47,18 @@ struct YapsWorld {
 #if defined(YAPS_WITH_MUJOCO)
   mjModel* model{nullptr};
   mjData* data{nullptr};
+  /** Set when MuJoCo reports a bad state; only a successful MJCF load clears it. */
+  bool diverged{false};
+  /** True when qpos or qvel changed after the derived body kinematics were last computed. */
+  bool kinematics_dirty{false};
 #endif
+  char last_error[YAPS_LAST_ERROR_CAPACITY]{};
 
   ~YapsWorld() {
 #if defined(YAPS_WITH_MUJOCO)
     if (data != nullptr) {
-      mju_threadpool(data,0); mj_deleteData(data);
+      mju_threadpool(data, 0);
+      mj_deleteData(data);
       data = nullptr;
     }
     if (model != nullptr) {
@@ -53,6 +68,170 @@ struct YapsWorld {
 #endif
   }
 };
+
+namespace {
+
+void clear_error(YapsWorld& world) noexcept { world.last_error[0] = '\0'; }
+
+/** Appends text to the world's error message, truncating at the buffer capacity. */
+void append_error(YapsWorld& world, const char* text) noexcept {
+  std::size_t end = 0;
+  while (world.last_error[end] != '\0') {
+    ++end;
+  }
+  while (*text != '\0' && end + 1U < sizeof(world.last_error)) {
+    world.last_error[end++] = *text++;
+  }
+  world.last_error[end] = '\0';
+}
+
+/** Replaces the world's error message with "<prefix><detail>". */
+void set_error(YapsWorld& world, const char* prefix, const char* detail) noexcept {
+  clear_error(world);
+  append_error(world, prefix);
+  append_error(world, detail);
+}
+
+#if defined(YAPS_WITH_MUJOCO)
+
+void append_error(YapsWorld& world, uint64_t value) noexcept {
+  char digits[24] = {};  // A uint64_t has at most 20 decimal digits.
+  std::to_chars(digits, digits + sizeof(digits) - 1U, value);
+  append_error(world, digits);
+}
+
+/** Below this body count the automatic setting stays single-threaded. */
+constexpr int AUTO_POOL_MIN_BODIES = 17;
+constexpr int AUTO_POOL_MAX_THREADS = 8;
+
+int resolve_worker_threads(uint32_t requested, int body_count) noexcept {
+  if (requested > 0U) {
+    return static_cast<int>(requested);  // Bounded by YAPS_MAX_WORKER_THREADS at world creation.
+  }
+  if (body_count < AUTO_POOL_MIN_BODIES) {
+    return 1;
+  }
+  return std::clamp(static_cast<int>(std::thread::hardware_concurrency() / 2U), 1,
+                    AUTO_POOL_MAX_THREADS);
+}
+
+uint32_t dynamic_body_count(const mjModel& model) noexcept {
+  return model.nbody > 1 ? static_cast<uint32_t>(model.nbody - 1) : 0U;
+}
+
+/** Returns the free joint of a 0-based dynamic body, or -1 if the body has none. */
+int find_free_joint(const mjModel& model, uint32_t body_index) noexcept {
+  if (body_index >= dynamic_body_count(model)) {
+    return -1;
+  }
+  const int body_id = static_cast<int>(body_index) + 1;
+  if (model.body_jntnum[body_id] < 1) {
+    return -1;
+  }
+  const int joint_id = model.body_jntadr[body_id];
+  return model.jnt_type[joint_id] == mjJNT_FREE ? joint_id : -1;
+}
+
+/** Recomputes body poses and velocities from the current qpos and qvel. */
+void refresh_kinematics(YapsWorld& world) noexcept {
+  mj_kinematics(world.model, world.data);
+  mj_comPos(world.model, world.data);
+  mj_comVel(world.model, world.data);
+  world.kinematics_dirty = false;
+}
+
+/** Latches the world as diverged and records the cause if MuJoCo flagged a bad state. */
+bool latch_divergence(YapsWorld& world) noexcept {
+  const mjWarningStat* warnings = world.data->warning;
+  const char* name = nullptr;
+  int index = 0;
+  if (warnings[mjWARN_BADQPOS].number > 0) {
+    name = "mjWARN_BADQPOS (NaN, Inf or huge position) at qpos index ";
+    index = warnings[mjWARN_BADQPOS].lastinfo;
+  } else if (warnings[mjWARN_BADQVEL].number > 0) {
+    name = "mjWARN_BADQVEL (NaN, Inf or huge velocity) at DOF ";
+    index = warnings[mjWARN_BADQVEL].lastinfo;
+  } else if (warnings[mjWARN_BADQACC].number > 0) {
+    name = "mjWARN_BADQACC (NaN, Inf or huge acceleration) at DOF ";
+    index = warnings[mjWARN_BADQACC].lastinfo;
+  } else {
+    return false;
+  }
+  world.diverged = true;
+  set_error(world, "solver diverged: ", name);
+  append_error(world, static_cast<uint64_t>(std::max(index, 0)));
+  append_error(world, " during substep ");
+  append_error(world, world.total_substeps);
+  append_error(world, "; reload the MJCF to recover");
+  return true;
+}
+
+/** Highest iteration count over constraint islands; slot 0 holds a solve without islands. */
+uint32_t max_solver_iterations(const mjData& data) noexcept {
+  const int islands = std::clamp(data.nisland, 1, static_cast<int>(mjNISLAND));
+  const int iterations = *std::max_element(data.solver_niter, data.solver_niter + islands);
+  return static_cast<uint32_t>(std::max(iterations, 0));
+}
+
+/** Checks that every dynamic body fits in the caller's buffer. */
+bool fits_body_capacity(YapsWorld& world, uint32_t body_capacity) noexcept {
+  const uint32_t body_count = dynamic_body_count(*world.model);
+  if (body_count <= body_capacity) {
+    return true;
+  }
+  set_error(world, "body state buffer too small: model has ", "");
+  append_error(world, uint64_t{body_count});
+  append_error(world, " dynamic bodies but capacity is ");
+  append_error(world, uint64_t{body_capacity});
+  return false;
+}
+
+/** Writes one state per dynamic body. The caller has already checked the buffer capacity. */
+uint32_t write_body_states(const YapsWorld& world, YapsBodyState* out_body_states) noexcept {
+  const mjModel& model = *world.model;
+  const mjData& data = *world.data;
+  const uint32_t body_count = dynamic_body_count(model);
+
+  for (uint32_t idx = 0; idx < body_count; ++idx) {
+    const int body_id = static_cast<int>(idx) + 1;
+    // mjOBJ_XBODY measures at the body frame origin, the same point as xpos. mjOBJ_BODY would
+    // measure at the center of mass.
+    mjtNum vel6[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    mj_objectVelocity(&model, &data, mjOBJ_XBODY, body_id, vel6, 0);
+
+    YapsBodyState& dst = out_body_states[idx];
+    dst.body_id = static_cast<uint32_t>(body_id);
+    dst.contact_flags = 0U;
+    dst.position_x_meters = data.xpos[3 * body_id + 0];
+    dst.position_y_meters = data.xpos[3 * body_id + 1];
+    dst.position_z_meters = data.xpos[3 * body_id + 2];
+    dst.quaternion_w = data.xquat[4 * body_id + 0];
+    dst.quaternion_x = data.xquat[4 * body_id + 1];
+    dst.quaternion_y = data.xquat[4 * body_id + 2];
+    dst.quaternion_z = data.xquat[4 * body_id + 3];
+    dst.angular_velocity_x_rps = vel6[0];
+    dst.angular_velocity_y_rps = vel6[1];
+    dst.angular_velocity_z_rps = vel6[2];
+    dst.linear_velocity_x_mps = vel6[3];
+    dst.linear_velocity_y_mps = vel6[4];
+    dst.linear_velocity_z_mps = vel6[5];
+  }
+
+  for (int i = 0; i < data.ncon; ++i) {
+    for (const int geom_id : data.contact[i].geom) {
+      // A flex side of a contact has geom id -1; body 0 is the static world.
+      const int body_id = geom_id >= 0 ? model.geom_bodyid[geom_id] : 0;
+      if (body_id > 0) {
+        out_body_states[body_id - 1].contact_flags = 1U;
+      }
+    }
+  }
+  return body_count;
+}
+
+#endif  // YAPS_WITH_MUJOCO
+
+}  // namespace
 
 extern "C" {
 
@@ -73,6 +252,9 @@ YAPS_API YapsStatusCode yaps_world_create(const YapsWorldConfig* config, YapsWor
   if (!is_valid_config(*config)) {
     return YAPS_STATUS_NON_FINITE_INPUT;
   }
+  if (config->worker_threads > YAPS_MAX_WORKER_THREADS) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
 
   auto world = std::unique_ptr<YapsWorld>(new (std::nothrow) YapsWorld{});
   if (!world) {
@@ -87,18 +269,27 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
   if (world == nullptr || mjcf_xml == nullptr || mjcf_xml[0] == '\0') {
     return YAPS_STATUS_INVALID_ARGUMENT;
   }
+  clear_error(*world);
 #if defined(YAPS_WITH_MUJOCO)
-  char error_buffer[1024] = {0};
+  const yaps::native::DeterministicFpuGuard fpu_guard;
+
+  char error_buffer[YAPS_LAST_ERROR_CAPACITY] = {};
   mjSpec* spec = mj_parseXMLString(mjcf_xml, nullptr, error_buffer, sizeof(error_buffer));
   if (spec == nullptr) {
+    set_error(*world, "MJCF parse error: ", error_buffer);
     return YAPS_STATUS_BACKEND_FAILURE;
   }
 
   mjModel* compiled_model = mj_compile(spec, nullptr);
-  mj_deleteSpec(spec);
   if (compiled_model == nullptr) {
+    // The message belongs to the spec, so copy it before deleting the spec.
+    const char* compile_error = mjs_getError(spec);
+    set_error(*world, "MJCF compile error: ",
+              compile_error != nullptr ? compile_error : "no detail available");
+    mj_deleteSpec(spec);
     return YAPS_STATUS_BACKEND_FAILURE;
   }
+  mj_deleteSpec(spec);
 
   compiled_model->opt.timestep = world->config.substep_seconds;
   compiled_model->opt.gravity[0] = 0.0;
@@ -108,25 +299,32 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
   mjData* compiled_data = mj_makeData(compiled_model);
   if (compiled_data == nullptr) {
     mj_deleteModel(compiled_model);
+    set_error(*world, "mj_makeData could not allocate the simulation state", "");
     return YAPS_STATUS_OUT_OF_MEMORY;
   }
 
-  if(compiled_model->nbody>16){int n=std::clamp(static_cast<int>(std::thread::hardware_concurrency()/2U),1,8);if(n>1)mju_threadpool(compiled_data,n);} mj_forward(compiled_model, compiled_data);
+  const int worker_threads =
+      resolve_worker_threads(world->config.worker_threads, static_cast<int>(compiled_model->nbody));
+  if (worker_threads > 1) {
+    mju_threadpool(compiled_data, worker_threads);
+  }
+  mj_forward(compiled_model, compiled_data);
 
   if (world->data != nullptr) {
-    mju_threadpool(world->data,0); mj_deleteData(world->data);
+    mju_threadpool(world->data, 0);
+    mj_deleteData(world->data);
   }
   if (world->model != nullptr) {
     mj_deleteModel(world->model);
   }
   world->model = compiled_model;
   world->data = compiled_data;
+  world->diverged = false;
+  world->kinematics_dirty = false;
   world->total_substeps = 0;
   world->simulated_time_seconds = 0.0;
-  return YAPS_STATUS_OK;
-#else
-  return YAPS_STATUS_OK;
 #endif
+  return YAPS_STATUS_OK;
 }
 
 YAPS_API void yaps_world_destroy(YapsWorld* world) {
@@ -189,6 +387,7 @@ YAPS_API YapsStatusCode yaps_world_set_body_pose(
       !std::isfinite(quat_z)) {
     return YAPS_STATUS_NON_FINITE_INPUT;
   }
+  const yaps::native::DeterministicFpuGuard fpu_guard;
   const double qnorm =
       std::sqrt(quat_w * quat_w + quat_x * quat_x + quat_y * quat_y + quat_z * quat_z);
   if (!std::isfinite(qnorm) || qnorm <= 1e-9) {
@@ -203,19 +402,11 @@ YAPS_API YapsStatusCode yaps_world_set_body_pose(
   if (world->model == nullptr || world->data == nullptr) {
     return YAPS_STATUS_INVALID_ARGUMENT;
   }
-  const int body_id = static_cast<int>(body_index) + 1;
-  if (body_id < 1 || body_id >= world->model->nbody || world->model->body_jntnum[body_id] < 1) {
-    return YAPS_STATUS_INVALID_ARGUMENT;
-  }
-  const int jnt_id = world->model->body_jntadr[body_id];
-  if (jnt_id < 0 || jnt_id >= world->model->njnt ||
-      world->model->jnt_type[jnt_id] != mjJNT_FREE) {
+  const int jnt_id = find_free_joint(*world->model, body_index);
+  if (jnt_id < 0) {
     return YAPS_STATUS_INVALID_ARGUMENT;
   }
   const int qadr = world->model->jnt_qposadr[jnt_id];
-  if (qadr < 0 || (qadr + 6) >= world->model->nq) {
-    return YAPS_STATUS_INVALID_ARGUMENT;
-  }
   world->data->qpos[qadr + 0] = pos_x_m;
   world->data->qpos[qadr + 1] = pos_y_m;
   world->data->qpos[qadr + 2] = pos_z_m;
@@ -225,13 +416,9 @@ YAPS_API YapsStatusCode yaps_world_set_body_pose(
   world->data->qpos[qadr + 6] = qz_n;
   if (zero_velocity != 0U) {
     const int dadr = world->model->jnt_dofadr[jnt_id];
-    if (dadr >= 0 && (dadr + 5) < world->model->nv) {
-      for (int i = 0; i < 6; ++i) {
-        world->data->qvel[dadr + i] = 0.0;
-      }
-    }
+    std::fill_n(world->data->qvel + dadr, 6, 0.0);
   }
-  mj_forward(world->model, world->data);
+  world->kinematics_dirty = true;
 #else
   (void)body_index;
   (void)zero_velocity;
@@ -244,24 +431,44 @@ YAPS_API YapsStatusCode yaps_world_set_body_pose(
 }
 
 YAPS_API YapsStatusCode yaps_world_set_body_velocity(
-    YapsWorld* world, uint32_t body_index,
-    double vx, double vy, double vz, double wx, double wy, double wz) {
-  if (world == nullptr) return YAPS_STATUS_INVALID_ARGUMENT;
-  if (!std::isfinite(vx) || !std::isfinite(vy) || !std::isfinite(vz) ||
-      !std::isfinite(wx) || !std::isfinite(wy) || !std::isfinite(wz)) {
+    YapsWorld* world,
+    uint32_t body_index,
+    double vx_mps,
+    double vy_mps,
+    double vz_mps,
+    double wx_rps,
+    double wy_rps,
+    double wz_rps) {
+  if (world == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  if (!std::isfinite(vx_mps) || !std::isfinite(vy_mps) || !std::isfinite(vz_mps) ||
+      !std::isfinite(wx_rps) || !std::isfinite(wy_rps) || !std::isfinite(wz_rps)) {
     return YAPS_STATUS_NON_FINITE_INPUT;
   }
 #if defined(YAPS_WITH_MUJOCO)
-  if (world->model == nullptr || world->data == nullptr) return YAPS_STATUS_INVALID_ARGUMENT;
-  const int bid = static_cast<int>(body_index) + 1;
-  if (bid < 1 || bid >= world->model->nbody || world->model->body_jntnum[bid] < 1) return YAPS_STATUS_INVALID_ARGUMENT;
-  const int jid = world->model->body_jntadr[bid];
-  if (jid < 0 || jid >= world->model->njnt || world->model->jnt_type[jid] != mjJNT_FREE) return YAPS_STATUS_INVALID_ARGUMENT;
-  const int d = world->model->jnt_dofadr[jid];
-  if (d < 0 || (d + 5) >= world->model->nv) return YAPS_STATUS_INVALID_ARGUMENT;
-  world->data->qvel[d]=vx; world->data->qvel[d+1]=vy; world->data->qvel[d+2]=vz;
-  world->data->qvel[d+3]=wx; world->data->qvel[d+4]=wy; world->data->qvel[d+5]=wz;
-  mj_forward(world->model, world->data);
+  if (world->model == nullptr || world->data == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const int jnt_id = find_free_joint(*world->model, body_index);
+  if (jnt_id < 0) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const yaps::native::DeterministicFpuGuard fpu_guard;
+
+  // A free joint stores linear velocity in world axes but angular velocity in body axes.
+  const mjtNum* qpos_quat = world->data->qpos + world->model->jnt_qposadr[jnt_id] + 3;
+  mjtNum world_to_body[4] = {qpos_quat[0], qpos_quat[1], qpos_quat[2], qpos_quat[3]};
+  mju_normalize4(world_to_body);
+  mju_negQuat(world_to_body, world_to_body);
+  const mjtNum world_spin[3] = {wx_rps, wy_rps, wz_rps};
+
+  mjtNum* qvel = world->data->qvel + world->model->jnt_dofadr[jnt_id];
+  qvel[0] = vx_mps;
+  qvel[1] = vy_mps;
+  qvel[2] = vz_mps;
+  mju_rotVecQuat(qvel + 3, world_spin, world_to_body);
+  world->kinematics_dirty = true;
 #else
   (void)body_index;
 #endif
@@ -280,6 +487,15 @@ YAPS_API YapsStatusCode yaps_world_step(
   if (world == nullptr || out_body_count == nullptr) {
     return YAPS_STATUS_INVALID_ARGUMENT;
   }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->diverged) {
+    *out_body_count = 0;
+    set_error(*world, "world is unusable after an earlier solver divergence",
+              "; reload the MJCF to recover");
+    return YAPS_STATUS_SOLVER_DIVERGED;
+  }
+#endif
+  clear_error(*world);
   if (!std::isfinite(step_seconds) || step_seconds <= 0.0) {
     return YAPS_STATUS_NON_FINITE_INPUT;
   }
@@ -287,6 +503,7 @@ YAPS_API YapsStatusCode yaps_world_step(
     return YAPS_STATUS_INVALID_ARGUMENT;
   }
   if (command_count > world->config.max_actuators) {
+    set_error(*world, "actuator command count exceeds max_actuators", "");
     return YAPS_STATUS_CAPACITY_EXCEEDED;
   }
   if (body_capacity > 0 && out_body_states == nullptr) {
@@ -300,7 +517,7 @@ YAPS_API YapsStatusCode yaps_world_step(
     }
   }
 
-  yaps::native::DeterministicFpuGuard fpu_guard;
+  const yaps::native::DeterministicFpuGuard fpu_guard;
 
   const auto substeps = static_cast<uint64_t>(
       std::llround(step_seconds / world->config.substep_seconds));
@@ -308,6 +525,13 @@ YAPS_API YapsStatusCode yaps_world_step(
 
 #if defined(YAPS_WITH_MUJOCO)
   if (world->model != nullptr && world->data != nullptr) {
+    if (!fits_body_capacity(*world, body_capacity)) {
+      *out_body_count = 0;
+      return YAPS_STATUS_CAPACITY_EXCEEDED;
+    }
+
+    // Setpoints go straight to data->ctrl: the MJCF actuator type gives them their meaning, so
+    // control_mode is deliberately neither interpreted nor rejected.
     for (uint32_t i = 0; i < command_count; ++i) {
       const int actuator_idx = static_cast<int>(commands[i].actuator_id);
       if (actuator_idx >= 0 && actuator_idx < world->model->nu) {
@@ -318,42 +542,33 @@ YAPS_API YapsStatusCode yaps_world_step(
     for (uint64_t s = 0; s < effective_substeps; ++s) {
       mj_step(world->model, world->data);
       world->total_substeps += 1;
+      // Check every substep: by default MuJoCo resets the world on a bad state and carries on.
+      if (latch_divergence(*world)) {
+        *out_body_count = 0;
+        return YAPS_STATUS_SOLVER_DIVERGED;
+      }
+    }
+    // mj_step checks qpos and qvel only on entry, so check what the last substep integrated.
+    mj_checkPos(world->model, world->data);
+    mj_checkVel(world->model, world->data);
+    if (latch_divergence(*world)) {
+      *out_body_count = 0;
+      return YAPS_STATUS_SOLVER_DIVERGED;
     }
     world->simulated_time_seconds = world->data->time;
 
-    const uint32_t dynamic_bodies =
-        world->model->nbody > 1 ? static_cast<uint32_t>(world->model->nbody - 1) : 0U;
-    const uint32_t write_count = dynamic_bodies < body_capacity ? dynamic_bodies : body_capacity;
-
-    for (uint32_t idx = 0; idx < write_count; ++idx) {
-      const int body_id = static_cast<int>(idx + 1U);
-      mjtNum vel6[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-      mj_objectVelocity(world->model, world->data, mjOBJ_BODY, body_id, vel6, 0);
-
-      YapsBodyState& dst = out_body_states[idx];
-      dst.body_id = static_cast<uint32_t>(body_id);
-      dst.contact_flags = world->data->ncon > 0 ? 1U : 0U;
-      dst.position_x_meters = world->data->xpos[3 * body_id + 0];
-      dst.position_y_meters = world->data->xpos[3 * body_id + 1];
-      dst.position_z_meters = world->data->xpos[3 * body_id + 2];
-      dst.quaternion_w = world->data->xquat[4 * body_id + 0];
-      dst.quaternion_x = world->data->xquat[4 * body_id + 1];
-      dst.quaternion_y = world->data->xquat[4 * body_id + 2];
-      dst.quaternion_z = world->data->xquat[4 * body_id + 3];
-      dst.angular_velocity_x_rps = vel6[0];
-      dst.angular_velocity_y_rps = vel6[1];
-      dst.angular_velocity_z_rps = vel6[2];
-      dst.linear_velocity_x_mps = vel6[3];
-      dst.linear_velocity_y_mps = vel6[4];
-      dst.linear_velocity_z_mps = vel6[5];
-    }
-
-    *out_body_count = write_count;
+    // mj_step integrates last, which leaves xpos, xquat and cvel one substep behind data->time.
+    refresh_kinematics(*world);
+    *out_body_count = write_body_states(*world, out_body_states);
     if (out_stats != nullptr) {
       out_stats->total_substeps_executed = world->total_substeps;
       out_stats->simulated_time_seconds = world->simulated_time_seconds;
       out_stats->active_contact_count = static_cast<uint32_t>(world->data->ncon);
-      out_stats->solver_iterations_used = static_cast<uint32_t>(world->data->solver_niter[0]);
+      out_stats->solver_iterations_used = max_solver_iterations(*world->data);
+      out_stats->contact_buffer_full_warnings =
+          static_cast<uint32_t>(world->data->warning[mjWARN_CONTACTFULL].number);
+      out_stats->constraint_buffer_full_warnings =
+          static_cast<uint32_t>(world->data->warning[mjWARN_CNSTRFULL].number);
     }
     return YAPS_STATUS_OK;
   }
@@ -370,8 +585,47 @@ YAPS_API YapsStatusCode yaps_world_step(
     out_stats->simulated_time_seconds = world->simulated_time_seconds;
     out_stats->active_contact_count = 0;
     out_stats->solver_iterations_used = 0;
+    out_stats->contact_buffer_full_warnings = 0;
+    out_stats->constraint_buffer_full_warnings = 0;
   }
   return YAPS_STATUS_OK;
+}
+
+YAPS_API YapsStatusCode yaps_world_read_body_states(
+    YapsWorld* world,
+    YapsBodyState* out_body_states,
+    uint32_t body_capacity,
+    uint32_t* out_body_count) {
+  if (world == nullptr || out_body_count == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  *out_body_count = 0;
+  if (body_capacity > 0 && out_body_states == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->diverged) {
+    set_error(*world, "world is unusable after an earlier solver divergence",
+              "; reload the MJCF to recover");
+    return YAPS_STATUS_SOLVER_DIVERGED;
+  }
+  clear_error(*world);
+  if (world->model != nullptr && world->data != nullptr) {
+    if (!fits_body_capacity(*world, body_capacity)) {
+      return YAPS_STATUS_CAPACITY_EXCEEDED;
+    }
+    const yaps::native::DeterministicFpuGuard fpu_guard;
+    if (world->kinematics_dirty) {
+      refresh_kinematics(*world);
+    }
+    *out_body_count = write_body_states(*world, out_body_states);
+  }
+#endif
+  return YAPS_STATUS_OK;
+}
+
+YAPS_API const char* yaps_world_last_error(const YapsWorld* world) {
+  return world != nullptr ? world->last_error : "";
 }
 
 }  // extern "C"
