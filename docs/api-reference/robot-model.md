@@ -31,7 +31,8 @@ YAPS ignores the floor, the lights and the solver options in the file.
 
 ## Limits
 
-* The world needs MuJoCo, one robot and no game pieces. It cannot have ramps, funnels or bending walls. Obstacles are fine.
+* The world needs MuJoCo and can have no other robots. It cannot have ramps, funnels, nets or bending walls. Game pieces and obstacles are fine.
+* MuJoCo runs at 1000 Hz, also with game pieces. The built-in chassis uses 500 Hz then, so a custom robot among many game pieces takes more computing time.
 * Mass and center of mass come from the file. `withMass(...)` and `withCenterOfMassHeight(...)` have no effect.
 * The grip of each wheel uses the height of the center of mass at the start. Raising an elevator changes how the robot tips, but not how the load moves between the wheels.
 * Mechanism motors draw no current from the battery yet.

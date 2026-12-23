@@ -305,8 +305,8 @@ public final class RobotSimConfig {
    * Replaces the built-in box chassis with a robot from its own MJCF file.
    *
    * <p>Mass and center of mass then come from the MJCF, and {@link #withMass} and {@link
-   * #withCenterOfMassHeight} have no effect. The world must have one robot, no game pieces and no
-   * bending walls, ramps or funnels, and it needs the native library.
+   * #withCenterOfMassHeight} have no effect. The world may have game pieces and obstacles. It must
+   * not have other robots, bending walls, ramps or funnels, and it needs the native library.
    *
    * @param model robot model
    * @return this config

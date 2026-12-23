@@ -67,6 +67,7 @@ final class SimWorldTelemetryVerbosityTest {
           "ActiveContacts",
           "MujocoNativeActive",
           "PeakMotorTempCelsius",
+          "SimulationTimeSeconds",
           "ImuAccelXMpsSq",
           "ImuAccelYMpsSq",
           "ImuAccelZMpsSq",
@@ -299,7 +300,10 @@ final class SimWorldTelemetryVerbosityTest {
         }
         Set<String> shared = topicNames(networkTables, "Before");
         shared.retainAll(topicNames(networkTables, "YAPS"));
-        assertEquals(HIGH.size() - 7, shared.size(), "all but BrownedOut and six IMU topics");
+        assertEquals(
+            HIGH.size() - 8,
+            shared.size(),
+            "all but BrownedOut, SimulationTimeSeconds and six IMU topics");
         for (String name : shared) {
           assertSameContent(before, name);
         }

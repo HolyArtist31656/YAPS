@@ -6,14 +6,21 @@ package yaps.wpilib;
 import static org.wpilib.units.Units.Degrees;
 import static org.wpilib.units.Units.Millimeters;
 import static org.wpilib.units.Units.Seconds;
+import static org.wpilib.units.Units.Volts;
 
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.ObjDoubleConsumer;
+import java.util.function.ToDoubleFunction;
 import org.jspecify.annotations.Nullable;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.networktables.BooleanPublisher;
+import org.wpilib.networktables.DoubleEntry;
 import org.wpilib.networktables.DoublePublisher;
+import org.wpilib.networktables.DoubleTopic;
 import org.wpilib.networktables.IntegerPublisher;
 import org.wpilib.networktables.NetworkTable;
 import org.wpilib.networktables.NetworkTableInstance;
@@ -43,10 +50,20 @@ import yaps.core.telemetry.TelemetryVerbosity;
  *       {@code GamePieces}, {@code Projectiles}, {@code SupplyCurrentAmps}, {@code BrownedOut}
  *   <li>{@code HIGH} adds {@code FlexingFieldPanels}, {@code MaxPerimeterFlexMm}, {@code
  *       MaxFunnelFlexDeg}, {@code ActiveContacts}, {@code MujocoNativeActive}, {@code
- *       PeakMotorTempCelsius}, {@code ImuAccel(X|Y|Z)MpsSq}, {@code ImuGyro(X|Y|Z)RadPerSec}
+ *       PeakMotorTempCelsius}, {@code SimulationTimeSeconds}, {@code ImuAccel(X|Y|Z)MpsSq}, {@code
+ *       ImuGyro(X|Y|Z)RadPerSec}
  * </ul>
+ *
+ * <p>Numbers with a unit carry it in the topic property {@code "unit"}, which AdvantageScope reads.
+ *
+ * <p>{@link SimWorldTelemetryConfig#withLiveTuning} adds values that a dashboard can change, under
+ * {@code /Tuning/} and the table name. They are read in every {@link SimWorld#updateTelemetry()}.
  */
 public final class SimWorldTelemetry implements SimWorldTelemetrySink {
+
+  private static final Logger LOGGER = System.getLogger(SimWorldTelemetry.class.getName());
+
+  private static final String ACCELERATION_UNIT = "meters_per_second_per_second";
 
   /** Simulated times are multiples of 1 ms, so this absorbs rounding only. */
   private static final double TIME_TOLERANCE_SECONDS = 1.0e-6;
@@ -59,6 +76,8 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
   private final DoublePublisher batteryVoltage;
   private final @Nullable MidTopics midTopics;
   private final @Nullable HighTopics highTopics;
+  private final @Nullable NetworkTable tuningTable;
+  private @Nullable TuningTopics tuningTopics;
 
   /**
    * Creates the publishers for one world.
@@ -69,19 +88,32 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
     Objects.requireNonNull(config, "config must not be null");
     origin = config.getFieldOrigin();
     poseSuffix = origin == FieldOrigin.BLUE ? "BlueOrigin" : "";
-    table =
-        config
-            .getNetworkTableInstance()
-            .orElseGet(NetworkTableInstance::getDefault)
-            .getTable(config.getTableName());
+    NetworkTableInstance networkTables =
+        config.getNetworkTableInstance().orElseGet(NetworkTableInstance::getDefault);
+    table = networkTables.getTable(config.getTableName());
     TelemetryVerbosity verbosity = config.getTelemetryVerbosity();
     robotPose = opened(table.getStructTopic("RobotPose" + poseSuffix, Pose3d.struct).publish());
-    batteryVoltage = number("BatteryVoltageVolts");
+    batteryVoltage = number("BatteryVoltageVolts", "volts");
     midTopics =
         verbosity.compareTo(TelemetryVerbosity.MID) >= 0
             ? new MidTopics(config.getGamePiecePeriod().in(Seconds))
             : null;
     highTopics = verbosity.compareTo(TelemetryVerbosity.HIGH) >= 0 ? new HighTopics() : null;
+    tuningTable =
+        config.isLiveTuning() && highTopics != null
+            ? networkTables.getTable("Tuning" + withLeadingSlash(config.getTableName()))
+            : null;
+    if (config.isLiveTuning() && tuningTable == null) {
+      LOGGER.log(
+          Level.WARNING,
+          "SimWorldTelemetryConfig.withLiveTuning(true) does nothing at TelemetryVerbosity."
+              + verbosity
+              + ". Use TelemetryVerbosity.HIGH.");
+    }
+  }
+
+  private static String withLeadingSlash(final String name) {
+    return name.startsWith("/") ? name : "/" + name;
   }
 
   /** Topics that {@link TelemetryVerbosity#MID} adds. */
@@ -93,7 +125,7 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
         opened(table.getStructArrayTopic("RobotComponentPoses", Pose3d.struct).publish());
     private final StructArrayPublisher<Pose3d> gamePieces = poses("GamePieces");
     private final StructArrayPublisher<Pose3d> projectiles = poses("Projectiles");
-    private final DoublePublisher supplyCurrent = number("SupplyCurrentAmps");
+    private final DoublePublisher supplyCurrent = number("SupplyCurrentAmps", "amps");
     private final BooleanPublisher brownedOut = flag("BrownedOut");
     private final double gamePiecePeriodSeconds;
     private double nextGamePieceSeconds = Double.NEGATIVE_INFINITY;
@@ -121,18 +153,19 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
   /** Topics that {@link TelemetryVerbosity#HIGH} adds. */
   private final class HighTopics {
     private final StructArrayPublisher<Pose3d> fieldPanels = poses("FlexingFieldPanels");
-    private final DoublePublisher perimeterFlex = number("MaxPerimeterFlexMm");
-    private final DoublePublisher funnelFlex = number("MaxFunnelFlexDeg");
+    private final DoublePublisher perimeterFlex = number("MaxPerimeterFlexMm", "millimeters");
+    private final DoublePublisher funnelFlex = number("MaxFunnelFlexDeg", "degrees");
     private final IntegerPublisher contacts =
         opened(table.getIntegerTopic("ActiveContacts").publish());
     private final BooleanPublisher nativeActive = flag("MujocoNativeActive");
-    private final DoublePublisher motorTemperature = number("PeakMotorTempCelsius");
-    private final DoublePublisher accelX = number("ImuAccelXMpsSq");
-    private final DoublePublisher accelY = number("ImuAccelYMpsSq");
-    private final DoublePublisher accelZ = number("ImuAccelZMpsSq");
-    private final DoublePublisher gyroX = number("ImuGyroXRadPerSec");
-    private final DoublePublisher gyroY = number("ImuGyroYRadPerSec");
-    private final DoublePublisher gyroZ = number("ImuGyroZRadPerSec");
+    private final DoublePublisher motorTemperature = number("PeakMotorTempCelsius", "celsius");
+    private final DoublePublisher simulationTime = number("SimulationTimeSeconds", "seconds");
+    private final DoublePublisher accelX = number("ImuAccelXMpsSq", ACCELERATION_UNIT);
+    private final DoublePublisher accelY = number("ImuAccelYMpsSq", ACCELERATION_UNIT);
+    private final DoublePublisher accelZ = number("ImuAccelZMpsSq", ACCELERATION_UNIT);
+    private final DoublePublisher gyroX = number("ImuGyroXRadPerSec", "radians_per_second");
+    private final DoublePublisher gyroY = number("ImuGyroYRadPerSec", "radians_per_second");
+    private final DoublePublisher gyroZ = number("ImuGyroZRadPerSec", "radians_per_second");
 
     private void publish(final SimWorld world, final YapsWorldSnapshot snapshot) {
       fieldPanels.set(toArray(world.getFieldPanelPoses(origin)));
@@ -141,6 +174,7 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
       contacts.set(snapshot.activeContactCount());
       nativeActive.set(snapshot.mujocoNativeActive());
       motorTemperature.set(snapshot.peakMotorWindingTempCelsius());
+      simulationTime.set(snapshot.simulatedTimeSeconds());
       accelX.set(snapshot.imuSample().accelXMpsSq());
       accelY.set(snapshot.imuSample().accelYMpsSq());
       accelZ.set(snapshot.imuSample().accelZMpsSq());
@@ -150,8 +184,95 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
     }
   }
 
+  /** Values under {@code /Tuning/} that a dashboard can change. */
+  private final class TuningTopics {
+    private final List<Tunable> tunables;
+    private final BooleanPublisher tunedRun;
+
+    private TuningTopics(final NetworkTable parent, final SimWorld world) {
+      tunables =
+          List.of(
+              new Tunable(
+                  parent.getDoubleTopic("BrownoutVoltageVolts"),
+                  "volts",
+                  running -> running.getBrownoutVoltage().in(Volts),
+                  (running, volts) -> running.setBrownoutVoltage(Volts.of(volts)),
+                  world),
+              new Tunable(
+                  parent.getDoubleTopic("CarpetFrictionScale"),
+                  null,
+                  SimWorld::getCarpetFrictionScale,
+                  SimWorld::setCarpetFrictionScale,
+                  world));
+      tunedRun = opened(parent.getBooleanTopic("TunedRun").publish());
+    }
+
+    private void exchange(final SimWorld world) {
+      for (Tunable tunable : tunables) {
+        tunable.exchange(world);
+      }
+      tunedRun.set(world.isTunedRun());
+    }
+  }
+
+  /** One number that a dashboard can change. */
+  private final class Tunable {
+    private final DoubleEntry entry;
+    private final ToDoubleFunction<SimWorld> getter;
+    private final ObjDoubleConsumer<SimWorld> setter;
+
+    /** Value that this class last wrote to or read from the topic. */
+    private double lastSeen;
+
+    private Tunable(
+        final DoubleTopic topic,
+        final @Nullable String unit,
+        final ToDoubleFunction<SimWorld> getter,
+        final ObjDoubleConsumer<SimWorld> setter,
+        final SimWorld world) {
+      this.getter = getter;
+      this.setter = setter;
+      lastSeen = getter.applyAsDouble(world);
+      entry = opened(topic.getEntry(lastSeen));
+      // Every run starts from its config, even if an earlier run left a value on the topic.
+      entry.set(lastSeen);
+      if (unit != null) {
+        setUnit(topic, unit);
+      }
+    }
+
+    private void exchange(final SimWorld world) {
+      double requested = entry.get();
+      if (requested != lastSeen) {
+        try {
+          setter.accept(world, requested);
+        } catch (IllegalArgumentException ex) {
+          LOGGER.log(
+              Level.WARNING, "Ignored " + entry.getTopic().getName() + ": " + ex.getMessage());
+        }
+      }
+      // Shows the value in use after a refused one, and after robot code called the setter.
+      lastSeen = getter.applyAsDouble(world);
+      if (requested != lastSeen) {
+        entry.set(lastSeen);
+      }
+    }
+  }
+
+  /** Returns whether a dashboard can change the world through this object. */
+  @Override
+  public boolean isLiveTuning() {
+    return tuningTable != null;
+  }
+
   @Override
   public void publish(final SimWorld world) {
+    if (tuningTable != null) {
+      if (tuningTopics == null) {
+        tuningTopics = new TuningTopics(tuningTable, world);
+      }
+      tuningTopics.exchange(world);
+    }
     YapsWorldSnapshot snapshot = world.getSnapshot();
     robotPose.set(world.getRobotPoses(origin).getFirst());
     batteryVoltage.set(snapshot.batteryVoltageVolts());
@@ -174,8 +295,21 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
     return opened(table.getStructArrayTopic(name + poseSuffix, Pose3d.struct).publish());
   }
 
-  private DoublePublisher number(final String name) {
-    return opened(table.getDoubleTopic(name).publish());
+  private DoublePublisher number(final String name, final String unit) {
+    DoubleTopic topic = table.getDoubleTopic(name);
+    DoublePublisher publisher = opened(topic.publish());
+    setUnit(topic, unit);
+    return publisher;
+  }
+
+  /**
+   * Labels a topic for AdvantageScope.
+   *
+   * @param unit English unit name in snake case, as YAMS writes it
+   */
+  private static void setUnit(final DoubleTopic topic, final String unit) {
+    // The value of a property is JSON, so a string needs quotes of its own.
+    topic.setProperty("unit", "\"" + unit + "\"");
   }
 
   private BooleanPublisher flag(final String name) {

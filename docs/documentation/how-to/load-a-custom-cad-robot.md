@@ -72,7 +72,7 @@ SimWorld world =
 
 **If it does not work:**
 
-* **An exception about game pieces, robots or ramps**: A custom robot needs a world with one robot, no game pieces, and no ramps, funnels or bending walls. So `withSeasonField("rebuilt")` does not work with it yet.
+* **An exception about robots or the field**: A custom robot needs a world with one robot, and no ramps, funnels, nets or bending walls. So `withSeasonField("rebuilt")` does not work with it yet. Game pieces do: add `withGamePieceCount(...)`.
 * **An exception about MuJoCo**: Custom robots do not run headless. See [Troubleshooting](../tutorials/troubleshooting.md#the-robot-drives-through-everything).
 {% endstep %}
 

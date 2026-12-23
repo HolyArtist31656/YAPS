@@ -22,6 +22,16 @@ public interface SimWorldTelemetrySink extends AutoCloseable {
    */
   void publish(SimWorld world);
 
+  /**
+   * Returns whether this sink changes the world while it runs, for example with values typed into a
+   * dashboard. {@link yaps.core.runtime.SimWorldConfig#withDeterminismLock} refuses such a sink.
+   *
+   * @return {@code false} by default
+   */
+  default boolean isLiveTuning() {
+    return false;
+  }
+
   /** Releases publishers and files. Does nothing by default. */
   @Override
   default void close() {}

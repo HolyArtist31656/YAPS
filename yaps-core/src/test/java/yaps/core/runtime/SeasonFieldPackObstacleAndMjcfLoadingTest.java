@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.wpilib.units.Units.Kilograms;
 import static org.wpilib.units.Units.Meters;
 
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
@@ -322,11 +323,12 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
 
   @Test
   void brokenFragmentNamesTheFieldPack() {
+    // Outside assertThrows, which would report a skipped test as the wrong exception.
+    Path library = NativeLibraryTestSupport.requireMujoco();
+    SimWorldConfig broken = packConfig(List.of(), "<not_an_element/>").withNativeRequired(true);
     String message =
         String.valueOf(
-            assertThrows(
-                    IllegalStateException.class,
-                    () -> open(packConfig(List.of(), "<not_an_element/>")))
+            assertThrows(IllegalStateException.class, () -> new SimWorld(broken, library))
                 .getMessage());
     assertTrue(message.contains("team-field"), message);
     assertTrue(message.contains("mjcfFieldFragment()"), message);

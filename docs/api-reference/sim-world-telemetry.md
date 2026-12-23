@@ -32,22 +32,57 @@ A level includes all topics of the levels above it in this list.
 * **`FlexingFieldPanelsBlueOrigin`** (`Pose3d[]`), **`MaxPerimeterFlexMm`** and **`MaxFunnelFlexDeg`**: Bending walls and funnels.
 * **`ActiveContacts`** and **`MujocoNativeActive`**: State of MuJoCo.
 * **`PeakMotorTempCelsius`**: Hottest drive motor.
+* **`SimulationTimeSeconds`**: Simulated time since the start.
 * **`ImuAccelXMpsSq`**, **`ImuGyroXRadPerSec`**, and the same for Y and Z: What the IMU measures.
 
 With `FieldOrigin.CENTER`, the ending `BlueOrigin` is missing. `RobotComponentPoses` never has it, because its poses are relative to the robot.
 
+## Units
+
+Every number with a unit has the topic property `unit`, such as `"volts"`. AdvantageScope reads it, so graphs show the unit and can convert it. The names are the same as in YAMS.
+
+* **`volts`**: `BatteryVoltageVolts`, and `BrownoutVoltageVolts` under `/Tuning/`.
+* **`amps`**: `SupplyCurrentAmps`.
+* **`celsius`**: `PeakMotorTempCelsius`.
+* **`millimeters`**: `MaxPerimeterFlexMm`.
+* **`degrees`**: `MaxFunnelFlexDeg`.
+* **`seconds`**: `SimulationTimeSeconds`.
+* **`meters_per_second_per_second`**: `ImuAccelXMpsSq`, and the same for Y and Z.
+* **`radians_per_second`**: `ImuGyroXRadPerSec`, and the same for Y and Z.
+
+`ActiveContacts` is a count and has no unit.
+
+## Live tuning
+
+Live tuning lets you change the physics from a dashboard while the simulation runs. It is off by default. Turn it on with `withLiveTuning(true)` and `TelemetryVerbosity.HIGH`. At a lower level, it logs a warning and does nothing.
+
+The topics are under `NT:/Tuning/<tableName>/`, for example `NT:/Tuning/YAPS/`. They appear with the first `updateTelemetry()`.
+
+* **`BrownoutVoltageVolts`** (`double`): Battery voltage at which the drive motors are cut off. `0` or more.
+* **`CarpetFrictionScale`** (`double`): Grip of the wheels of all robots. `1.0` is the normal carpet, `0.5` is half the grip. From `0` to `2`. Game pieces roll as before.
+* **`TunedRun`** (`boolean`): Turns `true` with the first value that differs from your config. It stays `true` until you create a new world, because your config alone no longer repeats the run.
+
+Each `updateTelemetry()` reads the values, and the next `simIterate()` uses them. A value that is not allowed is replaced by the one in use, with a warning in the console.
+
+A new world starts with the values of your config. Copy the ones you want to keep into your code.
+
+In AdvantageScope, turn on tuning mode first. Then edit the fields under `NT:/Tuning`.
+
+**It does not work with** [`withDeterminismLock(true)`](sim-world-config.md#repeatable-runs). Creating the world then throws a `RobotSimConfigurationException`.
+
 ## SimWorldTelemetryConfig
 
-Use it to publish a world twice, or to another NetworkTables instance.
+Use it for live tuning, to publish a world twice, or to use another NetworkTables instance.
 
 * **`new SimWorldTelemetryConfig()`**: The defaults below.
 * **`withTableName(String)`**: Default `"YAPS"`.
 * **`withTelemetryVerbosity(TelemetryVerbosity)`**: Default `MID`.
 * **`withFieldOrigin(FieldOrigin)`**: Default `BLUE`.
 * **`withGamePiecePeriod(Time)`**: Shortest time between two updates of the game pieces. Default `20 ms`.
+* **`withLiveTuning(boolean)`**: Lets a dashboard change the physics. Default `false`. See [Live tuning](#live-tuning).
 * **`withNetworkTableInstance(NetworkTableInstance)`**: Default: the instance of your robot program.
 
-Each option has a getter with the same name.
+Each option has a getter, such as `getTableName()` and `isLiveTuning()`.
 
 ## SimWorldTelemetry
 
@@ -55,7 +90,11 @@ Each option has a getter with the same name.
 
 ## SimWorldTelemetrySink
 
-An interface in `yaps.core.telemetry` with one method, `publish(SimWorld)`. Write your own to send values to another logger. `updateTelemetry()` calls it.
+An interface in `yaps.core.telemetry`. Write your own to send values to another logger.
+
+* **`publish(SimWorld)`**: The only method you have to write. `updateTelemetry()` calls it.
+* **`isLiveTuning()`**: Return `true` if your sink changes the world. Default `false`.
+* **`close()`**: The world calls it when it closes. Does nothing by default.
 
 ## Example
 
@@ -66,5 +105,6 @@ SimWorldConfig worldConfig =
             new SimWorldTelemetry(
                 new SimWorldTelemetryConfig()
                     .withTableName("Practice")
-                    .withTelemetryVerbosity(TelemetryVerbosity.HIGH)));
+                    .withTelemetryVerbosity(TelemetryVerbosity.HIGH)
+                    .withLiveTuning(true)));
 ```

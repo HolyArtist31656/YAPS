@@ -73,11 +73,20 @@ public final class SimWorld implements AutoCloseable {
           + NativeLibraryLoader.LIBRARY_ENV
           + ".";
 
+  private static final String ONLY_FLAT_FIELDS =
+      "it needs flat carpet with rigid walls, without ramps, funnels, nets or bending walls";
+
+  /** Twice the grip of the wheel presets is already more than any real carpet gives. */
+  private static final double MAX_CARPET_FRICTION_SCALE = 2.0;
+
   private final YapsWorld engine;
+  private final boolean determinismLocked;
+  private final double initialBrownoutVolts;
   private final List<SimRobot> robots;
   private final SimGamePieces gamePieces;
   private final SimFieldParts fieldParts;
   private final List<SimWorldTelemetrySink> telemetrySinks = new ArrayList<>();
+  private boolean tunedRun;
   private boolean closed;
 
   /**
@@ -99,8 +108,11 @@ public final class SimWorld implements AutoCloseable {
 
   /** Creates a world with a given native library, or {@code null} if none was found. */
   SimWorld(final SimWorldConfig config, final @Nullable Path nativeLibrary) {
+    requireSinkThatKeepsTheLock(config);
+    this.determinismLocked = config.isDeterminismLocked();
     WorldSetup setup = config.toWorldSetup();
     this.engine = openEngine(config, setup, nativeLibrary);
+    this.initialBrownoutVolts = engine.brownoutVoltageVolts();
     try {
       this.robots =
           IntStream.range(0, engine.robotCount()).mapToObj(i -> new SimRobot(engine, i)).toList();
@@ -111,6 +123,16 @@ public final class SimWorld implements AutoCloseable {
     } catch (RuntimeException | Error ex) {
       engine.close();
       throw ex;
+    }
+  }
+
+  private static void requireSinkThatKeepsTheLock(final SimWorldConfig config) {
+    if (config.isDeterminismLocked()
+        && config.getTelemetrySink().filter(SimWorldTelemetrySink::isLiveTuning).isPresent()) {
+      throw new RobotSimConfigurationException(
+          "SimWorldConfig.withDeterminismLock(boolean)",
+          "refuses live tuning, because a value changed on a dashboard makes the run impossible to"
+              + " repeat. Remove SimWorldTelemetryConfig.withLiveTuning(true) or the lock");
     }
   }
 
@@ -156,22 +178,29 @@ public final class SimWorld implements AutoCloseable {
 
   private static void requireWorldForRobotModel(final SimWorldConfig config) {
     String conflict = null;
+    String reason = "";
     if (config.isHeadless()) {
       conflict = "SimWorldConfig.withHeadless(true)";
+      reason = "MuJoCo has to simulate its bodies and joints";
     } else if (config.getRobotCount() > 1) {
       conflict = "SimWorldConfig.withRobotCount(" + config.getRobotCount() + ")";
-    } else if (config.getGamePieceCount() > 0) {
-      conflict = "SimWorldConfig.withGamePieceCount(" + config.getGamePieceCount() + ")";
+      reason = "it has to be the only robot, because all robots of a world share one chassis model";
     } else if (config.chosenField().isPresent()) {
       conflict = "SimWorldConfig.withField(...)";
+      reason = ONLY_FLAT_FIELDS;
     } else if (config.getFieldConfig().isPresent()) {
       conflict =
           "SimWorldConfig.withSeasonField(\"" + config.getSeasonField().seasonIdentifier() + "\")";
+      reason = ONLY_FLAT_FIELDS;
     }
     if (conflict != null) {
       throw new RobotSimConfigurationException(
           "RobotSimConfig.withRobotModel(RobotModel)",
-          "a custom robot does not work together with " + conflict + " yet. Remove one of them");
+          "a custom robot does not work together with "
+              + conflict
+              + " yet: "
+              + reason
+              + ". Remove one of them. Game pieces and obstacles are fine");
     }
   }
 
@@ -439,6 +468,76 @@ public final class SimWorld implements AutoCloseable {
   }
 
   /**
+   * Returns the battery voltage at which the drive motors are cut off.
+   *
+   * @return value of the robot config, or the latest one from {@link #setBrownoutVoltage}
+   */
+  public Voltage getBrownoutVoltage() {
+    return Volts.of(engine.brownoutVoltageVolts());
+  }
+
+  /**
+   * Changes the brownout voltage while the world runs. It counts from the next {@link
+   * #simIterate()}.
+   *
+   * @param voltage brownout voltage, zero or more
+   * @throws IllegalArgumentException if the voltage is negative or not finite
+   * @throws IllegalStateException if {@link SimWorldConfig#withDeterminismLock} is on
+   */
+  public void setBrownoutVoltage(final Voltage voltage) {
+    requireUnlocked("setBrownoutVoltage(Voltage)");
+    double volts = voltage.in(Volts);
+    if (!Double.isFinite(volts) || volts < 0.0) {
+      throw new IllegalArgumentException(
+          "The brownout voltage has to be 0 V or more, but got " + volts + " V");
+    }
+    tunedRun |= volts != initialBrownoutVolts;
+    engine.setBrownoutVoltageVolts(volts);
+  }
+
+  /**
+   * Returns how much grip the wheels have on the carpet, compared with their preset.
+   *
+   * @return 1 unless {@link #setCarpetFrictionScale} changed it
+   */
+  public double getCarpetFrictionScale() {
+    return engine.carpetFrictionScale();
+  }
+
+  /**
+   * Makes the carpet more or less slippery for the wheels of all robots while the world runs. It
+   * counts from the next {@link #simIterate()}. Game pieces roll as before.
+   *
+   * @param scale factor on the friction of the wheels, from 0 for no grip to 2
+   * @throws IllegalArgumentException if the scale is outside that range
+   * @throws IllegalStateException if {@link SimWorldConfig#withDeterminismLock} is on
+   */
+  public void setCarpetFrictionScale(final double scale) {
+    requireUnlocked("setCarpetFrictionScale(double)");
+    if (!(scale >= 0.0 && scale <= MAX_CARPET_FRICTION_SCALE)) {
+      throw new IllegalArgumentException(
+          "The carpet friction scale has to be from 0 to "
+              + MAX_CARPET_FRICTION_SCALE
+              + ", but got "
+              + scale);
+    }
+    tunedRun |= scale != 1.0;
+    engine.setCarpetFrictionScale(scale);
+  }
+
+  /**
+   * Returns whether a setting was ever changed away from the config while the world ran. It stays
+   * {@code true} when the setting is changed back, because the run cannot be repeated from its
+   * config any more.
+   *
+   * @return {@code true} after {@link #setBrownoutVoltage} or {@link #setCarpetFrictionScale}
+   *     changed something
+   */
+  public boolean isTunedRun() {
+    return tunedRun;
+  }
+
+  /**
    * Returns the simulated time since the world was created.
    *
    * @return simulated time, 20 ms more after each {@link #simIterate()}
@@ -485,6 +584,13 @@ public final class SimWorld implements AutoCloseable {
       telemetrySinks.forEach(SimWorldTelemetrySink::close);
     } finally {
       engine.close();
+    }
+  }
+
+  private void requireUnlocked(final String method) {
+    if (determinismLocked) {
+      throw new IllegalStateException(
+          "SimWorld." + method + " is refused by SimWorldConfig.withDeterminismLock(true)");
     }
   }
 

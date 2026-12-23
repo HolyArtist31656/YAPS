@@ -13,6 +13,19 @@ import org.junit.jupiter.api.Test;
 final class SensorRealismVerificationTest {
 
   @Test
+  void cosineOfTurnsMatchesStrictMath() {
+    int steps = 100_000;
+    for (int i = 0; i <= steps; i++) {
+      double turns = (double) i / steps;
+      assertEquals(
+          StrictMath.cos(2.0 * Math.PI * turns),
+          BodyFrameImuModel.cosineOfTurns(turns),
+          1.0e-15,
+          () -> "turns: " + turns);
+    }
+  }
+
+  @Test
   void bodyFrameImuPreservesGravityNormOnTiltedChassisAndDeterministicSeed() {
     BodyFrameImuModel imuA = new BodyFrameImuModel(BodyFrameImuPreset.PIGEON_TWO, 42L);
     BodyFrameImuModel imuB = new BodyFrameImuModel(BodyFrameImuPreset.PIGEON_TWO, 42L);

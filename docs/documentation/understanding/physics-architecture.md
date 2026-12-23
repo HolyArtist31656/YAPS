@@ -26,7 +26,7 @@ Robots slide over the carpet without friction in MuJoCo. YAPS calculates the tir
 One call of `simIterate()` advances 20 ms, in many small steps:
 
 * **Motors, battery, tires, IMU**: 1000 times per second.
-* **MuJoCo**: 1000 times per second. In worlds with game pieces, 500 times.
+* **MuJoCo**: 1000 times per second. In worlds with game pieces and the built-in chassis, 500 times.
 * **Motor adapters in `withDriveAdapters(...)`**: Voltages are read 1000 times per second, and encoders written 250 times.
 * **Your robot code**: 50 times per second.
 

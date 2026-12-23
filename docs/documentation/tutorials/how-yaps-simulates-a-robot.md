@@ -74,7 +74,7 @@ world.simIterate();
 world.updateTelemetry();
 ```
 
-<figure><img src="../.gitbook/assets/yaps-20ms-loop.svg" alt="A loop with three boxes. One, robot code sends chassis speeds or motor voltages. Two, simIterate runs motors, battery and tires at 1000 Hz and MuJoCo contact at 1000 Hz, or 500 Hz with game pieces. Three, results: poses, encoders and updateTelemetry. An arrow leads back to robot code for the next tick."><figcaption><p>One tick. YAPS divides your 20 ms into many small physics steps.</p></figcaption></figure>
+<figure><img src="../.gitbook/assets/yaps-20ms-loop.svg" alt="A loop with three boxes. One, robot code sends chassis speeds or motor voltages. Two, simIterate runs motors, battery and tires at 1000 Hz and MuJoCo contact at 1000 Hz, or 500 Hz with game pieces and the built-in chassis. Three, results: poses, encoders and updateTelemetry. An arrow leads back to robot code for the next tick."><figcaption><p>One tick. YAPS divides your 20 ms into many small physics steps.</p></figcaption></figure>
 
 * **`setFieldRelativeChassisSpeeds(...)`**: Asks for a speed. X points away from the blue wall, and Y points to the left. The robot only gets as fast as its motors, tires and battery allow.
 * **`simIterate()`**: Moves the world forward by 20 ms. Call it once per loop.
