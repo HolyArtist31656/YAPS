@@ -1,10 +1,29 @@
 # Table of contents
 
-* [API Reference overview](README.md)
-* [SimWorld, SimRobot and telemetry](sim-world.md)
-* [Runtime and WPILib adapters](runtime-and-adapters.md)
-* [Scene, mechanisms, and compliant arena](scene-and-compliant-arena.md)
-* [Config and verification](config-and-verification.md)
-* [Drivetrain and electrical](drivetrain-and-electrical.md)
-* [Game pieces and aerodynamics](gamepiece-and-aerodynamics.md)
-* [Sensors and field SPI](sensors-and-field-spi.md)
+* [API Reference](README.md)
+
+## Robot and world
+
+* [RobotSimConfig](robot-sim-config.md)
+* [SimWorldConfig](sim-world-config.md)
+* [SimWorld](sim-world.md)
+* [SimRobot](sim-robot.md)
+* [SimGamePieces](sim-game-pieces.md)
+* [RobotModel](robot-model.md)
+* [SwerveWheelPreset and LeadAcidBatteryPreset](wheel-and-battery-presets.md)
+
+## WPILib connections
+
+* [SwerveDriveSim](swerve-drive-sim.md)
+* [MotorSimAdapter](motor-sim-adapter.md)
+* [SimWorldTelemetry and SimWorldTelemetryConfig](sim-world-telemetry.md)
+
+## Fields
+
+* [ArenaFieldConfig and RebuiltField](arena-field-config.md)
+* [SeasonFieldProvider](season-field-provider.md)
+
+## Other classes
+
+* [Standalone models](standalone-models.md)
+* [Deprecated API](deprecated-api.md)

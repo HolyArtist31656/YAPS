@@ -19,23 +19,28 @@ allprojects {
 }
 
 subprojects {
+    // Teams download the libraries from Maven. The projects in examples/ are only built and tested.
+    val isPublished = !projectDir.startsWith(rootDir.resolve("examples"))
+
     apply(plugin = "java-library")
-    apply(plugin = "maven-publish")
     apply(plugin = "checkstyle")
     apply(plugin = "com.diffplug.spotless")
     apply(plugin = "net.ltgt.errorprone")
 
 
-    extensions.configure<org.gradle.api.publish.PublishingExtension> {
-        publications {
-            create<org.gradle.api.publish.maven.MavenPublication>("mavenJava") {
-                from(components["java"])
+    if (isPublished) {
+        apply(plugin = "maven-publish")
+        extensions.configure<org.gradle.api.publish.PublishingExtension> {
+            publications {
+                create<org.gradle.api.publish.maven.MavenPublication>("mavenJava") {
+                    from(components["java"])
+                }
             }
-        }
-        repositories {
-            maven {
-                name = "pages"
-                url = uri(rootProject.layout.buildDirectory.dir("pages-repo/maven/releases"))
+            repositories {
+                maven {
+                    name = "pages"
+                    url = uri(rootProject.layout.buildDirectory.dir("pages-repo/maven/releases"))
+                }
             }
         }
     }
@@ -44,8 +49,10 @@ subprojects {
         toolchain {
             languageVersion.set(JavaLanguageVersion.of(25))
         }
-        withJavadocJar()
-        withSourcesJar()
+        if (isPublished) {
+            withJavadocJar()
+            withSourcesJar()
+        }
     }
 
     extensions.configure<CheckstyleExtension> {
@@ -81,7 +88,7 @@ subprojects {
         options.encoding = "UTF-8"
         options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
         options.errorprone {
-            option("NullAway:AnnotatedPackages", "yaps")
+            option("NullAway:AnnotatedPackages", "yaps,first")
             error("NullAway", "ReturnValueIgnored", "ReferenceEquality")
         }
     }

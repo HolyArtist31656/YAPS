@@ -81,7 +81,7 @@ SwerveDriveSim drive =
 drive.simIterate(); // every 20 ms, instead of world.simIterate()
 ```
 
-The four motors were `WpilibMotorControllerAdapter` objects. They are now [`MotorSimAdapter`](docs/api-reference/sim-world.md#motorsimadapter) objects with the same constructor arguments.
+The four motors were `WpilibMotorControllerAdapter` objects. They are now [`MotorSimAdapter`](docs/api-reference/motor-sim-adapter.md) objects with the same constructor arguments.
 
 ## Game pieces and scoring
 
@@ -130,7 +130,7 @@ new SimWorldConfig(robot)
     .withObstacles(FieldObstacle.standingOnCarpet("cart", 8.0, 4.0, 0.3, 0.5, 1.0));
 ```
 
-To write a pack for another game, see [Bake a season field pack](docs/documentation/how-to/kickoff-field-pack.md).
+To write a pack for another game, see [How do I add a new season field?](docs/documentation/how-to/kickoff-field-pack.md).
 
 ## Telemetry
 
@@ -147,7 +147,7 @@ SimWorld world =
 world.updateTelemetry(); // after simIterate()
 ```
 
-The topics keep their names. The verbosity decides which of them exist, as listed under [Telemetry topics](docs/api-reference/sim-world.md#telemetry-topics).
+The topics keep their names. The verbosity decides which of them exist, as listed under [Topics](docs/api-reference/sim-world-telemetry.md#topics).
 
 ## All renamed types and methods
 

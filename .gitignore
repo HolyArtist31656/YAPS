@@ -11,3 +11,5 @@ yaps-native/build/
 .DS_Store
 *.tmp
 MUJOCO_LOG.TXT
+networktables.json
+networktables.json.bck

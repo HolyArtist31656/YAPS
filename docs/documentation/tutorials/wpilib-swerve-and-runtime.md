@@ -1,285 +1,291 @@
-# WPILib swerve and YapsWorld runtime
+---
+description: >-
+  Match the simulation to your own robot, drive it with a controller, and then
+  let your own swerve code run the motors.
+icon: gamepad
+---
 
-Wire your WPILib 2027 robot project to [`YapsWorld`](../../api-reference/runtime-and-adapters.md) using `yaps-adapters` and `vendordep/YAPS.json`.
+# Drive a simulated swerve robot
 
-Every example below targets SystemCore, Java 25, and the `first.robot` package layout.
+You enter the numbers of your own robot, drive it with a controller, and connect the motors of your swerve code.
 
-## Before you start
+You need the project from [Add YAPS to a robot project](getting-started.md), and a controller for the second step.
 
-* You need a WPILib 2027 Java 25 robot project.
-* You should know which motor vendor controls your four swerve drive wheels (YASS/YAMS, CTRE Phoenix 6, or REVLib).
+The code uses commands. In **WPILib: Manage Vendor Libraries**, install **Commands v3** or **Commands v2**, but not both. If you are new to commands, take v3.
 
 {% stepper %}
 {% step %}
-### Add the YAPS vendordep
+### Match your real robot
 
-Copy `vendordep/YAPS.json` into your project's `vendordeps/` folder (or install from `https://holyartist31656.github.io/YAPS/vendordeps/YAPS.json`). It pulls `yaps-spi`, `yaps-core`, `yaps-adapters`, and the 4-OS `yaps-native` + MuJoCo 4.1.0 shared libraries (`windowsx86-64`, `osxuniversal`, `linuxx86-64`, `linuxarm64`).
+Collect these numbers. They matter most for how the robot accelerates:
 
-Add `--enable-native-access=ALL-UNNAMED` to your simulation JVM arguments in `build.gradle`:
+* **Mass**: Weigh the robot with bumpers and battery.
+* **Track width**: Measure between the centers of the left and right wheels.
+* **Wheel tread**: Pick the closest [`SwerveWheelPreset`](../../api-reference/wheel-and-battery-presets.md). `NEOPRENE_TREAD` is the black tread of an SDS module.
+* **Gearing**: How often the motor turns for one turn of the wheel. It is in the manual of your module.
+* **Current limits**: Copy them from your motor configuration.
 
-```groovy
-tasks.withType(JavaExec).configureEach {
-  jvmArgs '--enable-native-access=ALL-UNNAMED'
-}
-```
+**Check it:** Read one number back. For a `125 lb` robot, `robotConfig.getMass().in(Pounds)` returns `125`.
 
-**Check it:** Running `./gradlew compileJava` downloads the `yaps` artifacts without errors.
+**If it does not work:** If the wheels are not 4 in, a wheel preset may have the wrong radius. Add `withWheelRadius(...)` after `withWheel(...)`.
 {% endstep %}
 
 {% step %}
-### Wire YapsWorld and AdvantageScope telemetry
+### Drive it with a controller
 
-Create [`RobotSimulationConfig`](../../api-reference/config-and-verification.md), resolve the native bridge with [`YapsNativeLoader`](../../api-reference/runtime-and-adapters.md) (falling back to `createHeadless` in pure-JVM CI), and publish structured AdvantageScope v27 `Pose3d.struct` topics with [`YapsAdvantageScopeTelemetry`](../../api-reference/runtime-and-adapters.md).
+Put the simulation into the class that owns your drivetrain. Commands ask for speeds, and the simulation turns them into motion.
 
 {% tabs %}
-{% tab title="YASS / Holonomic" %}
+{% tab title="Commands v3" %}
 ```java
-package first.robot.sim;
+package first.robot;
 
-import org.wpilib.networktables.NetworkTableInstance;
-import yaps.adapters.wpilib.YapsAdvantageScopeTelemetry;
-import yaps.adapters.wpilib.YapsNativeLoader;
-import yaps.core.config.RobotSimulationConfig;
+import static org.wpilib.units.Units.Inches;
+import static org.wpilib.units.Units.Pounds;
+
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Mechanism;
+import org.wpilib.command3.button.CommandNiDsXboxController;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import yaps.core.config.RobotSimConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
-import yaps.core.electrical.BrushlessMotorPreset;
-import yaps.core.runtime.YapsWorld;
-import yaps.core.runtime.YapsWorldSnapshot;
+import yaps.core.runtime.SimWorld;
+import yaps.core.runtime.SimWorldConfig;
+import yaps.core.telemetry.TelemetryVerbosity;
 
-public final class YassSwerveSimRunner implements AutoCloseable {
-  private final YapsWorld world;
-  private final YapsAdvantageScopeTelemetry telemetry;
+public class Drive implements Mechanism {
+  private ChassisVelocities target = new ChassisVelocities();
+  private SimWorld world;
 
-  public YassSwerveSimRunner() {
-    RobotSimulationConfig config =
-        RobotSimulationConfig.builder()
-            .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
-            .withDriveMotor(BrushlessMotorPreset.KRAKEN_X60_FOC)
-            .withDriveCurrentLimits(60.0, 40.0)
-            .withBrownoutVoltageVolts(6.8)
-            .build();
-    this.world =
-        YapsNativeLoader.resolveLibraryPath()
-            .map(lib -> YapsWorld.create(config, lib))
-            .orElseGet(() -> YapsWorld.createHeadless(config));
-    this.telemetry =
-        YapsAdvantageScopeTelemetry.create(NetworkTableInstance.getDefault(), "YAPS")
-            .withBlueOriginCompact(7);
+  /** Drives until another command needs the drivetrain. */
+  public Command driveWith(CommandNiDsXboxController controller) {
+    return run(coroutine -> {
+          while (true) {
+            target =
+                new ChassisVelocities(
+                    -4.0 * controller.getLeftY(),
+                    -4.0 * controller.getLeftX(),
+                    -6.0 * controller.getRightX());
+            coroutine.yield();
+          }
+        })
+        .named("Drive with controller");
   }
 
-  public YapsWorldSnapshot step(
-      final double vxWorldMps, final double vyWorldMps, final double omegaRadPerSec) {
-    world.setHolonomicDriveTarget(vxWorldMps, vyWorldMps, omegaRadPerSec);
-    YapsWorldSnapshot snapshot = world.stepRobotPeriod();
-    telemetry.publish(snapshot);
-    return snapshot;
+  public void simulationInit() {
+    RobotSimConfig robotConfig =
+        new RobotSimConfig()
+            .withMass(Pounds.of(125))
+            .withTrackWidth(Inches.of(22.75))
+            .withWheel(SwerveWheelPreset.NEOPRENE_TREAD)
+            .withGearing(6.75);
+    world =
+        new SimWorld(
+            new SimWorldConfig(robotConfig)
+                .withSeasonField("rebuilt")
+                .withTelemetry("YAPS", TelemetryVerbosity.MID));
   }
 
-  @Override
-  public void close() {
-    telemetry.close();
-    world.close();
+  public void simulationPeriodic() {
+    world.setFieldRelativeChassisSpeeds(target);
+    world.simIterate();
+    world.updateTelemetry();
   }
 }
 ```
 {% endtab %}
 
-{% tab title="Phoenix 6" %}
+{% tab title="Commands v2" %}
 ```java
-package first.robot.sim;
+package first.robot;
 
-import com.ctre.phoenix6.sim.TalonFXSimState;
-import java.util.function.Supplier;
-import org.wpilib.math.kinematics.SwerveModuleVelocity;
-import org.wpilib.networktables.NetworkTableInstance;
-import yaps.adapters.wpilib.WpilibMotorControllerAdapter;
-import yaps.adapters.wpilib.YapsAdvantageScopeTelemetry;
-import yaps.adapters.wpilib.YapsNativeLoader;
-import yaps.core.config.RobotSimulationConfig;
+import static org.wpilib.units.Units.Inches;
+import static org.wpilib.units.Units.Pounds;
+
+import org.wpilib.command2.Command;
+import org.wpilib.command2.SubsystemBase;
+import org.wpilib.command2.button.CommandNiDsXboxController;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import yaps.core.config.RobotSimConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
-import yaps.core.electrical.BrushlessMotorPreset;
-import yaps.core.runtime.YapsWorld;
-import yaps.core.runtime.YapsWorldSnapshot;
+import yaps.core.runtime.SimWorld;
+import yaps.core.runtime.SimWorldConfig;
+import yaps.core.telemetry.TelemetryVerbosity;
 
-public final class PhoenixSwerveSimRunner implements AutoCloseable {
-  private final YapsWorld world;
-  private final YapsAdvantageScopeTelemetry telemetry;
-  private final Supplier<SwerveModuleVelocity[]> modules;
+public class Drive extends SubsystemBase {
+  private ChassisVelocities target = new ChassisVelocities();
+  private SimWorld world;
 
-  public PhoenixSwerveSimRunner(
-      final TalonFXSimState fl,
-      final TalonFXSimState fr,
-      final TalonFXSimState bl,
-      final TalonFXSimState br,
-      final Supplier<SwerveModuleVelocity[]> modules) {
-    this.modules = modules;
-    RobotSimulationConfig config =
-        RobotSimulationConfig.builder()
-            .withPhoenixSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
-            .withDriveMotor(BrushlessMotorPreset.KRAKEN_X60_FOC)
-            .withDriveCurrentLimits(60.0, 40.0)
-            .withBrownoutVoltageVolts(6.8)
-            // The order picks the module: front left, front right, back left, back right.
-            .withHardwareAdapter(adapt("fl", fl))
-            .withHardwareAdapter(adapt("fr", fr))
-            .withHardwareAdapter(adapt("bl", bl))
-            .withHardwareAdapter(adapt("br", br))
-            .build();
-    this.world =
-        YapsNativeLoader.resolveLibraryPath()
-            .map(lib -> YapsWorld.create(config, lib))
-            .orElseGet(() -> YapsWorld.createHeadless(config));
-    this.telemetry =
-        YapsAdvantageScopeTelemetry.create(NetworkTableInstance.getDefault(), "YAPS")
-            .withBlueOriginCompact(7);
+  /** Drives until another command needs the drivetrain. */
+  public Command driveWith(CommandNiDsXboxController controller) {
+    return run(
+        () ->
+            target =
+                new ChassisVelocities(
+                    -4.0 * controller.getLeftY(),
+                    -4.0 * controller.getLeftX(),
+                    -6.0 * controller.getRightX()));
   }
 
-  private static WpilibMotorControllerAdapter adapt(
-      final String name, final TalonFXSimState simState) {
-    return new WpilibMotorControllerAdapter(
-        name,
-        simState::getMotorVoltage,
-        (posRad, velRadPerSec, busVolts, simTimeSec) -> {
-          simState.setSupplyVoltage(busVolts);
-          simState.setRawRotorPosition(posRad / (2.0 * Math.PI));
-          simState.setRotorVelocity(velRadPerSec / (2.0 * Math.PI));
-        });
-  }
-
-  public YapsWorldSnapshot simulationPeriodic() {
-    // Same order as the adapters: front left, front right, back left, back right.
-    SwerveModuleVelocity[] latest = modules.get();
-    world.setDriveModuleAngles(
-        latest[0].angle.getRadians(),
-        latest[1].angle.getRadians(),
-        latest[2].angle.getRadians(),
-        latest[3].angle.getRadians());
-    YapsWorldSnapshot snapshot = world.stepRobotPeriod();
-    telemetry.publish(snapshot);
-    return snapshot;
+  public void simulationInit() {
+    RobotSimConfig robotConfig =
+        new RobotSimConfig()
+            .withMass(Pounds.of(125))
+            .withTrackWidth(Inches.of(22.75))
+            .withWheel(SwerveWheelPreset.NEOPRENE_TREAD)
+            .withGearing(6.75);
+    world =
+        new SimWorld(
+            new SimWorldConfig(robotConfig)
+                .withSeasonField("rebuilt")
+                .withTelemetry("YAPS", TelemetryVerbosity.MID));
   }
 
   @Override
-  public void close() {
-    telemetry.close();
-    world.close();
-  }
-}
-```
-{% endtab %}
-
-{% tab title="REVLib" %}
-```java
-package first.robot.sim;
-
-import com.revrobotics.sim.SparkMaxSim;
-import java.util.function.Supplier;
-import org.wpilib.math.kinematics.SwerveModuleVelocity;
-import org.wpilib.networktables.NetworkTableInstance;
-import yaps.adapters.wpilib.WpilibMotorControllerAdapter;
-import yaps.adapters.wpilib.YapsAdvantageScopeTelemetry;
-import yaps.adapters.wpilib.YapsNativeLoader;
-import yaps.core.config.RobotSimulationConfig;
-import yaps.core.drivetrain.SwerveWheelPreset;
-import yaps.core.electrical.BrushlessMotorPreset;
-import yaps.core.runtime.YapsWorld;
-import yaps.core.runtime.YapsWorldSnapshot;
-
-public final class RevSwerveSimRunner implements AutoCloseable {
-  // YapsWorld publishes rotor state at 250 Hz.
-  private static final double PUBLISH_PERIOD_SECONDS = 0.004;
-
-  private final YapsWorld world;
-  private final YapsAdvantageScopeTelemetry telemetry;
-  private final Supplier<SwerveModuleVelocity[]> modules;
-
-  public RevSwerveSimRunner(
-      final SparkMaxSim fl,
-      final SparkMaxSim fr,
-      final SparkMaxSim bl,
-      final SparkMaxSim br,
-      final Supplier<SwerveModuleVelocity[]> modules) {
-    this.modules = modules;
-    RobotSimulationConfig config =
-        RobotSimulationConfig.builder()
-            .withRevSwerve(SwerveWheelPreset.ANDYMARK_HIGRIP, 52.0, 0.56)
-            .withWheelRadiusMeters(SwerveWheelPreset.ANDYMARK_HIGRIP.radiusMeters())
-            .withDriveMotor(BrushlessMotorPreset.NEO_VORTEX)
-            .withDriveCurrentLimits(60.0, 40.0)
-            .withBrownoutVoltageVolts(6.8)
-            // The order picks the module: front left, front right, back left, back right.
-            .withHardwareAdapter(adapt("fl", fl))
-            .withHardwareAdapter(adapt("fr", fr))
-            .withHardwareAdapter(adapt("bl", bl))
-            .withHardwareAdapter(adapt("br", br))
-            .build();
-    this.world =
-        YapsNativeLoader.resolveLibraryPath()
-            .map(lib -> YapsWorld.create(config, lib))
-            .orElseGet(() -> YapsWorld.createHeadless(config));
-    this.telemetry =
-        YapsAdvantageScopeTelemetry.create(NetworkTableInstance.getDefault(), "YAPS")
-            .withBlueOriginCompact(7);
-  }
-
-  private static WpilibMotorControllerAdapter adapt(final String name, final SparkMaxSim sim) {
-    return new WpilibMotorControllerAdapter(
-        name,
-        () -> sim.getAppliedOutput() * sim.getBusVoltage(),
-        (posRad, velRadPerSec, busVolts, simTimeSec) -> {
-          // iterate() updates the encoder and the applied output. It takes RPM when the SPARK uses
-          // its default velocity conversion factor.
-          double rotorRpm = velRadPerSec * 60.0 / (2.0 * Math.PI);
-          sim.iterate(rotorRpm, busVolts, PUBLISH_PERIOD_SECONDS);
-        });
-  }
-
-  public YapsWorldSnapshot simulationPeriodic() {
-    // Same order as the adapters: front left, front right, back left, back right.
-    SwerveModuleVelocity[] latest = modules.get();
-    world.setDriveModuleAngles(
-        latest[0].angle.getRadians(),
-        latest[1].angle.getRadians(),
-        latest[2].angle.getRadians(),
-        latest[3].angle.getRadians());
-    YapsWorldSnapshot snapshot = world.stepRobotPeriod();
-    telemetry.publish(snapshot);
-    return snapshot;
-  }
-
-  @Override
-  public void close() {
-    telemetry.close();
-    world.close();
+  public void simulationPeriodic() {
+    world.setFieldRelativeChassisSpeeds(target);
+    world.simIterate();
+    world.updateTelemetry();
   }
 }
 ```
 {% endtab %}
 {% endtabs %}
 
-In the Phoenix 6 and REVLib tabs, `YapsWorld` reads each registered adapter's voltage at 1 kHz. It sends rotor position, rotor velocity and bus voltage back at 250 Hz. Don't call `setHolonomicDriveTarget(...)` on the same world, because it switches voltage mode off.
+`Robot` creates the drivetrain and passes on the calls from WPILib. In Commands v2, the scheduler calls `simulationPeriodic()` of every subsystem itself.
 
-The `modules` supplier steers the robot. YAPS simulates the drive motors but not the steering motors, so choose the angles that fit your project:
+{% tabs %}
+{% tab title="Commands v3" %}
+```java
+package first.robot;
 
-* **You simulate the steering motors**: pass the measured module angles.
-* **You don't**: pass the target angles your code sends to the modules. The simulated wheels turn to them at once.
+import org.wpilib.command3.Scheduler;
+import org.wpilib.command3.button.CommandNiDsXboxController;
+import org.wpilib.framework.TimedRobot;
 
-If your code calls `optimize(...)`, pass the angles from after that call. Otherwise a reversed module pushes the wrong way.
+public class Robot extends TimedRobot {
+  private final Drive drive = new Drive();
 
-**Check it:** In simulation, `snapshot.mujocoNativeActive()` returns `true` when the native library is present on your machine. In the vendor tabs, the simulated drive encoders count up when you command a positive voltage. With all modules at 90 degrees, the robot moves to its left.
+  public Robot() {
+    drive.setDefaultCommand(drive.driveWith(new CommandNiDsXboxController(0)));
+  }
+
+  @Override
+  public void robotPeriodic() {
+    Scheduler.getDefault().run();
+  }
+
+  @Override
+  public void simulationInit() {
+    drive.simulationInit();
+  }
+
+  @Override
+  public void simulationPeriodic() {
+    drive.simulationPeriodic();
+  }
+}
+```
+{% endtab %}
+
+{% tab title="Commands v2" %}
+```java
+package first.robot;
+
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command2.button.CommandNiDsXboxController;
+import org.wpilib.framework.TimedRobot;
+
+public class Robot extends TimedRobot {
+  private final Drive drive = new Drive();
+
+  public Robot() {
+    drive.setDefaultCommand(drive.driveWith(new CommandNiDsXboxController(0)));
+  }
+
+  @Override
+  public void robotPeriodic() {
+    CommandScheduler.getInstance().run();
+  }
+
+  @Override
+  public void simulationInit() {
+    drive.simulationInit();
+  }
+}
+```
+{% endtab %}
+{% endtabs %}
+
+**Check it:** Start the simulation, drag your controller to `Joystick[0]` in the simulation window, and select **Teleoperated**. Push the left stick forward. The robot drives away from the blue wall.
+
+**If it does not work:**
+
+* **`package org.wpilib.command3 does not exist`**: The command framework is not installed.
+* **It does not move**: Plug the controller in before you start the simulation. Check that the bars of `Joystick[0]` move.
+* **It crawls when you let go**: The stick does not rest at zero. Add WPILib's `MathUtil.applyDeadband(...)`.
 {% endstep %}
 
 {% step %}
-### Drag `YAPS/RobotPoseBlueOrigin` onto AdvantageScope v27
+### Let your own code run the motors
 
-Call `simulationPeriodic()` (or `step(...)`) every 20 ms robot tick, connect AdvantageScope v27 to NetworkTables 4, and drag `NT:/YAPS/RobotPoseBlueOrigin` onto the 3D Field tab.
+So far, YAPS drove the motors. Now your swerve code sends a voltage to each drive motor and reads its encoder. [`MotorSimAdapter`](../../api-reference/motor-sim-adapter.md) connects one motor:
 
-**Check it:** Your robot sits flush on the carpet (`z = 0.0`) and moves smoothly when you command drive voltage or holonomic speed.
+{% tabs %}
+{% tab title="Phoenix 6" %}
+```java
+static MotorSimAdapter adapt(String name, TalonFXSimState motor) {
+  return MotorSimAdapter.withUnits(
+      name,
+      motor::getMotorVoltageMeasure,
+      (position, velocity, battery, statorCurrent, time) -> {
+        motor.setSupplyVoltage(battery);
+        motor.setRawRotorPosition(position);
+        motor.setRotorVelocity(velocity);
+      });
+}
+```
+{% endtab %}
+
+{% tab title="REVLib" %}
+```java
+static MotorSimAdapter adapt(String name, SparkSim motor) {
+  return MotorSimAdapter.withUnits(
+      name,
+      () -> Volts.of(motor.getAppliedOutput() * motor.getBusVoltage()),
+      (position, velocity, battery, statorCurrent, time) ->
+          motor.iterate(velocity.in(RPM), battery.in(Volts), 0.02));
+}
+```
+{% endtab %}
+{% endtabs %}
+
+[`SwerveDriveSim`](../../api-reference/swerve-drive-sim.md) takes four of them, always front left, front right, back left, back right:
+
+```java
+SwerveDriveSim swerveSim =
+    new SwerveDriveSim(world, frontLeft, frontRight, backLeft, backRight)
+        .withModuleAngles(
+            () -> targets[0].angle, () -> targets[1].angle,
+            () -> targets[2].angle, () -> targets[3].angle);
+```
+
+`targets` is your array of `SwerveModuleVelocity`, after `optimize(...)`. YAPS does not simulate steering motors, so the wheels turn to these angles at once.
+
+In `simulationPeriodic()`, replace the first two lines. `swerveSim.simIterate()` also steps the world:
+
+```java
+swerveSim.simIterate();
+world.updateTelemetry();
+```
+
+**Check it:** Your simulated drive encoders count up when the robot drives forward.
+
+**If it does not work:**
+
+* **It drives forward but never sideways**: The angles stay at zero. Pass target angles, not measured ones.
+* **It moves at double speed**: `world.simIterate()` still runs as well. Remove it.
 {% endstep %}
 {% endstepper %}
 
-## If it did not work
-
-* **Odometry resets do not move the 3D physics chassis**: Call `world.setRobotPose(xMeters, yMeters, yawRad)` (or [`YapsMeasureAdapter.setRobotPose(...)`](../../api-reference/runtime-and-adapters.md)) whenever robot code resets odometry beyond your pose-sync threshold. This keeps the robot's current velocity.
-* **The robot moves but the drive encoders stay at zero**: Register all four adapters with `.withHardwareAdapter(...)` before `.build()`, in the order front left, front right, back left, back right.
-* **The robot drives forward but never sideways**: Call `world.setDriveModuleAngles(...)` before every `stepRobotPeriod()`. If you already do, log the angles. Measured angles stay at zero when nothing simulates the steering motors, so pass target angles instead.
-* **Robot appears shifted by half a field**: Use `RobotPoseBlueOrigin` (`withBlueOriginCompact`) for Blue-origin season fields (such as 2026 REBUILT), or `RobotPose` (`withCenterOriginCompact`) for WPILib 2027 Center/Red Evergreen fields.
+The complete files for both vendors are in [How do I connect Phoenix 6 and REV motors?](../how-to/connect-phoenix-6-and-rev-motors.md)

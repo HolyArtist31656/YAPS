@@ -41,6 +41,15 @@ val extractNtcoreTestNatives by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("ntcore-test-natives"))
 }
 
+// The example in examples/swerve-sim starts a NetworkTables server with the same libraries.
+val ntcoreNatives: Configuration by configurations.creating {
+    isCanBeResolved = false
+}
+
+artifacts {
+    add(ntcoreNatives.name, extractNtcoreTestNatives)
+}
+
 tasks.named<Test>("test") {
     dependsOn(extractNtcoreTestNatives)
     val natives = layout.buildDirectory.dir("ntcore-test-natives").get().asFile.path

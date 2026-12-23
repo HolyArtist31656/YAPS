@@ -1,0 +1,45 @@
+---
+description: Loads your own robot from an MJCF file, with moving mechanisms.
+icon: cube
+---
+
+# RobotModel
+
+Your own robot in MJCF, the XML format of MuJoCo. [How do I load a custom CAD robot (MJCF)?](../documentation/how-to/load-a-custom-cad-robot.md) shows a complete file.
+
+**Package:** `yaps.core.scene`
+
+**Used by:** [`RobotSimConfig.withRobotModel(...)`](robot-sim-config.md)
+
+## Create it
+
+* **`RobotModel.fromMjcf(Path mjcfFile, String rootBodyName)`**: Reads a file. Mesh paths start from its folder.
+* **`RobotModel.fromMjcfString(String mjcfXml, Path assetDirectory, String rootBodyName)`**: The same from text. `assetDirectory` may be `null` if there are no meshes.
+
+## Options
+
+* **`withOriginHeightMeters(double)`**: Height of the origin of the root body above the carpet. Default `0.0`, as in AdvantageScope models.
+* **`withComponentBodies(String...)`**: The bodies to publish as moving parts, in the order of the `components` in AdvantageScope's `config.json`. Default: every body below the root body, in the order of the file.
+
+## What the file needs
+
+* The root body has a `<freejoint/>`.
+* CAD wheels have `contype="0" conaffinity="0"`. YAPS adds four wheels of its own, at the corners of a square with the side `withTrackWidth(...)`.
+* Everything is in one file. `<include>` is not supported.
+
+YAPS ignores the floor, the lights and the solver options in the file.
+
+## Limits
+
+* The world needs MuJoCo, one robot and no game pieces. It cannot have ramps, funnels or bending walls. Obstacles are fine.
+* Mass and center of mass come from the file. `withMass(...)` and `withCenterOfMassHeight(...)` have no effect.
+* The grip of each wheel uses the height of the center of mass at the start. Raising an elevator changes how the robot tips, but not how the load moves between the wheels.
+* Mechanism motors draw no current from the battery yet.
+
+## Example
+
+```java
+RobotModel model =
+    RobotModel.fromMjcf(Path.of("robot.xml"), "robot").withComponentBodies("elevator");
+RobotSimConfig robotConfig = new RobotSimConfig().withRobotModel(model);
+```

@@ -1,136 +1,187 @@
-# Getting started
+---
+description: >-
+  Install YAPS in an empty WPILib 2027 project and watch a simulated robot drive
+  in AdvantageScope.
+icon: flag-checkered
+---
 
-You can use YAPS in two ways: drop the prebuilt vendordep into a WPILib 2027 robot project (zero C++ tools needed), or build the repository from source.
+# Add YAPS to a robot project
+
+At the end of this tutorial, a robot drives across the 2026 field on your screen. You need no robot, no controller and no motor code.
+
+You write two short files. The second one describes your robot and moves it. YAPS then works out what the motors, tires and battery would do.
 
 ## Before you start
 
-* You need Java 25 (bundled with WPILib 2027).
-* You should know basic Java classes, methods, and builders.
-* If you only want to simulate a WPILib robot project, copy `vendordep/YAPS.json` into your project's `vendordeps/` folder and jump to [WPILib swerve and YapsWorld runtime](wpilib-swerve-and-runtime.md). GradleRIO downloads `yaps_native` and MuJoCo 4.1.0 for Windows, macOS, and Linux automatically.
+* Install [WPILib 2027](https://docs.wpilib.org/en/latest/docs/zero-to-robot/step-2/wpilib-setup.html). It comes with Java 25, VS Code and AdvantageScope, the program that shows the robot in 3D.
+* Know how to open a project and edit a Java file. The rest is explained here.
+
+{% hint style="warning" %}
+YAPS is a pre-release. The only version is `0.1.0-SNAPSHOT`, and it can change overnight. Use it at home, not at an event.
+{% endhint %}
 
 {% stepper %}
 {% step %}
-### Build the native MuJoCo kernel (contributors only)
+### Create an empty project
 
-If you are editing YAPS itself, compile `yaps-native` against MuJoCo 4.1.0. Inside the YAPS GitHub Codespace, this step runs automatically during container setup.
+In VS Code, press `Ctrl+Shift+P` and run **WPILib: Create a new project**. Choose **Template**, **Java**, **Timed Robot**, and enter your team number.
 
-```sh
-cmake -S yaps-native -B yaps-native/build -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DYAPS_ENABLE_MUJOCO=ON \
-  -DYAPS_MUJOCO_DIR="$HOME/.local/mujoco-4.1.0"
-cmake --build yaps-native/build
-ctest --test-dir yaps-native/build --output-on-failure
-```
+**Check it:** The project has the files `src/main/java/first/Main.java` and `src/main/java/first/robot/Robot.java`.
 
-**Check it:** `ctest` prints `100% tests passed` and `yaps-native/build` contains `libyaps_native.so` (Linux), `libyaps_native.dylib` (macOS), or `yaps_native.dll` (Windows).
+**If it does not work:** If the folder is called `frc` and not `first`, you have an older WPILib. Install WPILib 2027 and create the project again.
 {% endstep %}
 
 {% step %}
-### Configure your robot with the fluent builder
+### Install the vendordep
 
-Pick your drivetrain stack below. Each tab is a complete configuration class in `first.robot` with stator and supply current limits (`60 A` stator, `40 A` supply) and a `6.8 V` SystemCore brownout threshold.
+A vendordep is a small file that tells your project where to download a library.
+
+Run **WPILib: Manage Vendor Libraries**, choose **Install new libraries (online)**, and paste this address:
+
+```text
+https://holyartist31656.github.io/YAPS/vendordeps/YAPS.json
+```
+
+This also downloads MuJoCo, the physics engine inside YAPS, for Windows, macOS and Linux.
+
+**Check it:** The file `vendordeps/YAPS.json` exists, and **WPILib: Build Robot Code** prints `BUILD SUCCESSFUL`.
+
+**If it does not work:**
+
+* **`Could not resolve yaps`**: The computer is offline, or the network blocks the address. Build once at home. After that, it also works offline.
+* **The library is not in the list of installed libraries**: Paste the address again, without spaces around it.
+{% endstep %}
+
+{% step %}
+### Allow Java to load MuJoCo
+
+MuJoCo is not written in Java, so Java asks for permission to load it. Add this at the end of `build.gradle`:
+
+```groovy
+tasks.withType(JavaExec).configureEach {
+  jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+```
+
+**Check it:** The project still builds.
+
+**If it does not work:** An error in `build.gradle` names a line. Check that you copied both braces.
+{% endstep %}
+
+{% step %}
+### Write the robot
+
+Replace the content of both files. Copy them as they are. The numbers for your own robot come in a later tutorial.
 
 {% tabs %}
-{% tab title="YASS Swerve" %}
+{% tab title="Robot.java" %}
 ```java
 package first.robot;
 
-import yaps.core.config.RobotSimulationConfig;
+import static org.wpilib.units.Units.Kilograms;
+import static org.wpilib.units.Units.Meters;
+import static org.wpilib.units.Units.Seconds;
+
+import org.wpilib.framework.TimedRobot;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import yaps.core.config.RobotSimConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
-import yaps.core.electrical.BrushlessMotorPreset;
-import yaps.core.sensors.BodyFrameImuPreset;
+import yaps.core.runtime.SimWorld;
+import yaps.core.runtime.SimWorldConfig;
+import yaps.core.telemetry.TelemetryVerbosity;
 
-public final class RobotSimulationSetup {
-  private RobotSimulationSetup() {}
+public class Robot extends TimedRobot {
+  private SimWorld world;
 
-  public static RobotSimulationConfig createConfig() {
-    return RobotSimulationConfig.builder()
-        .withYassSwerve(SwerveWheelPreset.BILLET_BLUE_NITRILE, 55.0, 0.58)
-        .withDriveMotor(BrushlessMotorPreset.KRAKEN_X60_FOC)
-        .withDriveCurrentLimits(60.0, 40.0)
-        .withBrownoutVoltageVolts(6.8)
-        .withImu(BodyFrameImuPreset.PIGEON_TWO)
-        .withDeterministicSeed(1337L)
-        .build();
+  /** WPILib calls this once, and only in simulation. */
+  @Override
+  public void simulationInit() {
+    RobotSimConfig robotConfig =
+        new RobotSimConfig()
+            .withMass(Kilograms.of(56))
+            .withTrackWidth(Meters.of(0.60))
+            .withWheel(SwerveWheelPreset.BILLET_BLUE_NITRILE);
+
+    world =
+        new SimWorld(
+            new SimWorldConfig(robotConfig)
+                .withSeasonField("rebuilt")
+                .withTelemetry("YAPS", TelemetryVerbosity.MID));
+  }
+
+  /** WPILib calls this every 20 ms, and only in simulation. */
+  @Override
+  public void simulationPeriodic() {
+    // Two seconds to the left, two seconds to the right.
+    double seconds = world.getSimulationTime().in(Seconds);
+    double speed = seconds % 4.0 < 2.0 ? 1.5 : -1.5;
+
+    world.setFieldRelativeChassisSpeeds(new ChassisVelocities(0.0, speed, 0.0));
+    world.simIterate();
+    world.updateTelemetry();
   }
 }
 ```
 {% endtab %}
 
-{% tab title="Phoenix Swerve" %}
+{% tab title="Main.java" %}
 ```java
-package first.robot;
+package first;
 
-import yaps.core.config.RobotSimulationConfig;
-import yaps.core.drivetrain.SwerveWheelPreset;
-import yaps.core.electrical.BrushlessMotorPreset;
-import yaps.core.sensors.BodyFrameImuPreset;
+import first.robot.Robot;
+import org.wpilib.framework.RobotBase;
 
-public final class RobotSimulationSetup {
-  private RobotSimulationSetup() {}
+public final class Main {
+  private Main() {}
 
-  public static RobotSimulationConfig createConfig() {
-    return RobotSimulationConfig.builder()
-        .withPhoenixSwerve(SwerveWheelPreset.COLSON_PERFORMA_FRESH, 58.0, 0.62)
-        .withDriveMotor(BrushlessMotorPreset.KRAKEN_X60_FOC)
-        .withDriveCurrentLimits(60.0, 40.0)
-        .withBrownoutVoltageVolts(6.8)
-        .withImu(BodyFrameImuPreset.PIGEON_TWO)
-        .withDeterministicSeed(2027L)
-        .build();
-  }
-}
-```
-{% endtab %}
-
-{% tab title="REV Swerve" %}
-```java
-package first.robot;
-
-import yaps.core.config.RobotSimulationConfig;
-import yaps.core.drivetrain.SwerveWheelPreset;
-import yaps.core.electrical.BrushlessMotorPreset;
-import yaps.core.sensors.BodyFrameImuPreset;
-
-public final class RobotSimulationSetup {
-  private RobotSimulationSetup() {}
-
-  public static RobotSimulationConfig createConfig() {
-    return RobotSimulationConfig.builder()
-        .withRevSwerve(SwerveWheelPreset.ANDYMARK_HIGRIP, 52.0, 0.56)
-        .withWheelRadiusMeters(SwerveWheelPreset.ANDYMARK_HIGRIP.radiusMeters())
-        .withDriveMotor(BrushlessMotorPreset.NEO_VORTEX)
-        .withDriveCurrentLimits(60.0, 40.0)
-        .withBrownoutVoltageVolts(6.8)
-        .withImu(BodyFrameImuPreset.NAVX_MXP)
-        .withDeterministicSeed(4096L)
-        .build();
+  public static void main(String... args) {
+    RobotBase.startRobot(Robot::new);
   }
 }
 ```
 {% endtab %}
 {% endtabs %}
 
-**Check it:** `config.driveStatorCurrentLimitAmps()` returns `60.0` and `config.driveSupplyCurrentLimitAmps()` returns `40.0`.
+**Check it:** The project builds.
+
+**If it does not work:**
+
+* **`package yaps.core.config does not exist`**: The vendordep is missing. Repeat [Install the vendordep](#install-the-vendordep).
+* **`cannot find symbol: class TimedRobot`**: Check the import. In 2027 it is `org.wpilib.framework.TimedRobot`.
 {% endstep %}
 
 {% step %}
-### Run the verification suite (contributors only)
+### Watch it drive
 
-If you changed YAPS itself, run Spotless, Checkstyle, Error Prone, NullAway, ArchUnit, JUnit 5, and Javadoc from the repository root.
+Run **WPILib: Simulate Robot Code** and select the simulation GUI. Then open AdvantageScope:
 
-```sh
-./gradlew spotlessCheck checkstyleMain checkstyleTest test javadoc \
-  -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so"
+1. Choose **File**, **Connect to Simulator**.
+2. Open a **3D Field** tab with **+**, and select the 2026 field at the bottom.
+3. In the list on the left, open `YAPS`. Drag `RobotPoseBlueOrigin` onto the field and choose **Robot**.
+
+**Check it:** The robot slides from side to side in front of the blue wall. It moves while it is disabled, because this test code does not ask whether it is enabled.
+
+**If it does not work:**
+
+* **There is no `YAPS` in the list**: Check that `updateTelemetry()` runs, and that AdvantageScope says it is connected.
+* **The robot is on the wrong half of the field**: Open the settings of AdvantageScope and set **Coordinate System** to **Blue Wall**.
+{% endstep %}
+
+{% step %}
+### Break it on purpose
+
+Now test the physics. Replace the line with `setFieldRelativeChassisSpeeds` and start the simulation again:
+
+```java
+world.setFieldRelativeChassisSpeeds(new ChassisVelocities(3.0, 0.0, 0.0));
 ```
 
-**Check it:** Gradle prints `BUILD SUCCESSFUL` across `yaps-spi`, `yaps-core`, and `yaps-adapters`.
+This asks for 3 m/s forward, forever. The blue Hub stands in the way.
+
+**Check it:** The robot hits the Hub and stops. Plot `BatteryVoltageVolts` in a **Line Graph** tab: it drops below 12 V and keeps falling, because the motors keep pushing. A real robot has the same problem in a pushing match.
+
+**If it does not work:** If the robot drives through the Hub, YAPS runs without MuJoCo. Look for `YAPS runs WITHOUT MuJoCo` in the console, and see [Troubleshooting](troubleshooting.md#the-robot-drives-through-everything).
 {% endstep %}
 {% endstepper %}
 
-## If it did not work
-
-* **`IllegalArgumentException: Cannot open library` on Windows**: Start the simulation with `./gradlew simulateJava` or **WPILib: Simulate Robot Code**. GradleRIO then finds `mujoco.dll` and `yaps_native.dll` for you.
-* **Restricted FFM access warning or error**: Add `--enable-native-access=ALL-UNNAMED` to your simulation JVM arguments.
-* **More fixes**: Check [Troubleshooting](../how-to/troubleshooting.md).
+You now have a robot with mass, grip and a battery. [How YAPS simulates a robot](how-yaps-simulates-a-robot.md) explains the three parts of the code you copied.

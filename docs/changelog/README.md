@@ -1,6 +1,11 @@
-# YAPS Changelog
+---
+description: What changed in YAPS, newest first.
+icon: clock-rotate-left
+---
 
-Complete build and verification record across Phases 0 through 6 and Waves 1 through 4 (`v0.1.0` through `v0.9.6`) on `HolyArtist31656/YAPS`.
+# Changelog
+
+What changed in YAPS, newest first. Numbers like `v0.9.6` are development milestones. The download keeps the version `0.1.0-SNAPSHOT` until the first release.
 
 ## Upcoming changes
 
@@ -8,11 +13,21 @@ Not released yet. Simulation results for the built-in chassis are the same as in
 
 The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATION.md) shows how to move to the new classes.
 
+### New docs and example
+
+* The docs follow the structure of the YAMS docs: tutorials, how-to guides with a question as the title, explanations, and one reference page per class.
+* A first tutorial that starts with an empty WPILib 2027 project and ends with a robot in AdvantageScope. See [Add YAPS to a robot project](../documentation/tutorials/getting-started.md).
+* New guides for [Phoenix 6 and REV motors](../documentation/how-to/connect-phoenix-6-and-rev-motors.md) and for [custom CAD robots](../documentation/how-to/load-a-custom-cad-robot.md).
+* The example [`swerve-sim`](https://github.com/HolyArtist31656/YAPS/tree/main/examples/swerve-sim) replaces four code templates. CI compiles it and drives a lap with it.
+* Four new diagrams as SVG. The older PNG plots are no longer used and were removed.
+* The docs check also finds broken links and images, tutorials that are too long, and unsafe SVG files.
+* **Corrected**: `FieldOrigin.CENTER` does not match the Center/Red origin of AdvantageScope. X and Y point the other way. Use the default `FieldOrigin.BLUE` and set AdvantageScope to **Blue Wall**. See [Field origins](../documentation/understanding/sensors-and-advantagescope.md#field-origins).
+
 ### Added
 
-* A new API in the style of YAMS: `RobotSimConfig`, `SimWorldConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`. It takes and returns WPILib units and geometry. See [SimWorld, SimRobot and telemetry](../api-reference/sim-world.md).
+* A new API in the style of YAMS: `RobotSimConfig`, `SimWorldConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`. It takes and returns WPILib units and geometry. See the [API Reference](../api-reference/README.md).
 * The package `yaps.wpilib` with `SimWorldTelemetry`, `SwerveDriveSim` and `MotorSimAdapter`.
-* `SimWorldConfig.withSeasonField(...)` selects a season field pack by name, or takes your own `SeasonFieldProvider`. See [Bake a season field pack](../documentation/how-to/kickoff-field-pack.md).
+* `SimWorldConfig.withSeasonField(...)` selects a season field pack by name, or takes your own `SeasonFieldProvider`. See [How do I add a new season field?](../documentation/how-to/kickoff-field-pack.md)
 * The 2026 field is a field pack. `withSeasonField("rebuilt")` sets the field size, Towers, ramps, Hubs, nets and FUEL at once. Its parts are in `yaps.fieldpack.rebuilt.RebuiltField`.
 * `ArenaFieldConfig` describes bending walls, ramps, scoring funnels and nets for any season. Field packs return one through `ArenaFieldProvider`.
 * `SimWorldConfig.withObstacles(FieldObstacle...)`, and `FieldObstacle.standingOnCarpet(...)` for boxes on the floor.
@@ -45,8 +60,6 @@ These classes keep working and give the same results. There is no date for remov
 * `MatchReplayVerifier`, `WpilogSysIdCalibrator`, `SimulationWorldConfig` and `DrivetrainVendorProfile`.
 * `SwerveWheelPreset.BILLET_BLUE_NITRILE_SPECTRUM` and `GamePieceVariationSpec.rebuiltProductionAndAging()`.
 * `WpilibSwerveSimBridge`, `WpilibMotorControllerAdapter`, `YapsAdvantageScopeTelemetry`, `YapsMeasureAdapter` and `YapsNativeLoader` in `yaps.adapters.wpilib`.
-
-Most tutorials and examples still show these classes.
 
 ### Fixed
 

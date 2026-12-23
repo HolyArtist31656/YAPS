@@ -1,22 +1,38 @@
-# Documentation overview
+---
+description: Start here to put a simulated robot on your screen.
+icon: hand-wave
+---
 
-Pick the guide that matches what you need right now.
+# Welcome
 
-## Tutorials (learn start to finish)
+YAPS simulates your robot on an FRC field, on your own computer. It is for teams that program in Java with WPILib 2027.
 
-* [Getting started](tutorials/getting-started.md): Add `YAPS.json` to a robot project or build `yaps-native` from source and configure `RobotSimulationConfig`.
-* [WPILib swerve and YapsWorld runtime](tutorials/wpilib-swerve-and-runtime.md): Connect Phoenix 6, REVLib, or YASS swerve simulation states to `YapsWorld` and stream `Pose3d.struct` telemetry.
-* [Drivetrain, battery, and thermal motors](tutorials/drivetrain-and-electrical.md): Model swerve tire slip on carpet, stator/supply current limits, 2-RC battery sag, and winding heat.
-* [Game pieces and 3D shooting](tutorials/gamepieces-and-shooting.md): Simulate Hunt-Crossley contact, `flexcomp` deformable foam pieces, and 3D spinning flight arcs.
-* [3D sensors and AdvantageScope](tutorials/sensors-and-advantagescope.md): Add tilted 3D IMU gravity, AprilTag blur rejection, raycast sensors, and AdvantageScope v27 `Pose3d.struct` topics.
+## Start here
 
-## How-to guides (solve one task fast)
+Do these in order. You need no robot for any of them.
 
-* [Run a 6-robot compliant arena](how-to/multi-robot-arena-and-compliant-field.md): Launch 6 colliding robots, 504 game pieces, 3D Bump ramps, and flexing Hub funnels at 500 Hz.
-* [Bake a season field pack in 48 hours](how-to/kickoff-field-pack.md): Package a field JSON spec for `ServiceLoader`. Today a pack sets the field size and carpet friction.
-* [Check sim-to-real parity](how-to/sim-to-real-parity.md): Check that the electrical and IMU models repeat, score simulated traces against hardware, and fit `kS`/`kV`/`kA` from exported samples.
-* [Troubleshooting](how-to/troubleshooting.md): Fix Windows DLL paths, Java 25 FFM flags, AdvantageScope v27 coordinate frames, and large `.wpilog` files.
+1. [Add YAPS to a robot project](tutorials/getting-started.md): Install YAPS and watch a robot drive in AdvantageScope.
+2. [How YAPS simulates a robot](tutorials/how-yaps-simulates-a-robot.md): Learn the three layers that every simulation has.
+3. [Drive a simulated swerve robot](tutorials/wpilib-swerve-and-runtime.md): Enter your own numbers, use a controller, and connect your motors.
 
-## Understanding (how the engine works)
+Something went wrong? See [Troubleshooting](tutorials/troubleshooting.md).
 
-* [Physics architecture and verification](understanding/physics-architecture.md): See how MuJoCo 4.1.0, `mju_threadpool`, Java 25 FFM, and the 5-Tier Verification Pyramid fit together.
+## Solve one task
+
+* [Connect Phoenix 6 and REV motors](how-to/connect-phoenix-6-and-rev-motors.md)
+* [Load a custom CAD robot](how-to/load-a-custom-cad-robot.md)
+* [Simulate other robots and game pieces](how-to/multi-robot-arena-and-compliant-field.md)
+* [Add a new season field](how-to/kickoff-field-pack.md)
+* [Compare with a robot log and run in CI](how-to/sim-to-real-parity.md)
+
+## Understand the physics
+
+* [Tires, traction and weight transfer](understanding/tires-traction-and-weight-transfer.md)
+* [Battery, motors and brownouts](understanding/battery-motors-and-brownouts.md)
+* [Ball flight and game-piece contact](understanding/ball-flight-and-contact.md)
+* [Simulated sensors and AdvantageScope frames](understanding/sensors-and-advantagescope.md)
+* [How the physics engine fits together](understanding/physics-architecture.md)
+
+## Look up a class
+
+The [API Reference](../api-reference/README.md) has one page per class, with every option and its default.

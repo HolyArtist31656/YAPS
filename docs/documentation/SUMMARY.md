@@ -1,22 +1,30 @@
 # Table of contents
 
-* [Documentation overview](README.md)
+* [Welcome](README.md)
 
 ## Tutorials
 
-* [Getting started](tutorials/getting-started.md)
-* [WPILib swerve and YapsWorld runtime](tutorials/wpilib-swerve-and-runtime.md)
-* [Drivetrain, battery, and thermal motors](tutorials/drivetrain-and-electrical.md)
-* [Game pieces and 3D shooting](tutorials/gamepieces-and-shooting.md)
-* [3D sensors and AdvantageScope](tutorials/sensors-and-advantagescope.md)
+* [Add YAPS to a robot project](tutorials/getting-started.md)
+* [How YAPS simulates a robot](tutorials/how-yaps-simulates-a-robot.md)
+* [Drive a simulated swerve robot](tutorials/wpilib-swerve-and-runtime.md)
+* [Troubleshooting](tutorials/troubleshooting.md)
 
 ## How-to guides
 
-* [Run a 6-robot compliant arena](how-to/multi-robot-arena-and-compliant-field.md)
-* [Bake a season field pack in 48 hours](how-to/kickoff-field-pack.md)
-* [Check sim-to-real parity](how-to/sim-to-real-parity.md)
-* [Troubleshooting](how-to/troubleshooting.md)
+* [How do I connect Phoenix 6 and REV motors?](how-to/connect-phoenix-6-and-rev-motors.md)
+* [How do I load a custom CAD robot (MJCF)?](how-to/load-a-custom-cad-robot.md)
+* [How do I simulate multi-robot arenas and game pieces?](how-to/multi-robot-arena-and-compliant-field.md)
+* [How do I add a new season field?](how-to/kickoff-field-pack.md)
+* [How do I compare simulation with a robot log and run in CI?](how-to/sim-to-real-parity.md)
 
 ## Understanding
 
-* [Physics architecture and verification](understanding/physics-architecture.md)
+* [Tires, traction and weight transfer](understanding/tires-traction-and-weight-transfer.md)
+* [Battery, motors and brownouts](understanding/battery-motors-and-brownouts.md)
+* [Ball flight and game-piece contact](understanding/ball-flight-and-contact.md)
+* [Simulated sensors and AdvantageScope frames](understanding/sensors-and-advantagescope.md)
+* [How the physics engine fits together](understanding/physics-architecture.md)
+
+## Contributing
+
+* [Build YAPS from source](contributing/build-from-source.md)

@@ -1,22 +1,37 @@
-# Yet Another Physics Simulator (YAPS)
+---
+description: Drive your robot on a simulated field before it is built.
+icon: house
+---
 
-YAPS is an open-source, deterministic 3D physics engine built for FIRST Robotics Competition teams running SystemCore and Java 25.
+# YAPS
 
-It wraps [MuJoCo 4.1.0](https://github.com/google-deepmind/mujoco/releases) behind a zero-GC Java 25 Foreign Function and Memory (FFM) bridge, then layers FRC swerve tires, battery sag, motor heating, compliant field panels, 3D aerodynamics, and noisy sensors on top.
+**Yet Another Physics Simulator.** Drive your robot on a simulated field before it is built.
 
-![YAPS layered physics architecture connecting robot code, yaps-core domain models, Java 25 FFM bridge, MuJoCo 4.1.0 native kernel, and AdvantageScope telemetry](.gitbook/assets/yaps-architecture-diagram.png)
+YAPS is an open-source simulator for FRC teams that program in Java with WPILib 2027. It runs on your computer, next to your robot code, and shows the robot in AdvantageScope.
 
-## Why teams use YAPS
+<figure><img src=".gitbook/assets/yaps-three-layers.svg" alt="Three boxes from top to bottom. One, RobotSimConfig: your robot, with mass, wheels, motors and battery. Two, SimWorld: the field, contact, traction and game pieces. Three, the robot loop: simIterate and updateTelemetry every 20 ms."><figcaption><p>The three parts of every YAPS simulation.</p></figcaption></figure>
 
-* **Zero-setup 4-OS vendordep**: Drop `YAPS.json` into `vendordeps/` and GradleRIO pulls `yaps_native` plus MuJoCo 4.1.0 binaries for Windows x64, macOS Universal, Linux x64, and Linux ARM64 automatically.
-* **Full 6-robot and 504-game-piece arenas**: Run 6 colliding robots, 4 driveable 3D Bump ramps, flexing polycarbonate walls, hexagonal Hub funnels, and 504 game pieces at 500 Hz (1 kHz for a single robot) using MuJoCo's multi-threaded worker pool.
-* **Electrical and thermal realism**: Couple stator and supply current limits, rotor back-EMF, 2-RC Peukert battery sag, brownout throttling, and brushless motor winding heat on every step.
-* **AdvantageScope v27 ready**: Stream WPILib `Pose3d.struct` and `Pose3d[].struct` topics with compact game-piece striding (`withBlueOriginCompact(7)`) so full 160-second `.wpilog` files stay under 75 MiB.
-* **Repeatability checks for CI**: `ElectricalDeterminismCheck` runs a fixed sine duty-cycle profile through the battery, motor and IMU models and hashes the outputs with SHA-256. The same seed gives the same digest. It does not simulate a match.
-* **Feedforward fitting**: `SysIdFeedforwardFitter` fits `kS`, `kV`, and `kA` to a list of time, voltage and velocity samples that you export from your log.
+## Why YAPS?
 
-## Explore the site
+* **Real contact**: Robots, walls, ramps and balls push each other.
+* **Real traction**: Every wheel slips when it asks for more grip than its tread has.
+* **Real batteries**: The voltage falls when you drive hard, and the robot browns out if you overdo it.
+* **Real game pieces**: Shoot up to 504 balls with drag and spin, and count the ones that score.
+* **Repeatable tests**: The same code gives the same result on every run.
 
-* **Documentation**: Step-by-step tutorials, 6-robot compliant arena setup, 48-hour Kickoff field baking, SysId parity checks, and troubleshooting.
-* **API Reference**: Every YAPS package, preset, builder method, and record signature formatted for quick phone lookup.
-* **Changelog**: Complete release history from Phase 0 through `v0.9.6`.
+## Start here
+
+* [Add YAPS to a robot project](../documentation/tutorials/getting-started.md): See a robot drive in AdvantageScope. This is the first tutorial.
+* [Documentation](../documentation/README.md): Tutorials, how-to guides and explanations.
+* [API Reference](../api-reference/README.md): Every class with its options and defaults.
+* [Changelog](../changelog/README.md): What is new.
+
+{% hint style="warning" %}
+YAPS is a pre-release. The only version is `0.1.0-SNAPSHOT`, and it can change on any day. Do not use it at an event.
+{% endhint %}
+
+## Get help or take part
+
+Ask questions and report bugs on [GitHub](https://github.com/HolyArtist31656/YAPS/issues). To change YAPS itself, [build it from source](../documentation/contributing/build-from-source.md).
+
+YAPS belongs to [Yet Another Software Suite](https://github.com/Yet-Another-Software-Suite), like the mechanism library YAMS. Its license is LGPL-3.0-or-later.
