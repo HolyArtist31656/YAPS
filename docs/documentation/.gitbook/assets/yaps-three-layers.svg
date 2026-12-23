@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" width="800" height="480" role="img" aria-labelledby="yaps-three-layers-title yaps-three-layers-desc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="yaps-three-layers-title">The three layers of a YAPS simulation</title>
+  <desc id="yaps-three-layers-desc">RobotSimConfig describes the robot. SimWorld puts it on a field. The robot loop steps the world every 20 ms and publishes the result.</desc>
+  <defs>
+    <marker id="yaps-three-layers-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#94a3b8"/></marker>
+  </defs>
+  <rect x="0" y="0" width="800" height="480" fill="#0b0f17"/>
+  <path d="M400 184 V208" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#yaps-three-layers-arrow)"/>
+  <path d="M400 312 V336" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#yaps-three-layers-arrow)"/>
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#f1f5f9" text-anchor="start">The three layers of a YAPS simulation</text>
+  <rect x="40" y="80" width="720" height="104" rx="6" fill="#0b0f17"/>
+  <rect x="40" y="80" width="720" height="104" rx="6" fill="#111827" stroke="#334155" stroke-width="1"/>
+  <circle cx="84" cy="132" r="20" fill="#334155"/>
+  <text x="84" y="140" font-size="22" font-weight="700" fill="#f1f5f9" text-anchor="middle">1</text>
+  <text x="128" y="124" font-size="28" font-weight="700" fill="#f1f5f9" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">RobotSimConfig</text>
+  <text x="128" y="160" font-size="22" font-weight="400" fill="#cbd5e1" text-anchor="start">Your robot: mass, wheels, motors, battery</text>
+  <rect x="40" y="208" width="720" height="104" rx="6" fill="#0b0f17"/>
+  <rect x="40" y="208" width="720" height="104" rx="6" fill="#111827" stroke="#334155" stroke-width="1"/>
+  <circle cx="84" cy="260" r="20" fill="#334155"/>
+  <text x="84" y="268" font-size="22" font-weight="700" fill="#f1f5f9" text-anchor="middle">2</text>
+  <text x="128" y="252" font-size="28" font-weight="700" fill="#f1f5f9" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">SimWorld</text>
+  <text x="128" y="288" font-size="22" font-weight="400" fill="#cbd5e1" text-anchor="start">The field, contact, traction and game pieces</text>
+  <rect x="40" y="336" width="720" height="104" rx="6" fill="#0b0f17"/>
+  <rect x="40" y="336" width="720" height="104" rx="6" fill="#f59e0b" fill-opacity="0.12" stroke="#f59e0b" stroke-width="2"/>
+  <circle cx="84" cy="388" r="20" fill="#f59e0b"/>
+  <text x="84" y="396" font-size="22" font-weight="700" fill="#0b0f17" text-anchor="middle">3</text>
+  <text x="128" y="380" font-size="28" font-weight="700" fill="#f59e0b" text-anchor="start">Robot loop</text>
+  <text x="128" y="416" font-size="22" font-weight="400" fill="#cbd5e1" text-anchor="start">Every 20 ms: simIterate(), updateTelemetry()</text>
+</svg>

@@ -1,37 +1,63 @@
-# Physics architecture and verification
+---
+description: >-
+  What happens between simIterate() and MuJoCo, how fast each part runs, and how
+  YAPS is tested.
+icon: gears
+---
 
-YAPS separates its native rigid-body solver, Java 25 FFM bridge, FRC domain physics, and compliant arena builders so teams get realistic 3D simulation without flaky tests or GC pauses.
+# How the physics engine fits together
 
-![YAPS layered physics architecture diagram](../.gitbook/assets/yaps-architecture-diagram.png)
+YAPS combines two kinds of physics. MuJoCo handles everything that touches. Java models handle what is special about an FRC robot: motors, battery and tires.
 
-## Core design layers
+You do not need this page to use YAPS. It helps if you want to trust the results, or work on YAPS itself.
 
-* **Native kernel (`yaps-native`)**: Wraps [MuJoCo 4.1.0](https://github.com/google-deepmind/mujoco/releases) behind a flat C99 ABI (`yaps_physics_abi.h`) across Linux x64, Linux ARM64, Windows x64, and macOS Universal. Multi-body arenas (`nbody > 16`) attach an auto-sized `mju_threadpool` (`clamp(cores / 2, 1, 8)`). The solver uses `Euler` integration with `24` sparse Newton iterations.
-* **Step rates**: MuJoCo steps at `1 kHz` (`0.001 s`) in worlds without game pieces, such as a single robot from `YapsWorld.create(...)`. It steps at `500 Hz` (`0.002 s`) in `createArena(...)` worlds with game pieces. The motor, battery, tire and IMU models of the primary robot run at `1 kHz` in both.
-* **Out-of-band teleport safety & contact conditioning**: Island sleeping remains disabled so out-of-band `qpos`/`qvel` game-piece launches, parks (`z = +50.05 m`), and odometry teleports (`yaps_world_set_body_pose`, `yaps_world_set_body_velocity`) never inject stale wake impulses. Rolling damping (`priority="1" condim="6"`) lives on the analytic `carpet` plane while ball-to-ball piles stay `condim="3"`.
-* **Wheel forces**: Robot contacts have no friction (`condim="1"`), because `YapsWorld` computes the tire force itself. Each wheel gets its share of the robot weight, a friction ellipse and a motor limit. Its force acts where the wheel touches the carpet, so braking pitches the robot forward. A wheel more than 25 mm above the carpet or ramp has no grip.
-* **Java 25 FFM bridge (`yaps.core.nativebridge`)**: Uses persistent off-heap `MemorySegment` buffers (`NativePhysicsBridge`) so native calls create no Java objects. The 1 kHz loop in `YapsWorld` creates one object per substep, the published IMU sample.
-* **FRC domain & compliant scene models (`yaps.core.*`)**: Couples swerve tire friction, rotor back-EMF, stator/supply current caps, 2-RC Peukert battery sag, `ArenaFieldConfig` flexing polycarbonate walls/hexagonal funnels/backstop nets, `ArticulatedMechanismMjcfBuilder` spatial pulley tendons, and `DeformableGamePieceMjcfBuilder` `flexcomp` foam meshes.
-* **WPILib 2027 adapters (`yaps.adapters.wpilib`)**: Bridges vendor motor sim states, a cache of immutable WPILib `Measure` values (`YapsMeasureAdapter`, which creates a new one only when a value changes), and `Pose3d.struct` NT4 publishers that lower robot poses to the floor (`YapsAdvantageScopeTelemetry`).
+## Who calculates what
 
-## Models that `YapsWorld` does not run
+* **[MuJoCo 4.1.0](https://mujoco.readthedocs.io)**: Motion, collisions and stacking of robots, balls, walls and mechanisms. It also applies air drag and spin to the balls.
+* **`yaps-core`**, in Java: Motors, current limits, battery, tires, weight transfer and IMU. It tells MuJoCo which force each wheel applies.
+* **`yaps-adapters`**, in Java: The connection to WPILib, with NetworkTables and simulated motor controllers.
+* **`yaps-native`**, in C++: A thin layer between Java and MuJoCo. Java 25 calls it directly, without generated code.
+* **`yaps-spi`**, in Java: The interfaces for field packs and motor adapters.
 
-These classes work on their own. `YapsWorld` never steps them, so configuring one does not change a running world. Create it in your own code, give it inputs each loop and use the result.
+Robots slide over the carpet without friction in MuJoCo. YAPS calculates the tire force itself, because a swerve wheel grips differently along and across its tread. See [Tires, traction and weight transfer](tires-traction-and-weight-transfer.md).
 
-* **Drivetrain and electrical**: `DynamicLugreTireModel` and `ThermalCircuitBreaker`. The world uses `AnisotropicFrictionCircleTireModel` for its tires and has no breaker that can trip.
-* **Game pieces and climbing**: `HuntCrossleyContactModel`, `CompliantIntakeRollerModel` and `UnilateralClimberCableModel`. Contacts in the world come from MuJoCo.
-* **Sensors**: `RaycastTimeOfFlightModel`, `AprilTagCameraModel` and `VisualInertialOdometryModel`. The IMU is the only sensor the world simulates.
+## How fast each part runs
 
-## Why the solver settings stay at the defaults
+One call of `simIterate()` advances 20 ms, in many small steps:
 
-MuJoCo also has an elliptic friction cone, geometric friction mixing and the `implicitfast` integrator. We timed each one with 6 robots and 504 FUEL balls. All passed the physics tests.
+* **Motors, battery, tires, IMU**: 1000 times per second.
+* **MuJoCo**: 1000 times per second. In worlds with game pieces, 500 times.
+* **Motor adapters in `withDriveAdapters(...)`**: Voltages are read 1000 times per second, and encoders written 250 times.
+* **Your robot code**: 50 times per second.
 
-* **Elliptic cone with `impratio="10"`**: Not used. The median 20 ms tick took about 1.7 to 13 times longer.
-* **`implicitfast`**: Not used. The median tick took about 25 to 60% longer.
-* **Geometric friction mixing**: Not used. It changed nothing, because `priority` already decides every contact between different materials.
+## Why the same run gives the same result
 
-## Five-tier verification pyramid
+All random numbers come from one seed. The native code also sets the rounding mode of the processor. On the same computer, two runs with the same code give the same numbers.
 
-Every pull request runs automated checks across all five physics tiers plus nine governance gates: `Spotless`, `Checkstyle`, `Error Prone`, `NullAway`, `ArchUnit`, `Javadoc`, `clang-tidy`, `cppcheck`, and the docs and vendordep check (`scripts/check-docs-and-vendordep.sh`).
+Different processors or operating systems can differ in the last digits. After a few collisions, such small differences grow. So compare whole positions across computers with a tolerance.
 
-![YAPS five-tier physics verification pyramid from analytical kinematics up to sim-to-real RMSE parity](../.gitbook/assets/verification-pyramid-diagram.png)
+## Solver settings
+
+MuJoCo has options that sound more accurate. We timed them with 6 robots and 504 FUEL. All passed the physics tests, but none was worth its cost:
+
+* **Elliptic friction cone with `impratio="10"`**: A tick took about 1.7 to 13 times longer.
+* **`implicitfast` integrator**: A tick took about 25% to 60% longer.
+* **Geometric friction mixing**: No change, because YAPS sets the friction of each pair of materials itself.
+
+YAPS uses the `Euler` integrator and the Newton solver with 24 iterations. Worlds with many bodies use several CPU cores.
+
+## How YAPS is tested
+
+Every pull request passes five levels of tests. Each level covers more of the engine than the one before:
+
+1. **Formulas**: Simple motion matches the exact solution.
+2. **Energy**: Nothing gains energy out of nowhere.
+3. **Step size**: Smaller steps lead to the same result.
+4. **Repeatability**: The same seed gives the same hash.
+5. **Real data**: Simulated curves stay close to measured ones, within fixed limits.
+
+CI also builds the native code on Windows, macOS and Linux, compiles and runs the [example robot](https://github.com/HolyArtist31656/YAPS/tree/main/examples/swerve-sim), and checks these docs for broken links.
+
+## Version numbers
+
+Development milestones have numbers like `v0.9.6`. You find them in the [changelog](../../changelog/README.md). The download always has the version `0.1.0-SNAPSHOT` until the first release.

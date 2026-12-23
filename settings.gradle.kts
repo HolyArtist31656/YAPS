@@ -7,4 +7,8 @@ include(
     "yaps-spi",
     "yaps-core",
     "yaps-adapters",
+    "swerve-sim",
 )
+
+// CI compiles, tests and runs the example, but never publishes it.
+project(":swerve-sim").projectDir = file("examples/swerve-sim")

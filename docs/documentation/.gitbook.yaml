@@ -2,3 +2,9 @@ root: ./
 structure:
   readme: README.md
   summary: SUMMARY.md
+
+redirects:
+  how-to/troubleshooting: tutorials/troubleshooting.md
+  tutorials/drivetrain-and-electrical: understanding/tires-traction-and-weight-transfer.md
+  tutorials/gamepieces-and-shooting: understanding/ball-flight-and-contact.md
+  tutorials/sensors-and-advantagescope: understanding/sensors-and-advantagescope.md

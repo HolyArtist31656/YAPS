@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Yet Another Software Suite
 # SPDX-License-Identifier: LGPL-3.0-or-later
 #
-# Checks the docs, Java source text and vendordep/YAPS.json for mistakes that no compiler catches.
+# Checks the docs, the examples, Java source text and vendordep/YAPS.json for mistakes that no
+# compiler catches.
 # Prints every problem and exits non-zero if there is one. Needs only POSIX tools and git.
 #
 # Usage: sh scripts/check-docs-and-vendordep.sh
@@ -14,6 +15,7 @@ cd "$root"
 
 EXPECTED_VERSION="0.1.0-SNAPSHOT"
 VENDORDEP="vendordep/YAPS.json"
+MAX_TUTORIAL_WORDS=1200
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/yaps-docs-check.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -45,15 +47,20 @@ search() {
 {
   echo README.md
   echo MIGRATION.md
+  find examples -type d -name build -prune -o -type f -name '*.md' -print | sort
   find docs -type f -name '*.md' | sort
 } >"$work/markdown"
-find yaps-*/src -type f -name '*.java' | sort >"$work/java"
+find yaps-*/src examples/*/src -type f -name '*.java' | sort >"$work/java"
+find docs/.gitbook/assets -type f -name '*.svg' | sort >"$work/svg-masters"
+find docs/*/.gitbook/assets -type f -name '*.svg' | sort >"$work/svg-copies"
+find docs/documentation/tutorials -type f -name '*.md' | sort >"$work/tutorials"
 grep '/src/main/' "$work/java" >"$work/java-main"
-cat "$work/markdown" "$work/java" >"$work/ascii-files"
+cat "$work/svg-masters" "$work/svg-copies" >"$work/svg"
+cat "$work/markdown" "$work/java" "$work/svg" >"$work/ascii-files"
 cat "$work/markdown" "$work/java-main" >"$work/wording-files"
 
 # An empty list would make every check below pass without looking at anything.
-for list in markdown java java-main; do
+for list in markdown java java-main svg-masters tutorials; do
   if [ "$(wc -l <"$work/$list")" -lt 2 ]; then
     echo "No files found for the $list check. Was the repository layout changed?" >&2
     exit 1
@@ -128,6 +135,59 @@ if [ "$status" -gt 1 ]; then
   exit 1
 fi
 report "Personal or sandbox path in a tracked file:" <"$work/found"
+
+# g) Relative links and images lead to a file. Code is skipped, and so are links to other sites.
+while IFS= read -r file; do
+  awk '
+    function target(text) {
+      sub(/^[^("]*[("]/, "", text)
+      sub(/[)"].*$/, "", text)
+      sub(/[ \t].*$/, "", text)
+      sub(/#.*$/, "", text)
+      if (text != "" && text !~ /^[A-Za-z][A-Za-z0-9+.-]*:/) {
+        print FNR ":" text
+      }
+    }
+    /^[ \t]*```/ { fenced = !fenced; next }
+    fenced { next }
+    {
+      line = $0
+      gsub(/`[^`]*`/, "", line)
+      while (match(line, /\]\([^)]*\)|(src|href|url)="[^"]*"/)) {
+        target(substr(line, RSTART, RLENGTH))
+        line = substr(line, RSTART + RLENGTH)
+      }
+    }
+  ' "$file" >"$work/targets"
+  folder=$(dirname -- "$file")
+  while IFS= read -r entry; do
+    [ -e "$folder/${entry#*:}" ] || echo "$file:${entry%%:*}: ${entry#*:}"
+  done <"$work/targets"
+done <"$work/markdown" >"$work/found"
+report "Link or image that does not exist:" <"$work/found"
+
+# h) A tutorial fits into one sitting.
+while IFS= read -r file; do
+  words=$(wc -w <"$file" | tr -d ' ')
+  [ "$words" -le "$MAX_TUTORIAL_WORDS" ] || echo "$file: $words words"
+done <"$work/tutorials" >"$work/found"
+report "Tutorial with more than $MAX_TUTORIAL_WORDS words (split it, or move details to a guide):" \
+  <"$work/found"
+
+# i) Diagrams work offline and cannot run code. The SVG namespace is a name, not a download.
+while IFS= read -r file; do
+  LC_ALL=C sed 's|"http://www\.w3\.org/2000/svg"|""|g' "$file" |
+    LC_ALL=C grep -niE '<script|foreignObject|https?://' |
+    sed "s|^|$file:|" || true
+done <"$work/svg" >"$work/found"
+report "SVG with a script, foreignObject or outside address:" <"$work/found"
+
+# j) GitBook only sees the files inside a space, so spaces need their own copy of a diagram.
+while IFS= read -r file; do
+  master="docs/.gitbook/assets/$(basename -- "$file")"
+  cmp -s "$master" "$file" || echo "$file differs from $master"
+done <"$work/svg-copies" >"$work/found"
+report "Diagram copy out of date (copy it from docs/.gitbook/assets again):" <"$work/found"
 
 if [ -s "$problems" ]; then
   echo "Docs and vendordep check failed." >&2

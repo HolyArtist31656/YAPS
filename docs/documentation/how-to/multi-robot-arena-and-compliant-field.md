@@ -1,99 +1,118 @@
-# Run a 6-robot compliant arena
+---
+description: >-
+  Put up to 6 robots and 504 FUEL on the 2026 field, launch and score balls, and
+  keep the logs small.
+icon: users
+---
 
-Simulate a full 2026 match: 6 robots that collide, 504 FUEL balls, ramps, walls that bend and Hubs that score. It uses [`SimWorld`](../../api-reference/sim-world.md) and the `"rebuilt"` field pack.
+# How do I simulate multi-robot arenas and game pieces?
 
-## Before you start
+Set the number of robots and game pieces in [`SimWorldConfig`](../../api-reference/sim-world-config.md), and use [`getGamePieces()`](../../api-reference/sim-game-pieces.md) to launch, place and score them.
 
-* Install `vendordep/YAPS.json` in your WPILib 2027 project.
-* Pass `--enable-native-access=ALL-UNNAMED` to simulation `JavaExec` tasks.
+This guide builds a full 2026 match: 6 robots that collide, 504 FUEL, ramps, walls that bend and Hubs that count.
 
 {% stepper %}
 {% step %}
 ### Select the field
 
-Call `withSeasonField("rebuilt")`. It sets up the `16.54 m` by `8.07 m` field with four Bumps, both Hubs and both Towers. The balls get the size and mass of FUEL.
+Call `withSeasonField("rebuilt")`. The name is also in the constant `RebuiltField.FIELD_ID`. It sets up the `16.54 m` by `8.07 m` field with four Bumps, both Hubs and both Towers. The balls get the size and mass of FUEL.
 
-For your own ramps, funnels or walls, pass an [`ArenaFieldConfig`](../../api-reference/scene-and-compliant-arena.md) to `withField(...)`. For another game, write a [field pack](kickoff-field-pack.md).
+For your own ramps, funnels or walls, pass an [`ArenaFieldConfig`](../../api-reference/arena-field-config.md) to `withField(...)`. For another game, [write a field pack](kickoff-field-pack.md).
 
-**Check it:** `config.getFieldConfig().get().ramps().size()` is `4`.
+**Check it:** `worldConfig.getFieldConfig().orElseThrow().ramps().size()` is `4`.
+
+**If it does not work:** `there is no field pack` means that the name has a typo. The message lists the names that exist.
 {% endstep %}
 
 {% step %}
-### Open the world
+### Add robots and game pieces
 
-Set `withRobotCount(6)` and `withGamePieceCount(504)`, and pass the config to `new SimWorld(...)`. Large worlds use several CPU cores on their own.
+Set `withRobotCount(6)` and `withGamePieceCount(504)`. Robot `0` is yours. Drive the others with `world.getRobot(index)`.
 
-Add `withNativeRequired(true)`. Without MuJoCo, only your own robot would move and nothing would collide. This way you get an exception that says what is missing.
+Add `withNativeRequired(true)`. Without MuJoCo, nothing would collide, and you might not notice. This way, you get an exception that says what is missing.
 
 **Check it:** `world.getRobotCount()` returns `6`.
+
+**If it does not work:** If the simulation is slower than real time, start with `100` balls. Large worlds use several CPU cores.
 {% endstep %}
 
 {% step %}
-### Place, launch and score balls
+### Launch, place and score balls
 
-All balls start parked outside the field. `getGamePieces().place(...)` puts one on the carpet, and `launch(...)` shoots one.
+All balls start parked, which means outside the field and out of play.
 
-Call `pollScored()` every robot period. It returns the balls that fell into a Hub since the last call, with the alliance that scored. `pollOutOfBounds()` takes balls that left the field out of play.
+* **`launch(position, velocity)`**: Shoots the next parked ball and returns its number. It returns `-1` if no ball is left.
+* **`place(index, position)`**: Puts one ball on the field, at rest.
+* **`pollScored()`**: Returns the balls that fell into a Hub since the last call, each with the alliance that scored.
+* **`pollOutOfBounds()`**: Takes balls off that left the field, and returns their numbers.
+
+Call both `poll` methods in every loop. Scored balls are parked again, so you can reuse them.
 
 **Check it:** Place a ball at `(4.62, 4.035, 2.0)`, above the blue Hub. Within two seconds, `pollScored()` returns it with `AllianceColor.BLUE`.
+
+**If it does not work:** If the ball hangs in the air, `simIterate()` does not run or MuJoCo is missing.
 {% endstep %}
 
 {% step %}
-### Watch it in AdvantageScope
+### Keep the log small
 
-Set `withTelemetry("YAPS", TelemetryVerbosity.HIGH)` and call `updateTelemetry()` after `simIterate()`. The poses of 504 balls make large logs. `withGamePiecePeriod(...)` publishes them less often.
+The poses of 504 balls make large logs. `withGamePiecePeriod(Milliseconds.of(140))` publishes them 7 times per second instead of 50.
 
-**Check it:** The walls in `FlexingFieldPanelsBlueOrigin` move when a robot hits them. `MaxPerimeterFlexMm` shows how far.
+**Check it:** Drag `YAPS/GamePiecesBlueOrigin` onto the 3D Field tab of AdvantageScope and choose **Game Piece**. All balls in play appear.
+
+**If it does not work:** If no ball appears, all of them are still parked. Launch or place some first.
 {% endstep %}
 {% endstepper %}
 
 ## The complete file
 
 ```java
-package first.robot.sim;
+package first.robot;
 
-import static org.wpilib.units.Units.Amps;
 import static org.wpilib.units.Units.Kilograms;
-import static org.wpilib.units.Units.Meters;
 import static org.wpilib.units.Units.Milliseconds;
 
+import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import yaps.core.config.RobotSimConfig;
-import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.field.AllianceColor;
 import yaps.core.runtime.SimGamePieces.ScoredGamePiece;
 import yaps.core.runtime.SimWorld;
 import yaps.core.runtime.SimWorldConfig;
 import yaps.core.telemetry.TelemetryVerbosity;
+import yaps.fieldpack.rebuilt.RebuiltField;
 
-public final class CompliantArenaSim implements AutoCloseable {
+public final class MatchSimulation implements AutoCloseable {
   private final SimWorld world;
   private int blueScore;
   private int redScore;
 
-  public CompliantArenaSim() {
-    RobotSimConfig robot =
-        new RobotSimConfig()
-            .withMass(Kilograms.of(55.0))
-            .withTrackWidth(Meters.of(0.58))
-            .withWheel(SwerveWheelPreset.BILLET_BLUE_NITRILE)
-            .withStatorCurrentLimit(Amps.of(60.0))
-            .withSupplyCurrentLimit(Amps.of(40.0));
+  public MatchSimulation() {
+    RobotSimConfig robotConfig = new RobotSimConfig().withMass(Kilograms.of(56));
     world =
         new SimWorld(
-            new SimWorldConfig(robot)
-                .withSeasonField("rebuilt")
+            new SimWorldConfig(robotConfig)
+                .withSeasonField(RebuiltField.FIELD_ID)
                 .withRobotCount(6)
                 .withGamePieceCount(504)
                 .withNativeRequired(true)
                 .withTelemetry("YAPS", TelemetryVerbosity.HIGH)
-                .withGamePiecePeriod(Milliseconds.of(100)));
+                .withGamePiecePeriod(Milliseconds.of(140)));
+  }
+
+  /** Shoots from the start position of robot 0 into the blue Hub. */
+  public void shoot() {
+    world
+        .getGamePieces()
+        .launch(new Translation3d(2.0, 4.035, 0.7), new Translation3d(2.8, 0.0, 6.0));
   }
 
   /** Call this every 20 ms. */
-  public void update(ChassisVelocities fieldRelativeSpeeds) {
-    world.setFieldRelativeChassisSpeeds(fieldRelativeSpeeds);
+  public void update(ChassisVelocities myRobot, ChassisVelocities opponent) {
+    world.setFieldRelativeChassisSpeeds(myRobot);
+    world.getRobot(1).setFieldRelativeChassisSpeeds(opponent);
     world.simIterate();
+
     for (ScoredGamePiece piece : world.getGamePieces().pollScored()) {
       if (piece.alliance() == AllianceColor.BLUE) {
         blueScore++;
@@ -119,3 +138,5 @@ public final class CompliantArenaSim implements AutoCloseable {
   }
 }
 ```
+
+The [example project](https://github.com/HolyArtist31656/YAPS/tree/main/examples/swerve-sim) drives laps on this field and shoots once per lap.

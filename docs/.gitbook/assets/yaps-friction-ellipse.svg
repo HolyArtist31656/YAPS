@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" width="800" height="480" role="img" aria-labelledby="yaps-friction-ellipse-title yaps-friction-ellipse-desc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="yaps-friction-ellipse-title">Weight transfer and the traction ellipse</title>
+  <desc id="yaps-friction-ellipse-desc">Side view of a robot that accelerates forward: the rear wheels carry more load and the front wheels less. A top view shows one traction ellipse per wheel, with F_long along the wheel and F_lat across it. The ellipse of the rear wheel is larger. The same force is inside the ellipse of the rear wheel, which grips, and outside the ellipse of the front wheel, which slips.</desc>
+  <defs>
+    <marker id="yaps-friction-ellipse-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#94a3b8"/></marker>
+    <marker id="yaps-friction-ellipse-accent" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#f59e0b"/></marker>
+  </defs>
+  <rect x="0" y="0" width="800" height="480" fill="#0b0f17"/>
+  <text x="40" y="48" font-size="28" font-weight="700" fill="#f1f5f9" text-anchor="start">Load decides how much a tire can push</text>
+  <text x="40" y="92" font-size="22" font-weight="400" fill="#cbd5e1" text-anchor="start">Accelerating forward</text>
+  <path d="M40 352 H360" fill="none" stroke="#334155" stroke-width="4"/>
+  <path d="M128 176 H272" fill="none" stroke="#f59e0b" stroke-width="4" marker-end="url(#yaps-friction-ellipse-accent)"/>
+  <rect x="80" y="200" width="240" height="80" rx="6" fill="#0b0f17"/>
+  <rect x="80" y="200" width="240" height="80" rx="6" fill="#111827" stroke="#334155" stroke-width="1"/>
+  <text x="200" y="248" font-size="22" font-weight="600" fill="#f1f5f9" text-anchor="middle">Robot</text>
+  <circle cx="120" cy="316" r="32" fill="#0b0f17" stroke="#f59e0b" stroke-width="4"/>
+  <circle cx="280" cy="316" r="32" fill="#0b0f17" stroke="#94a3b8" stroke-width="4"/>
+  <text x="120" y="392" font-size="22" font-weight="700" fill="#f59e0b" text-anchor="middle">Rear wheel</text>
+  <text x="120" y="424" font-size="20" font-weight="400" fill="#cbd5e1" text-anchor="middle">more load</text>
+  <text x="280" y="392" font-size="22" font-weight="700" fill="#cbd5e1" text-anchor="middle">Front wheel</text>
+  <text x="280" y="424" font-size="20" font-weight="400" fill="#cbd5e1" text-anchor="middle">less load</text>
+  <path d="M416 252 H760" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#yaps-friction-ellipse-arrow)"/>
+  <path d="M560 392 V96" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#yaps-friction-ellipse-arrow)"/>
+  <ellipse cx="560" cy="252" rx="120" ry="96" fill="#f59e0b" fill-opacity="0.12" stroke="#f59e0b" stroke-width="4"/>
+  <ellipse cx="560" cy="252" rx="70" ry="56" fill="none" stroke="#94a3b8" stroke-width="4"/>
+  <path d="M560 252 L616 192" fill="none" stroke="#f1f5f9" stroke-width="4"/>
+  <path d="M624 184 L620 200 L608 188 Z" fill="#f1f5f9"/>
+  <text x="572" y="112" font-size="22" font-weight="600" fill="#f1f5f9" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">F_lat</text>
+  <text x="764" y="284" font-size="22" font-weight="600" fill="#f1f5f9" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">F_long</text>
+  <text x="632" y="152" font-size="20" font-weight="600" fill="#f1f5f9" text-anchor="start">Force</text>
+  <text x="560" y="428" font-size="20" font-weight="400" fill="#cbd5e1" text-anchor="middle">Same force: the rear wheel</text>
+  <text x="560" y="456" font-size="20" font-weight="400" fill="#cbd5e1" text-anchor="middle">grips, the front wheel slips.</text>
+</svg>
