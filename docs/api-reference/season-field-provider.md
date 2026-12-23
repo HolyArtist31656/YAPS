@@ -15,7 +15,8 @@ YAPS finds field packs with Java's `ServiceLoader`. Register yours in the file `
 
 * **`seasonIdentifier()`** (`String`): Name for `withSeasonField(String)`.
 * **`manifest()`** (`SeasonFieldManifest`): Size, carpet and obstacles.
-* **`mjcfFieldFragment()`** (`String`): More parts as MJCF elements, or an empty string. Leave out `<mujoco>` and `<worldbody>`. Angles are in degrees.
+* **`mjcfFieldFragment()`** (`String`): More parts as MJCF elements, or an empty string. Leave out `<mujoco>` and `<worldbody>`. Angles are in degrees. A `<body>` with a joint can move. [`getFieldParts()`](sim-world.md) returns where it is.
+* **`hasSolidWalls()`** (`boolean`): Whether the world puts a solid wall along each side. `true` by default. Return `false` if the pack has walls of its own.
 
 ## ArenaFieldProvider
 

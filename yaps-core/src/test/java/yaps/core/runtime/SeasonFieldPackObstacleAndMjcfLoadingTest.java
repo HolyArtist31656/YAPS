@@ -13,7 +13,9 @@ import static org.wpilib.units.Units.Meters;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import yaps.core.config.RobotSimConfig;
@@ -152,6 +154,119 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
                     () -> open(custom.withSeasonField("rebuilt")))
                 .getMessage());
     assertTrue(message.contains("withSeasonField(\"rebuilt\")"), message);
+  }
+
+  // Walls and moving parts
+
+  @Test
+  void packWithoutSolidWallsLetsTheRobotLeaveTheField() {
+    SeasonFieldProvider walled = new TeamFieldPack(List.of(), "");
+    SeasonFieldProvider open =
+        new SeasonFieldProvider() {
+          @Override
+          public String seasonIdentifier() {
+            return walled.seasonIdentifier();
+          }
+
+          @Override
+          public SeasonFieldManifest manifest() {
+            return walled.manifest();
+          }
+
+          @Override
+          public String mjcfFieldFragment() {
+            return "";
+          }
+
+          @Override
+          public boolean hasSolidWalls() {
+            return false;
+          }
+        };
+    double wall = FIELD_LENGTH - ROBOT_HALF_LENGTH;
+    for (SeasonFieldProvider pack : List.of(walled, open)) {
+      try (SimWorld world = open(config().withSeasonField(pack))) {
+        world.setSimPose(new Pose2d(wall - 1.0, 4.0, new Rotation2d()));
+        double end = driveForward(world);
+        assertEquals(pack.hasSolidWalls(), end < wall + 0.05, "stopped at " + end);
+      }
+    }
+  }
+
+  @Test
+  void customRobotPushesALoosePartOfThePack() {
+    String parts =
+        """
+        <body name="crate" pos="5 4 0.15">
+          <freejoint/><geom type="box" size="0.15 0.15 0.15" mass="1"/>
+        </body>
+        <body name="door" pos="8 1 1">
+          <joint type="hinge" axis="0 0 1"/><geom type="box" size="0.02 0.4 0.4" mass="1"/>
+        </body>
+        """;
+    RobotModel box =
+        RobotModel.fromMjcfString(
+            """
+            <mujoco><worldbody><body name="robot"><freejoint/>
+              <geom type="box" size="0.35 0.35 0.05" pos="0 0 0.15" mass="45"/>
+              <body name="lift"><joint type="slide"/><geom size="0.05" mass="1"/></body>
+            </body></worldbody></mujoco>
+            """,
+            null,
+            "robot");
+    SimWorldConfig config =
+        new SimWorldConfig(new RobotSimConfig().withRobotModel(box))
+            .withSeasonField(new TeamFieldPack(List.of(), parts));
+    try (SimWorld world = open(config)) {
+      SimFieldParts field = world.getFieldParts();
+      assertEquals(List.of("crate", "door"), field.getNames());
+      assertEquals(5.0, field.getPose("crate", FieldOrigin.BLUE).getX(), 1.0e-9);
+      double robotX = driveForward(world);
+      double crateX = field.getPose("crate", FieldOrigin.BLUE).getX();
+      assertTrue(crateX > robotX + 0.45, "robot " + robotX + ", crate " + crateX);
+
+      Pose3d start = new Pose3d(3.0, 6.0, 1.0, new Rotation3d(0.0, 0.0, 1.0));
+      field.launch("crate", start, new Translation3d(2.0, 0.0, 2.0), Translation3d.ZERO);
+      assertEquals(start, field.getPose("crate", FieldOrigin.BLUE));
+      iterate(world, 10);
+      assertEquals(3.4, field.getPose("crate", FieldOrigin.BLUE).getX(), 0.02);
+      field.place("crate", start);
+      assertEquals(3.0, field.getPose("crate", FieldOrigin.BLUE).getX(), 1.0e-9);
+
+      String message =
+          String.valueOf(
+              assertThrows(IllegalArgumentException.class, () -> field.place("door", start))
+                  .getMessage());
+      assertTrue(message.contains("<freejoint/>"), message);
+      Pose3d broken = new Pose3d(Double.NaN, 6.0, 1.0, Rotation3d.ZERO);
+      message =
+          String.valueOf(
+              assertThrows(IllegalArgumentException.class, () -> field.place("crate", broken))
+                  .getMessage());
+      assertTrue(message.contains("finite"), message);
+      assertThrows(IllegalArgumentException.class, () -> field.place("crat", start));
+      assertThrows(IllegalArgumentException.class, () -> field.getPose("wall", FieldOrigin.BLUE));
+    }
+    try (SimWorld world = open(packConfig(List.of(), ""))) {
+      assertEquals(List.of(), world.getFieldParts().getNames());
+    }
+  }
+
+  @Test
+  void partsOfThePackAreReadableBeforeTheFirstStepAndNotAfterClosing() {
+    String crate =
+        """
+        <body name="crate" pos="5 4 0.15">
+          <freejoint/><geom type="box" size="0.15 0.15 0.15" mass="1"/>
+        </body>
+        """;
+    SimWorld world = open(packConfig(List.of(), crate).withGamePieceCount(2));
+    SimFieldParts field = world.getFieldParts();
+    Pose3d start = field.getPose("crate", FieldOrigin.BLUE);
+    assertEquals(new Translation3d(5.0, 4.0, 0.15), start.getTranslation());
+    world.close();
+    assertThrows(IllegalStateException.class, () -> field.getPose("crate", FieldOrigin.BLUE));
+    assertThrows(IllegalStateException.class, () -> field.place("crate", start));
   }
 
   // Elements in the MJCF fragment

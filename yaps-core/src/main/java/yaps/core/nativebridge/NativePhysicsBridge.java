@@ -460,6 +460,11 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
             "yaps_world_load_mjcf failed with status code " + status + nativeErrorDetail());
       }
       onModelLoaded();
+      if (bodyNames.size() <= maxBodies) {
+        // Makes the bodies readable before the first step.
+        refreshBodyStates();
+        lastBodyCount = bodyNames.size();
+      }
     } catch (final Throwable t) {
       if (t instanceof RuntimeException runtimeException) {
         throw runtimeException;

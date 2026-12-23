@@ -34,10 +34,23 @@ public interface SeasonFieldProvider {
    * and angles in degrees. Do not repeat the obstacles of the manifest, because the world would
    * then contain them twice.
    *
-   * <p>This is for parts that do not move. A geom without contact attributes collides with robots
-   * and game pieces.
+   * <p>A geom without contact attributes collides with robots and game pieces. A {@code <body>}
+   * with a joint can move, for example a door or a loose game piece. {@code
+   * SimWorld.getFieldParts()} returns where it is.
    *
    * @return MJCF elements for the world body, or an empty string
    */
   String mjcfFieldFragment();
+
+  /**
+   * Returns whether the world puts a solid wall along each side of the field.
+   *
+   * <p>Return {@code false} if the pack brings walls of its own, for example with an opening in
+   * them. Bending walls replace the solid ones in any case.
+   *
+   * @return {@code true} by default
+   */
+  default boolean hasSolidWalls() {
+    return true;
+  }
 }

@@ -6,6 +6,7 @@ package yaps.core.runtime;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -145,6 +146,7 @@ public final class YapsWorld implements AutoCloseable {
   private final int[] robotBody;
   private final int[] gamePieceBody;
   private final int[] flexPanelBody;
+  private final Map<String, Integer> fieldPartBody = new LinkedHashMap<>();
   private final int[] componentBody;
   private final List<String> componentBodyNames;
   private final Map<String, Integer> jointIndexByName = new HashMap<>();
@@ -200,11 +202,14 @@ public final class YapsWorld implements AutoCloseable {
     }
     int[] mechanismBody =
         robotModel != null ? findMechanismBodies(bodies, robotBody[0]) : new int[0];
-    // A field pack may bring bodies of its own. They come after the panels and are not reported.
-    this.flexPanelBody =
-        findOtherBodies(bodies, robotBody, gamePieceBody, mechanismBody)
-            .limit(perimeterWalls + setup.funnelPanels())
-            .toArray();
+    // A field pack may bring bodies of its own. They come after the panels.
+    int panels = perimeterWalls + setup.funnelPanels();
+    int[] otherBodies = findOtherBodies(bodies, robotBody, gamePieceBody, mechanismBody).toArray();
+    this.flexPanelBody = IntStream.of(otherBodies).limit(panels).toArray();
+    IntStream.of(otherBodies)
+        .skip(panels)
+        .filter(i -> !bodies.get(i).isEmpty())
+        .forEach(i -> fieldPartBody.put(bodies.get(i), i));
     this.componentBody =
         robotModel != null
             ? findComponentBodies(bodies, robotModel.componentBodyNames(), mechanismBody)
@@ -1026,6 +1031,74 @@ public final class YapsWorld implements AutoCloseable {
         mujocoActive,
         originHeightMeters,
         componentPoses(bluePose));
+  }
+
+  /** Returns the names of the moving bodies that the field pack brought, in MJCF order. */
+  List<String> fieldPartNames() {
+    return List.copyOf(fieldPartBody.keySet());
+  }
+
+  /** Returns the Blue-origin pose of a moving body of the field pack. */
+  AdvantageScopePoseBridge.TelemetryPose fieldPartPose(final String name) {
+    var body = requireNativeBridge().readBodySnapshot(fieldPartIndex(name));
+    return new AdvantageScopePoseBridge.TelemetryPose(
+        body.positionXMeters(),
+        body.positionYMeters(),
+        body.positionZMeters(),
+        body.quaternionW(),
+        body.quaternionX(),
+        body.quaternionY(),
+        body.quaternionZ());
+  }
+
+  /** Moves a loose body of the field pack to a Blue-origin pose and stops it. */
+  void setFieldPartPose(final String name, final AdvantageScopePoseBridge.TelemetryPose pose) {
+    int index = fieldPartIndex(name);
+    NativePhysicsBridge bridge = requireNativeBridge();
+    try {
+      bridge.setBodyPose(
+          index,
+          pose.xMeters(),
+          pose.yMeters(),
+          pose.zMeters(),
+          pose.qw(),
+          pose.qx(),
+          pose.qy(),
+          pose.qz(),
+          true);
+    } catch (IllegalStateException ex) {
+      throw new IllegalArgumentException(
+          "Cannot move field part '" + name + "'. Only a body with a <freejoint/> can be moved.",
+          ex);
+    }
+  }
+
+  /** Sets the velocity of a loose body of the field pack along and about the field axes. */
+  void setFieldPartVelocity(
+      final String name,
+      final double vx,
+      final double vy,
+      final double vz,
+      final double wx,
+      final double wy,
+      final double wz) {
+    requireNativeBridge().setBodyVelocity(fieldPartIndex(name), vx, vy, vz, wx, wy, wz);
+  }
+
+  private int fieldPartIndex(final String name) {
+    Integer index = fieldPartBody.get(name);
+    if (index == null) {
+      throw new IllegalArgumentException(
+          "The field has no moving part '" + name + "'. It has " + fieldPartBody.keySet());
+    }
+    return index;
+  }
+
+  private NativePhysicsBridge requireNativeBridge() {
+    if (closed) {
+      throw new IllegalStateException("YapsWorld has been closed");
+    }
+    return Objects.requireNonNull(nativeBridge, "A field part exists only with MuJoCo");
   }
 
   /** Returns the pose of each component relative to a pose of the custom robot's root body. */

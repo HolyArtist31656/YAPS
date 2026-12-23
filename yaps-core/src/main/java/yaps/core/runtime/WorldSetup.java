@@ -24,6 +24,7 @@ import yaps.spi.SeasonFieldProvider;
  * @param manifest size and carpet of the field
  * @param obstacles boxes of the field pack, then the extra ones
  * @param fieldFragment MJCF elements of the field pack, or an empty string
+ * @param solidWalls whether the field gets four rigid walls if it has no bending ones
  * @param field bending walls, ramps and funnels, or null for four rigid walls
  * @param robotCount number of robots
  * @param gamePieceCount number of game pieces
@@ -37,6 +38,7 @@ record WorldSetup(
     SeasonFieldManifest manifest,
     List<FieldObstacle> obstacles,
     String fieldFragment,
+    boolean solidWalls,
     @Nullable ArenaFieldConfig field,
     int robotCount,
     int gamePieceCount,
@@ -88,6 +90,7 @@ record WorldSetup(
             ? List.copyOf(extraObstacles)
             : Stream.concat(manifest.obstacles().stream(), extraObstacles.stream()).toList(),
         fragment,
+        provider.hasSolidWalls(),
         field,
         robotCount,
         gamePieceCount,
@@ -109,6 +112,7 @@ record WorldSetup(
             obstacles,
             field,
             fieldFragment,
+            solidWalls,
             robot.gamePieceVariation(),
             robot.deterministicSeed())
         .build();

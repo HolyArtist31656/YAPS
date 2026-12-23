@@ -33,6 +33,7 @@ import yaps.spi.SeasonFieldManifest;
  * @param obstacles static boxes
  * @param field bending walls, ramps and funnels, or null for four rigid walls
  * @param fieldFragment more MJCF elements for the world body, or an empty string
+ * @param solidWalls whether four rigid walls surround the field if no bending ones do
  * @param variation ball-to-ball variation
  * @param seed seed of the variation
  */
@@ -48,6 +49,7 @@ record ArenaMjcf(
     List<SeasonFieldManifest.FieldObstacle> obstacles,
     @Nullable ArenaFieldConfig field,
     String fieldFragment,
+    boolean solidWalls,
     GamePieceVariationSpec variation,
     long seed) {
 
@@ -194,7 +196,7 @@ record ArenaMjcf(
             AIR.airDensityKgPerCubicMeter(),
             AIR.dynamicViscosityPascalSeconds()));
     appendCarpet(xml);
-    if (field == null || field.perimeter() == null) {
+    if (solidWalls && (field == null || field.perimeter() == null)) {
       appendRigidWalls(xml);
     }
     appendRobots(xml);
