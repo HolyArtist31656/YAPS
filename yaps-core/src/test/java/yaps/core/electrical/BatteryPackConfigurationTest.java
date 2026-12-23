@@ -13,6 +13,7 @@ import yaps.core.config.RobotSimulationConfig;
 import yaps.core.runtime.YapsWorld;
 
 /** Verifies battery pack selection, effective resistance and its rise at low charge. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class BatteryPackConfigurationTest {
 
   private static final double LOAD_AMPS = 150.0;

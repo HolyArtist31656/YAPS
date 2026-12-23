@@ -34,6 +34,7 @@ import yaps.core.runtime.YapsWorldSnapshot;
 import yaps.core.sensors.AdvantageScopePoseBridge;
 import yaps.core.sensors.BodyFrameImuModel;
 
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class AdvantageScopeStructAndMeasureAdapterTest {
 
   @Test

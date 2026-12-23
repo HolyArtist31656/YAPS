@@ -13,6 +13,7 @@ import yaps.core.electrical.BrushlessMotorPreset;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
 
 /** Verifies that the configured wheel, gear ratio and wheel radius reach the drive model. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class DriveWheelPresetTractionTest {
 
   private static final double RATIO_TOLERANCE = 0.05;

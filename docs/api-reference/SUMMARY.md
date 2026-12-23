@@ -1,6 +1,7 @@
 # Table of contents
 
 * [API Reference overview](README.md)
+* [SimWorld, SimRobot and telemetry](sim-world.md)
 * [Runtime and WPILib adapters](runtime-and-adapters.md)
 * [Scene, mechanisms, and compliant arena](scene-and-compliant-arena.md)
 * [Config and verification](config-and-verification.md)

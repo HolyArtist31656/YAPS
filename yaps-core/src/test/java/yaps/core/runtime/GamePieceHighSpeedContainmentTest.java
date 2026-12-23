@@ -20,6 +20,7 @@ import yaps.core.scene.ArenaFieldSpec;
 import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /** Fires FUEL at walls, Hub funnel panels and Hub nets, and checks that nothing gets through. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class GamePieceHighSpeedContainmentTest {
 
   private static final double[] SPEEDS_MPS = {5.0, 8.0, 12.0, 15.0};

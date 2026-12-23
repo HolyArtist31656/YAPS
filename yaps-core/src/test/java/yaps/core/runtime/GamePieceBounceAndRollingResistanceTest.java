@@ -19,6 +19,7 @@ import yaps.core.scene.ArenaFieldSpec;
 import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /** Measures FUEL bounce, rolling resistance and pile stability in live MuJoCo. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class GamePieceBounceAndRollingResistanceTest {
 
   private static final int BALL = ArenaTestScenes.FIRST_BALL;

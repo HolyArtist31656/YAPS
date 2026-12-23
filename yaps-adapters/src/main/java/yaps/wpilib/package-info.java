@@ -1,0 +1,9 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+/**
+ * Connects a {@link yaps.core.runtime.SimWorld} to WPILib: NetworkTables telemetry, swerve drives
+ * and simulated motor controllers.
+ */
+@org.jspecify.annotations.NullMarked
+package yaps.wpilib;

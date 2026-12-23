@@ -10,6 +10,7 @@ errorprone = "2.50.0"
 nullaway = "0.13.8"
 spotless = "8.4.0"
 checkstyle = "10.21.4"
+wpilib = "2027.0.0-alpha-8"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -19,6 +20,16 @@ archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
 nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
+wpilib-units = { module = "org.wpilib.wpiunits:wpiunits-java", version.ref = "wpilib" }
+wpilib-math = { module = "org.wpilib.wpimath:wpimath-java", version.ref = "wpilib" }
+wpilib-util = { module = "org.wpilib.wpiutil:wpiutil-java", version.ref = "wpilib" }
+wpilib-ntcore = { module = "org.wpilib.ntcore:ntcore-java", version.ref = "wpilib" }
+quickbuf-runtime = { module = "us.hebi.quickbuf:quickbuf-runtime", version = "1.3.3" }
+ejml-simple = { module = "org.ejml:ejml-simple", version = "0.43.1" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version = "2.18.2" }
+
+[bundles]
+wpimath-runtime = ["quickbuf-runtime", "ejml-simple", "jackson-databind"]
 
 [plugins]
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

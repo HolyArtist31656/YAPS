@@ -17,6 +17,7 @@ import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /** Compares arena ball flight in MuJoCo with the analytical aerodynamics model. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class GamePieceFlightParityTest {
 
   private static final double START_X = 3.0;

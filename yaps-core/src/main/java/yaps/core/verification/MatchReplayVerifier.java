@@ -23,6 +23,7 @@ import yaps.core.sensors.BodyFrameImuModel;
  * four times that current, samples the seeded IMU model, and hashes the outputs with SHA-256. It
  * does not step a {@code YapsWorld}, so chassis motion, contacts and game pieces are not covered.
  */
+@SuppressWarnings("deprecation") // The engine still uses RobotSimulationConfig.
 public final class MatchReplayVerifier {
 
   /** Standard FRC match duration in seconds (15 s autonomous + 135 s teleop). */

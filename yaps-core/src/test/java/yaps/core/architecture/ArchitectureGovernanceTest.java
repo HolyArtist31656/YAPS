@@ -37,6 +37,44 @@ public final class ArchitectureGovernanceTest {
           .dependOnClassesThat()
           .resideInAPackage("yaps.fieldpack..");
 
+  /** The SPI must stay usable without WPILib, so it only knows the JDK and the null annotations. */
+  @ArchTest
+  static final ArchRule SPI_MUST_ONLY_DEPEND_ON_THE_JDK =
+      classes()
+          .that()
+          .resideInAPackage("yaps.spi..")
+          .should()
+          .onlyDependOnClassesThat()
+          .resideInAnyPackage("java..", "yaps.spi..", "org.jspecify..");
+
+  /** NetworkTables, the HAL, WPILibJ and vendor simulations belong to the adapters module. */
+  @ArchTest
+  static final ArchRule CORE_MAY_ONLY_USE_WPILIB_UNITS_AND_MATH =
+      classes()
+          .that()
+          .resideInAPackage("yaps.core..")
+          .should()
+          .onlyDependOnClassesThat()
+          .resideInAnyPackage(
+              "java..",
+              "yaps.spi..",
+              "yaps.core..",
+              "org.jspecify..",
+              "org.wpilib.units..",
+              "org.wpilib.math.geometry..",
+              "org.wpilib.math.kinematics..",
+              "org.wpilib.math.system..");
+
+  /** WPILib JNI classes stop the JVM when their native library is missing. */
+  @ArchTest
+  static final ArchRule CORE_MUST_NOT_USE_WPILIB_NATIVES =
+      noClasses()
+          .that()
+          .resideInAPackage("yaps.core..")
+          .should()
+          .dependOnClassesThat()
+          .haveNameMatching("org\\.wpilib\\..*JNI.*");
+
   /** Deterministic physics packages must not read wall-clock nanoTime or unseeded Math.random. */
   @ArchTest
   static final ArchRule PHYSICS_CORE_MUST_NOT_CALL_WALL_CLOCK_OR_UNSEEDED_RANDOM =

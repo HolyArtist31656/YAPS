@@ -16,6 +16,7 @@ import yaps.core.runtime.YapsWorld;
 import yaps.core.runtime.YapsWorldSnapshot;
 
 /** Verification tests for WPILib swerve bridge and native library loader. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class WpilibAdapterBridgeTest {
 
   @Test

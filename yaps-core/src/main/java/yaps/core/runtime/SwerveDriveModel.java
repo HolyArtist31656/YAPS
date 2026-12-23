@@ -28,6 +28,7 @@ import yaps.core.sensors.BodyFrameImuModel;
  * <p>Simplifications: modules steer instantly, wheels are held at the edge of grip rather than
  * spinning freely, and the wheelbase equals the track width. Forces stay horizontal on ramps.
  */
+@SuppressWarnings("deprecation") // The engine still uses RobotSimulationConfig.
 final class SwerveDriveModel {
 
   private static final int WHEELS = 4;

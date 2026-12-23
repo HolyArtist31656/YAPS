@@ -1,0 +1,486 @@
+// Copyright (c) 2026 Yet Another Software Suite
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package yaps.core.runtime;
+
+import static org.wpilib.units.Units.Degrees;
+import static org.wpilib.units.Units.Kilograms;
+import static org.wpilib.units.Units.Meters;
+import static org.wpilib.units.Units.Seconds;
+import static org.wpilib.units.Units.Volts;
+
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.ServiceLoader;
+import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.Distance;
+import org.wpilib.units.measure.Time;
+import org.wpilib.units.measure.Voltage;
+import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
+import yaps.core.config.RobotSimulationConfig;
+import yaps.core.config.SimulationWorldConfig;
+import yaps.core.exceptions.RobotSimConfigurationException;
+import yaps.core.field.FieldOrigin;
+import yaps.core.nativebridge.NativeLibraryLoader;
+import yaps.core.nativebridge.NativePhysicsBridge;
+import yaps.core.scene.ArenaFieldSpec;
+import yaps.core.scene.RobotModel;
+import yaps.core.telemetry.SimWorldTelemetryProvider;
+import yaps.core.telemetry.SimWorldTelemetrySink;
+
+/**
+ * A simulated field with your robot on it.
+ *
+ * <pre>{@code
+ * SimWorld world =
+ *     new SimWorld(
+ *         new SimWorldConfig(robotConfig).withTelemetry("YAPS", TelemetryVerbosity.MID));
+ *
+ * // Every 20 ms, in simulation only:
+ * world.setFieldRelativeChassisSpeeds(speeds);
+ * world.simIterate();
+ * world.updateTelemetry();
+ * }</pre>
+ *
+ * <p>The world loads MuJoCo from the native library of the YAPS vendordep. If it cannot, it logs a
+ * warning and runs without collisions. {@link SimWorldConfig#withNativeRequired} turns that into an
+ * exception.
+ *
+ * <p>Poses are from the blue origin unless a method takes a {@link FieldOrigin}. Create and use a
+ * world on one thread.
+ */
+@SuppressWarnings("deprecation") // YapsWorld is the engine behind this class.
+public final class SimWorld implements AutoCloseable {
+
+  private static final Logger LOGGER = System.getLogger(SimWorld.class.getName());
+
+  private static final String SETUP_HELP =
+      "Start the simulation with 'WPILib: Simulate Robot Code' or './gradlew simulateJava', which"
+          + " unpack the native library of the YAPS vendordep. Outside a robot project, set"
+          + " -D"
+          + NativeLibraryLoader.LIBRARY_PROPERTY
+          + "=<path> or the environment variable "
+          + NativeLibraryLoader.LIBRARY_ENV
+          + ".";
+
+  private final YapsWorld engine;
+  private final List<SimRobot> robots;
+  private final SimGamePieces gamePieces;
+  private final List<SimWorldTelemetrySink> telemetrySinks = new ArrayList<>();
+  private boolean closed;
+
+  /**
+   * Creates a world and copies the config, so later changes to it have no effect here.
+   *
+   * @param config robot, field and telemetry
+   * @throws IllegalStateException if the native library cannot be used although {@link
+   *     SimWorldConfig#withNativeRequired} or a custom robot needs it, or if the custom robot
+   *     cannot be loaded
+   * @throws RobotSimConfigurationException if two settings contradict each other
+   */
+  public SimWorld(final SimWorldConfig config) {
+    this(
+        config,
+        Objects.requireNonNull(config, "config must not be null").isHeadless()
+            ? null
+            : NativeLibraryLoader.resolveLibraryPath().orElse(null));
+  }
+
+  /** Creates a world with a given native library, or {@code null} if none was found. */
+  SimWorld(final SimWorldConfig config, final @Nullable Path nativeLibrary) {
+    this.engine = openEngine(config, nativeLibrary);
+    try {
+      this.robots =
+          IntStream.range(0, engine.robotCount()).mapToObj(i -> new SimRobot(engine, i)).toList();
+      this.gamePieces =
+          new SimGamePieces(
+              engine, config.getField().map(ArenaFieldSpec::funnels).orElse(List.of()));
+      openNamedTelemetry(config).ifPresent(telemetrySinks::add);
+      config.getTelemetrySink().ifPresent(telemetrySinks::add);
+    } catch (RuntimeException | Error ex) {
+      engine.close();
+      throw ex;
+    }
+  }
+
+  private static YapsWorld openEngine(
+      final SimWorldConfig config, final @Nullable Path nativeLibrary) {
+    RobotSimulationConfig robot = config.getRobotConfig().toImmutableConfig();
+    RobotModel model = config.getRobotConfig().getRobotModel().orElse(null);
+    if (model != null) {
+      requireWorldForRobotModel(config);
+    }
+    if (config.isHeadless()) {
+      if (config.isNativeRequired()) {
+        throw new RobotSimConfigurationException(
+            "SimWorldConfig.withHeadless(boolean)",
+            "contradicts withNativeRequired(true). Remove one of them");
+      }
+      return openHeadless(config, robot);
+    }
+
+    String problem = findNativeProblem(nativeLibrary);
+    if (nativeLibrary != null && problem == null) {
+      return model != null
+          ? YapsWorld.create(robot, nativeLibrary, model)
+          : YapsWorld.createArena(
+              robot,
+              nativeLibrary,
+              config.getRobotCount(),
+              config.getGamePieceCount(),
+              config.getGamePieceRadius().in(Meters),
+              config.getGamePieceMass().in(Kilograms),
+              config.getObstacles(),
+              config.getField().orElse(null));
+    }
+    if (config.isNativeRequired()) {
+      throw new IllegalStateException(
+          "SimWorldConfig.withNativeRequired(true): " + problem + " " + SETUP_HELP);
+    }
+    if (model != null) {
+      throw new IllegalStateException(
+          "RobotSimConfig.withRobotModel(RobotModel) needs MuJoCo: " + problem + " " + SETUP_HELP);
+    }
+    LOGGER.log(
+        Level.WARNING,
+        "YAPS runs WITHOUT MuJoCo. "
+            + problem
+            + " Disabled: collisions with walls, robots and obstacles, tipping, ramps, game piece"
+            + " contact and flight, and all robots except robot 0. "
+            + SETUP_HELP
+            + " To run like this on purpose, use SimWorldConfig.withHeadless(true).");
+    return openHeadless(config, robot);
+  }
+
+  private static YapsWorld openHeadless(
+      final SimWorldConfig config, final RobotSimulationConfig robot) {
+    return YapsWorld.createHeadlessArena(
+        robot,
+        config.getRobotCount(),
+        config.getGamePieceCount(),
+        config.getGamePieceRadius().in(Meters));
+  }
+
+  private static void requireWorldForRobotModel(final SimWorldConfig config) {
+    String conflict = null;
+    if (config.isHeadless()) {
+      conflict = "SimWorldConfig.withHeadless(true)";
+    } else if (config.getRobotCount() > 1) {
+      conflict = "SimWorldConfig.withRobotCount(" + config.getRobotCount() + ")";
+    } else if (config.getGamePieceCount() > 0) {
+      conflict = "SimWorldConfig.withGamePieceCount(" + config.getGamePieceCount() + ")";
+    } else if (config.getField().isPresent()) {
+      conflict = "SimWorldConfig.withField(...)";
+    } else if (!config.getObstacles().isEmpty()) {
+      conflict = "SimWorldConfig.withObstacles(...)";
+    }
+    if (conflict != null) {
+      throw new RobotSimConfigurationException(
+          "RobotSimConfig.withRobotModel(RobotModel)",
+          "a custom robot does not work together with " + conflict + " yet. Remove one of them");
+    }
+  }
+
+  /** Returns why a library cannot simulate contact, or null if it can. */
+  private static @Nullable String findNativeProblem(final @Nullable Path nativeLibrary) {
+    if (nativeLibrary == null) {
+      return "The native library " + NativeLibraryLoader.platformLibraryFileName() + " is missing.";
+    }
+    try (NativePhysicsBridge probe =
+        NativePhysicsBridge.open(nativeLibrary, SimulationWorldConfig.builder().build())) {
+      return probe.isMujocoEnabled()
+          ? null
+          : "The native library " + nativeLibrary + " was built without MuJoCo.";
+    } catch (IllegalArgumentException | IllegalStateException | NoSuchElementException ex) {
+      return "The native library " + nativeLibrary + " does not load (" + ex.getMessage() + ").";
+    }
+  }
+
+  private static Optional<SimWorldTelemetrySink> openNamedTelemetry(final SimWorldConfig config) {
+    if (config.getTelemetryName().isEmpty() || config.getTelemetryVerbosity().isEmpty()) {
+      return Optional.empty();
+    }
+    String name = config.getTelemetryName().get();
+    Optional<SimWorldTelemetryProvider> provider =
+        ServiceLoader.load(SimWorldTelemetryProvider.class).findFirst();
+    if (provider.isEmpty()) {
+      LOGGER.log(
+          Level.WARNING,
+          "SimWorldConfig.withTelemetry(\""
+              + name
+              + "\", ...) publishes nothing, because yaps-adapters is not installed. Install the"
+              + " YAPS vendordep, or use withTelemetrySink(...).");
+    }
+    return provider.map(
+        found ->
+            found.create(
+                name,
+                config.getTelemetryVerbosity().get(),
+                config.getFieldOrigin(),
+                config.getGamePiecePeriod()));
+  }
+
+  /**
+   * Advances the simulation by one robot period of 20 ms. Call it once per loop.
+   *
+   * @throws IllegalStateException if the world is closed, or if the physics became unstable
+   */
+  public void simIterate() {
+    requireOpen();
+    engine.advanceRobotPeriod();
+  }
+
+  /**
+   * Publishes the current state to the telemetry chosen in {@link SimWorldConfig}. Does nothing if
+   * there is none.
+   *
+   * @throws IllegalStateException if the world is closed
+   */
+  public void updateTelemetry() {
+    requireOpen();
+    for (SimWorldTelemetrySink sink : telemetrySinks) {
+      sink.publish(this);
+    }
+  }
+
+  /**
+   * Returns battery, motor, IMU and contact values in one immutable object.
+   *
+   * @return current state
+   */
+  public YapsWorldSnapshot getSnapshot() {
+    return engine.snapshot();
+  }
+
+  /**
+   * Returns where your robot really is, seen from above. Compare it with your odometry.
+   *
+   * @return pose of robot 0 from the blue origin
+   */
+  public Pose2d getSimPose() {
+    return getRobot(0).getSimPose();
+  }
+
+  /**
+   * Returns where your robot really is, with tilt and height.
+   *
+   * @return pose of robot 0 from the blue origin; {@code z} is 0 when the wheels stand on the
+   *     carpet
+   */
+  public Pose3d getSimPose3d() {
+    return getRobot(0).getSimPose3d();
+  }
+
+  /**
+   * Drives your robot at a velocity, as far as its grip and its motors allow. It holds until the
+   * next drive call.
+   *
+   * @param fieldRelativeChassisSpeeds velocity along the axes of the field, from the blue origin
+   */
+  public void setFieldRelativeChassisSpeeds(final ChassisVelocities fieldRelativeChassisSpeeds) {
+    getRobot(0).setFieldRelativeChassisSpeeds(fieldRelativeChassisSpeeds);
+  }
+
+  /**
+   * Moves your robot and keeps its velocity and its height. The robot is set level. Call {@link
+   * #stop()} as well to put it down at rest.
+   *
+   * @param pose new pose from the blue origin
+   */
+  public void setSimPose(final Pose2d pose) {
+    engine.setRobotPose(pose.getX(), pose.getY(), pose.getRotation().getRadians());
+  }
+
+  /**
+   * Moves your robot. The robot is set level, so only the yaw of the rotation is used.
+   *
+   * @param pose new pose from the blue origin, with {@code z} 0 for wheels on the carpet
+   * @param resetVelocity {@code true} to put the robot down at rest, {@code false} to keep its
+   *     velocity
+   */
+  public void setSimPose(final Pose3d pose, final boolean resetVelocity) {
+    engine.setRobotPose(
+        pose.getX(),
+        pose.getY(),
+        pose.getZ() + engine.robotOriginHeightMeters(),
+        pose.getRotation().getZ(),
+        resetVelocity);
+  }
+
+  /**
+   * Sets the velocity of your robot to zero at once, unlike braking.
+   *
+   * <p>The last drive command stays active. Command zero speed too if the robot should stay put.
+   */
+  public void stop() {
+    engine.stopRobot(0);
+  }
+
+  /**
+   * Returns the number of robots.
+   *
+   * @return robot count
+   */
+  public int getRobotCount() {
+    return robots.size();
+  }
+
+  /**
+   * Returns one robot.
+   *
+   * @param index 0 for your robot, and up to {@code getRobotCount() - 1} for the others
+   * @return robot
+   */
+  public SimRobot getRobot(final int index) {
+    if (index < 0 || index >= robots.size()) {
+      throw new IllegalArgumentException(
+          "There is no robot "
+              + index
+              + ". The world has "
+              + robots.size()
+              + ", set by SimWorldConfig.withRobotCount(int).");
+    }
+    return robots.get(index);
+  }
+
+  /**
+   * Returns the poses of all robots.
+   *
+   * @param origin origin of the returned poses
+   * @return one pose per robot, in order; {@code z} is 0 for wheels on the carpet
+   */
+  public List<Pose3d> getRobotPoses(final FieldOrigin origin) {
+    return robots.stream().map(robot -> robot.getSimPose3d(origin)).toList();
+  }
+
+  /**
+   * Returns the game pieces.
+   *
+   * @return game pieces of this world
+   */
+  public SimGamePieces getGamePieces() {
+    return gamePieces;
+  }
+
+  /**
+   * Launches a ball that flies on its own and touches nothing. It disappears at the carpet.
+   *
+   * <p>Use {@link SimGamePieces#launch} for a real game piece. This one also works in a headless
+   * world, and it does not use up a game piece.
+   *
+   * @param initialState position, velocity and spin at launch, from the blue origin
+   */
+  public void launchProjectile(
+      final ProjectileAerodynamicsModel.ProjectileFlightState initialState) {
+    engine.launchProjectile(initialState);
+  }
+
+  /**
+   * Returns the poses of the balls from {@link #launchProjectile} that are still in the air.
+   *
+   * @param origin origin of the returned poses
+   * @return ball poses
+   */
+  public List<Pose3d> getProjectilePoses(final FieldOrigin origin) {
+    return engine.projectilePosesBlueOrigin().stream()
+        .map(pose -> engine.fromBlueOrigin(pose, origin).toPose3d())
+        .toList();
+  }
+
+  /**
+   * Returns the poses of the walls, funnel panels and nets that bend.
+   *
+   * @param origin origin of the returned poses
+   * @return panel poses, empty without {@link SimWorldConfig#withField} and in a headless world
+   */
+  public List<Pose3d> getFieldPanelPoses(final FieldOrigin origin) {
+    return engine.flexingFieldPanelPosesBlueOrigin().stream()
+        .map(pose -> engine.fromBlueOrigin(pose, origin).toPose3d())
+        .toList();
+  }
+
+  /**
+   * Returns how far the most bent field wall is pushed out right now.
+   *
+   * @return wall deflection
+   */
+  public Distance getMaxPerimeterFlex() {
+    return Meters.of(engine.maxPerimeterFlexMeters());
+  }
+
+  /**
+   * Returns how far the most bent funnel panel or net is turned right now.
+   *
+   * @return panel deflection
+   */
+  public Angle getMaxFunnelFlex() {
+    return Degrees.of(engine.maxFunnelFlexDegrees());
+  }
+
+  /**
+   * Returns the battery voltage under the present load.
+   *
+   * @return battery voltage of robot 0
+   */
+  public Voltage getBatteryVoltage() {
+    return Volts.of(engine.batteryVoltageVolts());
+  }
+
+  /**
+   * Returns whether the battery voltage is at or below the brownout voltage.
+   *
+   * @return {@code true} while the drive motors are cut off
+   */
+  public boolean isBrownedOut() {
+    return engine.isBrownedOut();
+  }
+
+  /**
+   * Returns the simulated time since the world was created.
+   *
+   * @return simulated time, 20 ms more after each {@link #simIterate()}
+   */
+  public Time getSimulationTime() {
+    return Seconds.of(engine.simulationTimeSeconds());
+  }
+
+  /**
+   * Returns whether MuJoCo is running, which means that robots and game pieces can collide.
+   *
+   * @return {@code false} for a headless world
+   */
+  public boolean isNativePhysicsActive() {
+    return engine.isNativePhysicsActive();
+  }
+
+  /** Closes the telemetry and releases the native memory. */
+  @Override
+  public void close() {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    try {
+      telemetrySinks.forEach(SimWorldTelemetrySink::close);
+    } finally {
+      engine.close();
+    }
+  }
+
+  private void requireOpen() {
+    if (closed) {
+      throw new IllegalStateException("This SimWorld is closed");
+    }
+  }
+}

@@ -14,6 +14,7 @@ import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.electrical.BrushlessMotorPreset;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
 
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class DriveCurrentLimitAndPoseSyncTest {
 
   @Test

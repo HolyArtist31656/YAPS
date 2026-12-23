@@ -29,7 +29,11 @@ import yaps.spi.HardwareSimulationAdapter;
  *
  * <p>To steer, pass live module angles with {@link #withModuleAngles} or {@link #setModuleAngles}.
  * Without them all wheels point straight ahead.
+ *
+ * @deprecated Use {@link yaps.wpilib.SwerveDriveSim}, which works on a {@link
+ *     yaps.core.runtime.SimWorld}. That world publishes its own telemetry.
  */
+@Deprecated
 public final class WpilibSwerveSimBridge implements AutoCloseable {
 
   private static final String[] MODULE_NAMES = {"frontLeft", "frontRight", "backLeft", "backRight"};

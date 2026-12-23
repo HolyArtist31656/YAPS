@@ -19,6 +19,7 @@ import yaps.core.sensors.BodyFrameImuPreset;
 import yaps.spi.HardwareSimulationAdapter;
 
 /** End-to-end tests for the unified YapsWorld runtime in headless and live MuJoCo FFM modes. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class YapsWorldRuntimeTest {
 
   @Test

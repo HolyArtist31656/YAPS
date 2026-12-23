@@ -12,6 +12,7 @@ import yaps.core.config.RobotSimulationConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
 
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class MultiRobotArenaCollisionAndThroughputTest {
 
   @Test

@@ -4,6 +4,8 @@ Robot simulation configuration in `yaps.core.config` and replay, parity, and Sys
 
 ## `yaps.core.config.RobotSimulationConfig`
 
+**Deprecated.** It keeps working, but new code should use [`RobotSimConfig`](sim-world.md#robotsimconfig).
+
 Immutable `record` created via `RobotSimulationConfig.builder()`.
 
 ### Default electrical constants

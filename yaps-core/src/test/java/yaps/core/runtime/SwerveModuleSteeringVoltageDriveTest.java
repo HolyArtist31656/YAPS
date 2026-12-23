@@ -17,6 +17,7 @@ import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 import yaps.spi.HardwareSimulationAdapter;
 
 /** Verifies that module angles steer a voltage-driven robot, with and without MuJoCo. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class SwerveModuleSteeringVoltageDriveTest {
 
   private static final double LEFT = 0.5 * Math.PI;

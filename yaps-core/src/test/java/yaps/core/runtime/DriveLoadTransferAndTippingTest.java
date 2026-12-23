@@ -15,6 +15,7 @@ import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /** Verifies that drive force acts at the carpet, within the grip of each wheel. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class DriveLoadTransferAndTippingTest {
 
   private static final double MASS = 56.0;

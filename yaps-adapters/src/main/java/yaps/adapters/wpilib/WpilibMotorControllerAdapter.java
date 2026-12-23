@@ -6,11 +6,15 @@ package yaps.adapters.wpilib;
 import java.util.Objects;
 import java.util.function.DoubleSupplier;
 import yaps.spi.HardwareSimulationAdapter;
+import yaps.wpilib.MotorSimAdapter;
 
 /**
  * Functional bridge implementing {@link HardwareSimulationAdapter} for WPILib motor controllers,
  * CTRE Phoenix 6 {@code TalonFXSimState}, REVLib {@code SparkSim}, and AdvantageKit IO layers.
+ *
+ * @deprecated Use {@link MotorSimAdapter}. This class forwards to it.
  */
+@Deprecated
 public final class WpilibMotorControllerAdapter implements HardwareSimulationAdapter {
 
   /**
@@ -57,9 +61,7 @@ public final class WpilibMotorControllerAdapter implements HardwareSimulationAda
         double simulatedTimeSeconds);
   }
 
-  private final String adapterName;
-  private final DoubleSupplier voltageCommandSupplier;
-  private final RotorStateWithCurrentConsumer stateConsumer;
+  private final MotorSimAdapter motor;
 
   /**
    * Creates a WPILib/vendor motor controller adapter backed by primitive functional hooks.
@@ -86,14 +88,8 @@ public final class WpilibMotorControllerAdapter implements HardwareSimulationAda
       final String adapterName,
       final DoubleSupplier voltageCommandSupplier,
       final RotorStateWithCurrentConsumer stateConsumer) {
-    Objects.requireNonNull(adapterName, "adapterName must not be null");
-    if (adapterName.isBlank()) {
-      throw new IllegalArgumentException("adapterName must not be blank");
-    }
-    this.adapterName = adapterName;
-    this.voltageCommandSupplier =
-        Objects.requireNonNull(voltageCommandSupplier, "voltageCommandSupplier must not be null");
-    this.stateConsumer = Objects.requireNonNull(stateConsumer, "stateConsumer must not be null");
+    Objects.requireNonNull(stateConsumer, "stateConsumer must not be null");
+    this.motor = new MotorSimAdapter(adapterName, voltageCommandSupplier, stateConsumer::accept);
   }
 
   private static RotorStateWithCurrentConsumer withoutCurrent(final RotorStateConsumer consumer) {
@@ -104,13 +100,12 @@ public final class WpilibMotorControllerAdapter implements HardwareSimulationAda
 
   @Override
   public String adapterName() {
-    return adapterName;
+    return motor.adapterName();
   }
 
   @Override
   public double readCommandedOutput(final double simulatedTimeSeconds) {
-    double commanded = voltageCommandSupplier.getAsDouble();
-    return Double.isFinite(commanded) ? commanded : 0.0;
+    return motor.readCommandedOutput(simulatedTimeSeconds);
   }
 
   @Override
@@ -119,8 +114,8 @@ public final class WpilibMotorControllerAdapter implements HardwareSimulationAda
       final double rotorVelocityRadPerSec,
       final double busVoltageVolts,
       final double simulatedTimeSeconds) {
-    publishPhysicsState(
-        rotorPositionRadians, rotorVelocityRadPerSec, busVoltageVolts, 0.0, simulatedTimeSeconds);
+    motor.publishPhysicsState(
+        rotorPositionRadians, rotorVelocityRadPerSec, busVoltageVolts, simulatedTimeSeconds);
   }
 
   @Override
@@ -130,7 +125,7 @@ public final class WpilibMotorControllerAdapter implements HardwareSimulationAda
       final double busVoltageVolts,
       final double statorCurrentAmps,
       final double simulatedTimeSeconds) {
-    stateConsumer.accept(
+    motor.publishPhysicsState(
         rotorPositionRadians,
         rotorVelocityRadPerSec,
         busVoltageVolts,

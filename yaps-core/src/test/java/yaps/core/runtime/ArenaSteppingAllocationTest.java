@@ -14,6 +14,7 @@ import yaps.core.config.RobotSimulationConfig;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
 
 /** Verifies that the 1 kHz loop creates no garbage besides the IMU sample it publishes. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class ArenaSteppingAllocationTest {
 
   /** One {@code ImuSample}: an object header and six doubles, rounded up to 8 bytes. */

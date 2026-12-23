@@ -1,23 +1,51 @@
 // Copyright (c) 2026 Yet Another Software Suite
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-val wpilibVersion = "2027.0.0-alpha-8"
-
 dependencies {
     api(project(":yaps-spi"))
     api(project(":yaps-core"))
 
-    compileOnly("org.wpilib.wpiutil:wpiutil-java:$wpilibVersion")
-    compileOnly("org.wpilib.wpiunits:wpiunits-java:$wpilibVersion")
-    compileOnly("org.wpilib.wpimath:wpimath-java:$wpilibVersion")
-    compileOnly("org.wpilib.ntcore:ntcore-java:$wpilibVersion")
+    compileOnly(libs.wpilib.ntcore)
 
-    testImplementation("org.wpilib.wpiutil:wpiutil-java:$wpilibVersion")
-    testImplementation("org.wpilib.wpiunits:wpiunits-java:$wpilibVersion")
-    testImplementation("org.wpilib.wpimath:wpimath-java:$wpilibVersion")
-    testImplementation("org.wpilib.ntcore:ntcore-java:$wpilibVersion")
+    testImplementation(libs.wpilib.ntcore)
+    testRuntimeOnly(libs.bundles.wpimath.runtime)
+}
 
-    testRuntimeOnly("us.hebi.quickbuf:quickbuf-runtime:1.3.3")
-    testRuntimeOnly("org.ejml:ejml-simple:0.43.1")
-    testRuntimeOnly("com.fasterxml.jackson.core:jackson-databind:2.18.2")
+// NetworkTables tests publish to a real instance, which needs the ntcore JNI library.
+val wpilibPlatform: String = run {
+    val os = System.getProperty("os.name")
+    val arm = System.getProperty("os.arch") in setOf("aarch64", "arm64")
+    when {
+        os.startsWith("Windows") -> if (arm) "windowsarm64" else "windowsx86-64"
+        os.startsWith("Mac") -> "osxuniversal"
+        else -> if (arm) "linuxarm64" else "linuxx86-64"
+    }
+}
+
+val ntcoreTestNatives: Configuration by configurations.creating { isTransitive = false }
+
+dependencies {
+    for (library in listOf("wpiutil", "wpinet", "datalog", "ntcore")) {
+        ntcoreTestNatives(
+            "org.wpilib.$library:$library-cpp:${libs.versions.wpilib.get()}:$wpilibPlatform@zip"
+        )
+    }
+}
+
+val extractNtcoreTestNatives by tasks.registering(Sync::class) {
+    from(provider { ntcoreTestNatives.map { zipTree(it) } }) {
+        include("**/shared/*.so", "**/shared/*.dll", "**/shared/*.dylib")
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    into(layout.buildDirectory.dir("ntcore-test-natives"))
+}
+
+tasks.named<Test>("test") {
+    dependsOn(extractNtcoreTestNatives)
+    val natives = layout.buildDirectory.dir("ntcore-test-natives").get().asFile.path
+    systemProperty("java.library.path", natives)
+    // Windows looks for the DLLs that ntcorejni.dll needs on the PATH, and spells it "Path".
+    val pathName = environment.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
+    environment(pathName, natives + File.pathSeparator + (System.getenv("PATH") ?: ""))
 }

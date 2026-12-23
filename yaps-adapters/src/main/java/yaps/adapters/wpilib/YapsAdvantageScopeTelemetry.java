@@ -6,7 +6,6 @@ package yaps.adapters.wpilib;
 import java.util.List;
 import java.util.Objects;
 import org.wpilib.math.geometry.Pose3d;
-import org.wpilib.math.geometry.Quaternion;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.networktables.BooleanPublisher;
@@ -24,7 +23,12 @@ import yaps.core.sensors.AdvantageScopePoseBridge;
 /**
  * AdvantageScope v27+ native WPILib {@link Pose3d#struct} NT4 telemetry publisher for {@link
  * YapsWorldSnapshot}.
+ *
+ * @deprecated Use {@code SimWorldConfig.withTelemetry(...)} and {@link
+ *     yaps.core.runtime.SimWorld#updateTelemetry()}, or {@link yaps.wpilib.SimWorldTelemetry} for
+ *     more control. The topic names are the same.
  */
+@Deprecated
 public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   private final StructPublisher<Pose3d> robotPoseCenterPub;
   private final StructPublisher<Pose3d> robotPoseBluePub;
@@ -178,10 +182,7 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
    * @return equivalent WPILib {@link Pose3d}
    */
   public static Pose3d toPose3d(final AdvantageScopePoseBridge.TelemetryPose pose) {
-    Objects.requireNonNull(pose, "pose must not be null");
-    return new Pose3d(
-        new Translation3d(pose.xMeters(), pose.yMeters(), pose.zMeters()),
-        new Rotation3d(new Quaternion(pose.qw(), pose.qx(), pose.qy(), pose.qz())));
+    return Objects.requireNonNull(pose, "pose must not be null").toPose3d();
   }
 
   /**

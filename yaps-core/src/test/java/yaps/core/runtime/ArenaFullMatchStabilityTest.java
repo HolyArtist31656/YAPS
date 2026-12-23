@@ -18,6 +18,7 @@ import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
  * Compressed match with six robots and all 504 FUEL balls: ramming, reversals, Bump crossings, wall
  * hits and fast shots. A diverged solver makes {@code stepRobotPeriod} throw.
  */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class ArenaFullMatchStabilityTest {
 
   private static final int ROBOTS = 6;
