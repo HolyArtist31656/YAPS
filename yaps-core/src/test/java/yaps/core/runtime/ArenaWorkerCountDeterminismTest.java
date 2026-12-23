@@ -18,6 +18,7 @@ import yaps.core.nativebridge.NativePhysicsBridge;
 import yaps.core.nativebridge.RigidBodySnapshot;
 
 /** Verifies that the native worker thread count is configurable and does not change results. */
+@SuppressWarnings("deprecation") // Also covers the older names.
 final class ArenaWorkerCountDeterminismTest {
 
   private static final int STACK_COUNT = 12;

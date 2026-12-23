@@ -16,7 +16,7 @@ Immutable `record` that scales the mass and contact stiffness of each arena ball
 
 * **`GamePieceVariationSpec(double minMassScale, double maxMassScale, double minStiffnessScale, double maxStiffnessScale)`**: Uniform ranges, as multiples of the nominal ball.
 * **`none()`** (`GamePieceVariationSpec`): Every ball is nominal. This is the default.
-* **`rebuiltProductionAndAging()`** (`GamePieceVariationSpec`): 2026 FUEL from `0.203 kg` to `0.227 kg` (when the nominal mass is `0.2155 kg`) and `1.00` to `1.10` times the nominal stiffness.
+* **`foamBallProductionAndAging()`** (`GamePieceVariationSpec`): Spread measured on the 2026 FUEL ball, from `0.203 kg` to `0.227 kg` (when the nominal mass is `0.2155 kg`) and `1.00` to `1.10` times the nominal stiffness. The deprecated `rebuiltProductionAndAging()` returns the same.
 * **`isNone()`** (`boolean`): Returns `true` when every scale is exactly `1`.
 * **`sample(int count, long seed)`** (`List<Sample>`): Returns the `massScale()` and `stiffnessScale()` of each ball. The same seed always gives the same list.
 

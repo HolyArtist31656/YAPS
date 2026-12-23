@@ -19,11 +19,12 @@ import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
 import yaps.core.bus.DeterministicCanBus;
 import yaps.core.bus.SubstepSimulationScheduler;
 import yaps.core.config.RobotSimulationConfig;
-import yaps.core.config.SimulationWorldConfig;
 import yaps.core.electrical.LeadAcidBatteryModel;
+import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.FieldOrigin;
 import yaps.core.field.SeasonFieldRegistry;
 import yaps.core.nativebridge.NativePhysicsBridge;
+import yaps.core.nativebridge.PhysicsKernelConfig;
 import yaps.core.nativebridge.RobotPlacement;
 import yaps.core.scene.ArenaFieldSpec;
 import yaps.core.scene.RobotModel;
@@ -58,11 +59,16 @@ public final class YapsWorld implements AutoCloseable {
   private static final double ELECTRONICS_CURRENT_AMPS = 6.0;
 
   private static final double NOMINAL_BUS_VOLTS = 12.0;
+
+  /** Lowest height at which a game piece below a funnel still counts as scored. */
+  private static final double THROAT_FLOOR_METERS = 0.45;
+
+  private static final double THROAT_MARGIN_METERS = 0.12;
   private static final double DEFAULT_GAME_PIECE_RADIUS_METERS =
       ProjectileAerodynamicsPreset.FUEL_SPHERE.radiusMeters();
 
   private final RobotSimulationConfig config;
-  private final SeasonFieldProvider fieldProvider;
+  private final SeasonFieldManifest manifest;
   private final @Nullable NativePhysicsBridge nativeBridge;
   private final SubstepSimulationScheduler scheduler;
   private final DeterministicCanBus canBus;
@@ -110,9 +116,30 @@ public final class YapsWorld implements AutoCloseable {
    * @param maxX upper X edge in Blue-origin meters
    * @param maxY upper Y edge in Blue-origin meters
    * @param heightMeters box height above the carpet in meters
+   * @deprecated Use {@link SeasonFieldManifest.FieldObstacle}, which can also float above the
+   *     carpet.
    */
+  @Deprecated
   public record ArenaObstacle(
-      double minX, double minY, double maxX, double maxY, double heightMeters) {}
+      double minX, double minY, double maxX, double maxY, double heightMeters) {
+
+    /**
+     * Converts this box to the format that replaces it.
+     *
+     * @param name descriptive obstacle identifier
+     * @return the same box
+     * @throws IllegalArgumentException if a side of the box is not above zero
+     */
+    public SeasonFieldManifest.FieldObstacle toFieldObstacle(final String name) {
+      return SeasonFieldManifest.FieldObstacle.standingOnCarpet(
+          name,
+          0.5 * (minX + maxX),
+          0.5 * (minY + maxY),
+          0.5 * (maxX - minX),
+          0.5 * (maxY - minY),
+          heightMeters);
+    }
+  }
 
   // Indices of the native dynamic bodies, looked up by name once at load.
   private final int[] robotBody;
@@ -137,35 +164,21 @@ public final class YapsWorld implements AutoCloseable {
       flexRestQx = new double[0],
       flexRestQy = new double[0],
       flexRestQz = new double[0];
+  private final int perimeterWalls;
   private double maxPerimFlexM, maxFunnelFlexDeg;
   private boolean closed;
   private int arenaSubstepTick;
 
   private YapsWorld(
-      final RobotSimulationConfig config,
-      final SeasonFieldProvider fieldProvider,
+      final WorldSetup setup,
       final @Nullable NativePhysicsBridge nativeBridge,
-      final int robotCount) {
-    this(
-        config,
-        fieldProvider,
-        nativeBridge,
-        robotCount,
-        0,
-        DEFAULT_GAME_PIECE_RADIUS_METERS,
-        List.of(),
-        null);
-  }
-
-  private YapsWorld(
-      final RobotSimulationConfig config,
-      final SeasonFieldProvider fieldProvider,
-      final @Nullable NativePhysicsBridge nativeBridge,
-      final int robotCount,
-      final int gamePieceCount,
-      final double gamePieceRadiusMeters,
-      final List<ArenaFieldSpec.BumpRamp> ramps,
       final @Nullable RobotModel robotModel) {
+    this.config = setup.robot();
+    this.manifest = setup.manifest();
+    this.robotCount = setup.robotCount();
+    this.gamePieceCount = setup.gamePieceCount();
+    this.gamePieceRadiusMeters = setup.gamePieceRadiusMeters();
+    this.perimeterWalls = setup.perimeterWalls();
     List<String> bodies = nativeBridge != null ? nativeBridge.bodyNames() : List.of();
     Map<String, Integer> bodyIndexByName = new HashMap<>();
     for (int i = 0; i < bodies.size(); i++) {
@@ -187,7 +200,11 @@ public final class YapsWorld implements AutoCloseable {
     }
     int[] mechanismBody =
         robotModel != null ? findMechanismBodies(bodies, robotBody[0]) : new int[0];
-    this.flexPanelBody = findFlexPanelBodies(bodies, robotBody, gamePieceBody, mechanismBody);
+    // A field pack may bring bodies of its own. They come after the panels and are not reported.
+    this.flexPanelBody =
+        findOtherBodies(bodies, robotBody, gamePieceBody, mechanismBody)
+            .limit(perimeterWalls + setup.funnelPanels())
+            .toArray();
     this.componentBody =
         robotModel != null
             ? findComponentBodies(bodies, robotModel.componentBodyNames(), mechanismBody)
@@ -203,8 +220,6 @@ public final class YapsWorld implements AutoCloseable {
     this.motorCommandChanged = new boolean[actuators];
     this.originHeightMeters =
         robotModel != null ? robotModel.originHeightMeters() : BUILT_IN_ORIGIN_HEIGHT_METERS;
-    this.gamePieceCount = gamePieceCount;
-    this.gamePieceRadiusMeters = gamePieceRadiusMeters;
     this.gpActive = new boolean[gamePieceCount];
     this.gpX = new double[gamePieceCount];
     this.gpY = new double[gamePieceCount];
@@ -212,18 +227,13 @@ public final class YapsWorld implements AutoCloseable {
     this.gpVx = new double[gamePieceCount];
     this.gpVy = new double[gamePieceCount];
     this.gpVz = new double[gamePieceCount];
-    this.config = config;
-    this.robotCount = robotCount;
-    this.fieldProvider = fieldProvider;
     this.nativeBridge = nativeBridge;
     this.scheduler = new SubstepSimulationScheduler();
-    this.canBus =
-        new DeterministicCanBus(config.vendorProfile().defaultCanBus(), config.deterministicSeed());
+    this.canBus = new DeterministicCanBus(setup.canBus(), config.deterministicSeed());
     this.battery = new LeadAcidBatteryModel(config.batteryPack(), AMBIENT_TEMP_CELSIUS);
     this.imuModel = new BodyFrameImuModel(config.imuPreset(), config.deterministicSeed());
     this.aerodynamicsModel =
         new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FUEL_SPHERE);
-    SeasonFieldManifest manifest = fieldProvider.manifest();
     this.poseBridge =
         new AdvantageScopePoseBridge(manifest.fieldLengthMeters(), manifest.fieldWidthMeters());
     this.headlessYawInertia = ArenaMjcf.robotInertia(config.chassisMassKilograms(), false)[1];
@@ -233,6 +243,7 @@ public final class YapsWorld implements AutoCloseable {
         nativeBridge != null && robotModel != null
             ? DriveChassis.of(config, nativeBridge.massProperties(robotBody[0]), originHeightMeters)
             : DriveChassis.builtIn(config);
+    List<ArenaFieldConfig.FieldRamp> ramps = nativeBridge == null ? List.of() : setup.ramps();
     double[][] spawns = ArenaMjcf.spawnPositions(manifest);
     for (int i = 0; i < robotCount; i++) {
       this.robots[i] = new ChassisState();
@@ -344,58 +355,134 @@ public final class YapsWorld implements AutoCloseable {
     Objects.requireNonNull(config, "config must not be null");
     Objects.requireNonNull(nativeLibraryPath, "nativeLibraryPath must not be null");
     Objects.requireNonNull(robot, "robot must not be null");
-    SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
+    return openWithRobotModel(nativeLibraryPath, robotSetup(config, 1), robot);
+  }
+
+  /** Creates a world with a custom robot. */
+  static YapsWorld openWithRobotModel(
+      final Path nativeLibraryPath, final WorldSetup setup, final RobotModel robot) {
+    if (setup.field() != null) {
+      throw new IllegalArgumentException(
+          "A custom robot does not work on a field with bending walls, ramps or funnels yet, and"
+              + " season field '"
+              + setup.manifest().seasonIdentifier()
+              + "' has them");
+    }
+    RobotSimulationConfig config = setup.robot();
     NativePhysicsBridge bridge =
-        NativePhysicsBridge.open(nativeLibraryPath, robotWorldConfig(config));
+        NativePhysicsBridge.open(nativeLibraryPath, kernelConfig(setup, SUBSTEP_SECONDS));
     try {
       if (!bridge.isMujocoEnabled()) {
         throw new IllegalStateException("A custom robot needs a native library with MuJoCo");
       }
-      double[] spawn = ArenaMjcf.spawnPositions(provider.manifest())[0];
-      bridge.loadMjcfWithRobot(
-          robotArenaMjcf(config, provider.manifest(), 0),
-          robot,
+      double[] spawn = ArenaMjcf.spawnPositions(setup.manifest())[0];
+      RobotPlacement placement =
           new RobotPlacement(
               ROBOT_MODEL_PREFIX,
               spawn[0],
               spawn[1],
               robot.originHeightMeters(),
               0.5 * config.trackWidthMeters(),
-              config.wheelRadiusMeters()));
-      return new YapsWorld(
-          config, provider, bridge, 1, 0, DEFAULT_GAME_PIECE_RADIUS_METERS, List.of(), robot);
+              config.wheelRadiusMeters());
+      String arena = setup.mjcf(SUBSTEP_SECONDS, 0);
+      loadField(setup, () -> bridge.loadMjcfWithRobot(arena, robot, placement));
+      return new YapsWorld(setup, bridge, robot);
     } catch (RuntimeException ex) {
       bridge.close();
       throw ex;
     }
   }
 
-  /** Builds a field with walls and robots, but no game pieces. */
-  private static String robotArenaMjcf(
-      final RobotSimulationConfig config, final SeasonFieldManifest manifest, final int robots) {
-    return new ArenaMjcf(
-            manifest,
-            SUBSTEP_SECONDS,
-            config.chassisMassKilograms(),
-            config.centerOfMassHeightMeters(),
-            robots,
-            0,
-            DEFAULT_GAME_PIECE_RADIUS_METERS,
-            ProjectileAerodynamicsPreset.FUEL_SPHERE.massKilograms(),
-            List.of(),
-            null,
-            config.gamePieceVariation(),
-            config.deterministicSeed())
-        .build();
+  /** Creates a world with the built-in chassis. */
+  static YapsWorld open(final Path nativeLibraryPath, final WorldSetup setup) {
+    double stepSeconds = setup.gamePieceCount() > 0 ? ARENA_STEP_SECONDS : SUBSTEP_SECONDS;
+    NativePhysicsBridge bridge =
+        NativePhysicsBridge.open(nativeLibraryPath, kernelConfig(setup, stepSeconds));
+    try {
+      String arena = setup.mjcf(stepSeconds, setup.robotCount());
+      loadField(setup, () -> bridge.loadMjcf(arena));
+      return new YapsWorld(setup, bridge, null);
+    } catch (RuntimeException ex) {
+      bridge.close();
+      throw ex;
+    }
   }
 
-  private static SimulationWorldConfig robotWorldConfig(final RobotSimulationConfig config) {
-    return new SimulationWorldConfig(
-        SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
-        SUBSTEP_SECONDS,
-        config.deterministicSeed(),
-        64,
-        32);
+  /** Creates a world without MuJoCo. */
+  static YapsWorld openHeadless(final WorldSetup setup) {
+    return new YapsWorld(setup, null, null);
+  }
+
+  /**
+   * Loads a model and names the field pack if its MJCF fragment may be the reason for a failure.
+   */
+  private static void loadField(final WorldSetup setup, final Runnable load) {
+    try {
+      load.run();
+    } catch (IllegalStateException ex) {
+      if (setup.fieldFragment().isEmpty()) {
+        throw ex;
+      }
+      throw new IllegalStateException(
+          "Could not load season field '"
+              + setup.manifest().seasonIdentifier()
+              + "'. Check its mjcfFieldFragment(): it may only hold elements that MuJoCo allows"
+              + " inside <worldbody>, without a wrapper around them, and its names must be unique. "
+              + ex.getMessage(),
+          ex);
+    }
+  }
+
+  private static PhysicsKernelConfig kernelConfig(
+      final WorldSetup setup, final double stepSeconds) {
+    return new PhysicsKernelConfig()
+        .withSubstepSeconds(stepSeconds)
+        .withDeterministicSeed(setup.robot().deterministicSeed())
+        .withMaxBodies(setup.maxBodies())
+        .withMaxActuators(32);
+  }
+
+  /** Reads the field pack that the robot configuration names, for a world without game pieces. */
+  private static WorldSetup robotSetup(final RobotSimulationConfig config, final int robotCount) {
+    return arenaSetup(
+        config,
+        robotCount,
+        0,
+        DEFAULT_GAME_PIECE_RADIUS_METERS,
+        ProjectileAerodynamicsPreset.FUEL_SPHERE.massKilograms(),
+        List.of(),
+        null);
+  }
+
+  private static WorldSetup arenaSetup(
+      final RobotSimulationConfig config,
+      final int robotCount,
+      final int gamePieceCount,
+      final double gamePieceRadiusMeters,
+      final double gamePieceMassKilograms,
+      final List<ArenaObstacle> obstacles,
+      final @Nullable ArenaFieldSpec fieldSpec) {
+    validateRobotCount(robotCount);
+    SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
+    SeasonFieldManifest manifest = provider.manifest();
+    return WorldSetup.of(
+        config,
+        config.vendorProfile().defaultCanBus(),
+        provider,
+        toFieldObstacles(obstacles),
+        fieldSpec == null
+            ? null
+            : fieldSpec.toFieldConfig(manifest.fieldLengthMeters(), manifest.fieldWidthMeters()),
+        robotCount,
+        gamePieceCount,
+        gamePieceRadiusMeters,
+        gamePieceMassKilograms);
+  }
+
+  static List<SeasonFieldManifest.FieldObstacle> toFieldObstacles(final List<ArenaObstacle> boxes) {
+    return IntStream.range(0, boxes.size())
+        .mapToObj(i -> boxes.get(i).toFieldObstacle("obstacle_" + i))
+        .toList();
   }
 
   /**
@@ -412,17 +499,7 @@ public final class YapsWorld implements AutoCloseable {
       final RobotSimulationConfig config, final Path nativeLibraryPath, final int robotCount) {
     Objects.requireNonNull(config, "config must not be null");
     Objects.requireNonNull(nativeLibraryPath, "nativeLibraryPath must not be null");
-    validateRobotCount(robotCount);
-    SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
-    NativePhysicsBridge bridge =
-        NativePhysicsBridge.open(nativeLibraryPath, robotWorldConfig(config));
-    try {
-      bridge.loadMjcf(robotArenaMjcf(config, provider.manifest(), robotCount));
-      return new YapsWorld(config, provider, bridge, robotCount);
-    } catch (RuntimeException ex) {
-      bridge.close();
-      throw ex;
-    }
+    return open(nativeLibraryPath, robotSetup(config, robotCount));
   }
 
   /**
@@ -445,9 +522,7 @@ public final class YapsWorld implements AutoCloseable {
   public static YapsWorld createHeadlessMultiRobot(
       final RobotSimulationConfig config, final int robotCount) {
     Objects.requireNonNull(config, "config must not be null");
-    validateRobotCount(robotCount);
-    SeasonFieldProvider provider = resolveFieldProvider(config.seasonFieldIdentifier());
-    return new YapsWorld(config, provider, null, robotCount);
+    return openHeadless(robotSetup(config, robotCount));
   }
 
   /**
@@ -823,7 +898,7 @@ public final class YapsWorld implements AutoCloseable {
    * @return immutable season field manifest
    */
   public SeasonFieldManifest fieldManifest() {
-    return fieldProvider.manifest();
+    return manifest;
   }
 
   /**
@@ -909,7 +984,7 @@ public final class YapsWorld implements AutoCloseable {
                 b.quaternionX(),
                 b.quaternionY(),
                 b.quaternionZ()));
-        if (k < 4)
+        if (k < perimeterWalls)
           mp =
               Math.max(
                   mp,
@@ -1185,8 +1260,8 @@ public final class YapsWorld implements AutoCloseable {
     return name.startsWith(ROBOT_MODEL_PREFIX) ? name.substring(ROBOT_MODEL_PREFIX.length()) : name;
   }
 
-  /** The panels are all bodies that belong neither to a robot nor to a game piece. */
-  private static int[] findFlexPanelBodies(
+  /** Returns all bodies that belong neither to a robot nor to a game piece. */
+  private static IntStream findOtherBodies(
       final List<String> bodies,
       final int[] robots,
       final int[] gamePieces,
@@ -1199,7 +1274,7 @@ public final class YapsWorld implements AutoCloseable {
         }
       }
     }
-    return IntStream.range(0, bodies.size()).filter(i -> !other[i]).toArray();
+    return IntStream.range(0, bodies.size()).filter(i -> !other[i]);
   }
 
   private static void indexRobotNames(
@@ -1254,7 +1329,7 @@ public final class YapsWorld implements AutoCloseable {
    * @param gamePieceCount number of game pieces in the pool, all parked off the field at first
    * @param gamePieceRadiusMeters radius of each spherical game piece in meters
    * @param gamePieceMassKilograms nominal mass of each game piece in kilograms
-   * @param obstacles static boxes on the field, or null for none
+   * @param obstacles static boxes in addition to those of the season field, or null for none
    * @return live arena world
    */
   public static YapsWorld createArena(
@@ -1287,8 +1362,8 @@ public final class YapsWorld implements AutoCloseable {
    * @param gamePieceCount number of game pieces in the pool, all parked off the field at first
    * @param gamePieceRadiusMeters radius of each spherical game piece in meters
    * @param gamePieceMassKilograms nominal mass of each game piece in kilograms
-   * @param obstacles static boxes on the field, or null for none
-   * @param fieldSpec compliant field structures, or null for four rigid walls
+   * @param obstacles static boxes in addition to those of the season field, or null for none
+   * @param fieldSpec compliant field structures, or null for those of the season field
    * @return live arena world
    */
   public static YapsWorld createArena(
@@ -1300,46 +1375,16 @@ public final class YapsWorld implements AutoCloseable {
       final double gamePieceMassKilograms,
       final List<ArenaObstacle> obstacles,
       final @Nullable ArenaFieldSpec fieldSpec) {
-    validateRobotCount(robotCount);
-    var provider = resolveFieldProvider(config.seasonFieldIdentifier());
-    double stepSeconds = gamePieceCount > 0 ? ARENA_STEP_SECONDS : SUBSTEP_SECONDS;
-    var nativeConfig =
-        new SimulationWorldConfig(
-            SimulationWorldConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
-            stepSeconds,
-            config.deterministicSeed(),
-            Math.max(64, robotCount + gamePieceCount + 48),
-            32);
-    var bridge = NativePhysicsBridge.open(nativeLibraryPath, nativeConfig);
-    try {
-      bridge.loadMjcf(
-          new ArenaMjcf(
-                  provider.manifest(),
-                  stepSeconds,
-                  config.chassisMassKilograms(),
-                  config.centerOfMassHeightMeters(),
-                  robotCount,
-                  gamePieceCount,
-                  gamePieceRadiusMeters,
-                  gamePieceMassKilograms,
-                  obstacles == null ? List.of() : obstacles,
-                  fieldSpec,
-                  config.gamePieceVariation(),
-                  config.deterministicSeed())
-              .build());
-      return new YapsWorld(
-          config,
-          provider,
-          bridge,
-          robotCount,
-          gamePieceCount,
-          gamePieceRadiusMeters,
-          fieldSpec == null ? List.of() : fieldSpec.ramps(),
-          null);
-    } catch (RuntimeException ex) {
-      bridge.close();
-      throw ex;
-    }
+    return open(
+        nativeLibraryPath,
+        arenaSetup(
+            config,
+            robotCount,
+            gamePieceCount,
+            gamePieceRadiusMeters,
+            gamePieceMassKilograms,
+            obstacles == null ? List.of() : obstacles,
+            fieldSpec));
   }
 
   /**
@@ -1356,16 +1401,15 @@ public final class YapsWorld implements AutoCloseable {
       final int robotCount,
       final int gamePieceCount,
       final double gamePieceRadiusMeters) {
-    validateRobotCount(robotCount);
-    return new YapsWorld(
-        config,
-        resolveFieldProvider(config.seasonFieldIdentifier()),
-        null,
-        robotCount,
-        gamePieceCount,
-        gamePieceRadiusMeters,
-        List.of(),
-        null);
+    return openHeadless(
+        arenaSetup(
+            config,
+            robotCount,
+            gamePieceCount,
+            gamePieceRadiusMeters,
+            ProjectileAerodynamicsPreset.FUEL_SPHERE.massKilograms(),
+            List.of(),
+            null));
   }
 
   /**
@@ -1569,7 +1613,7 @@ public final class YapsWorld implements AutoCloseable {
       final List<ArenaFieldSpec.HubFunnel> funnels, final List<String> outAlliances) {
     int count = 0;
     for (int i = 0; i < gamePieceCount; i++) {
-      ArenaFieldSpec.HubFunnel funnel = funnels == null ? null : capturingFunnel(i, funnels);
+      ArenaFieldSpec.HubFunnel funnel = funnels == null ? null : capturingHub(i, funnels);
       if (funnel != null) {
         parkGamePiece(i);
         outAlliances.add(funnel.alliance());
@@ -1582,26 +1626,57 @@ public final class YapsWorld implements AutoCloseable {
     return count;
   }
 
-  /** Returns the funnel whose throat an active game piece is in, or null. */
-  ArenaFieldSpec.@Nullable HubFunnel capturingFunnel(
+  private ArenaFieldSpec.@Nullable HubFunnel capturingHub(
       final int index, final List<ArenaFieldSpec.HubFunnel> funnels) {
-    if (!gpActive[index]) {
-      return null;
-    }
     for (ArenaFieldSpec.HubFunnel funnel : funnels) {
-      if (gpZ[index] >= 0.45
-          && gpZ[index] <= funnel.throatHeightM() + 0.12
-          && Math.hypot(gpX[index] - funnel.xCenter(), gpY[index] - funnel.yCenter())
-              <= funnel.throatRadiusM() + 0.10) {
+      if (isInThroat(
+          index,
+          funnel.xCenter(),
+          funnel.yCenter(),
+          THROAT_FLOOR_METERS,
+          funnel.throatHeightM(),
+          funnel.throatRadiusM())) {
         return funnel;
       }
     }
     return null;
   }
 
+  /** Returns the funnel whose throat an active game piece is in, or null. */
+  ArenaFieldConfig.@Nullable ScoringFunnel capturingFunnel(
+      final int index, final List<ArenaFieldConfig.ScoringFunnel> funnels) {
+    for (ArenaFieldConfig.ScoringFunnel funnel : funnels) {
+      // A low funnel needs a lower limit, or a piece falls past it between two robot periods.
+      double lowest =
+          Math.min(THROAT_FLOOR_METERS, funnel.throatHeightMeters() - THROAT_MARGIN_METERS);
+      if (isInThroat(
+          index,
+          funnel.centerXMeters(),
+          funnel.centerYMeters(),
+          lowest,
+          funnel.throatHeightMeters(),
+          funnel.throatRadiusMeters())) {
+        return funnel;
+      }
+    }
+    return null;
+  }
+
+  private boolean isInThroat(
+      final int index,
+      final double centerX,
+      final double centerY,
+      final double lowest,
+      final double throatHeight,
+      final double throatRadius) {
+    return gpActive[index]
+        && gpZ[index] >= lowest
+        && gpZ[index] <= throatHeight + 0.12
+        && Math.hypot(gpX[index] - centerX, gpY[index] - centerY) <= throatRadius + 0.10;
+  }
+
   /** Returns whether an active game piece is more than 0.25 m outside the field rectangle. */
   boolean isOutOfBounds(final int index) {
-    SeasonFieldManifest manifest = fieldProvider.manifest();
     return gpActive[index]
         && (gpX[index] < -0.25
             || gpX[index] > manifest.fieldLengthMeters() + 0.25

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
  * Verification tests for FRC swerve tire-carpet friction models, steering scrub torque, 3D CG
  * normal-load weight transfer, and wheel-slip odometry decoupling.
  */
+@SuppressWarnings("deprecation") // Also covers the older names.
 public final class SwerveTirePhysicsTest {
 
   private static final double GRAVITY = 9.80665;

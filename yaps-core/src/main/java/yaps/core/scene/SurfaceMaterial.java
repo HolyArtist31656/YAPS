@@ -16,7 +16,7 @@ import java.util.Objects;
  * <p>For the field surfaces, the time constant and damping ratio describe how a {@code FUEL} ball
  * responds when it hits that surface, tuned in MuJoCo 4.1.0 at the 2 ms arena step. The flex of
  * walls, funnel panels and nets is not part of the contact. It belongs to the sprung joints of
- * {@link ArenaFieldSpec}.
+ * {@code ArenaFieldConfig}.
  *
  * @param name descriptive material identifier
  * @param slidingFriction Coulomb sliding friction coefficient

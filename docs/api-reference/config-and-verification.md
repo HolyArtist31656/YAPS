@@ -1,6 +1,6 @@
 # Config and verification
 
-Robot simulation configuration in `yaps.core.config` and replay, parity, and SysId calibration tools in `yaps.core.verification`.
+Robot simulation configuration in `yaps.core.config` and tools in `yaps.core.verification` that check repeatability, fit feedforward gains and compare the simulation with your robot.
 
 ## `yaps.core.config.RobotSimulationConfig`
 
@@ -19,7 +19,7 @@ Immutable `record` created via `RobotSimulationConfig.builder()`.
 
 ### Builder methods
 
-* **`withSeasonField(String fieldIdentifier)`** (`Builder`): Selects a `ServiceLoader` field pack by identifier.
+* **`withSeasonField(String fieldIdentifier)`** (`Builder`): Selects a `ServiceLoader` field pack by identifier, with its obstacles. In new code, use [`SimWorldConfig.withSeasonField(...)`](sim-world.md#simworldconfig).
 * **`withYassSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`** (`Builder`): Configures YASS swerve defaults on standard CAN.
 * **`withPhoenixSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`** (`Builder`): Configures Phoenix 6 swerve defaults on CAN FD.
 * **`withRevSwerve(SwerveWheelPreset wheel, double massKg, double trackMeters)`** (`Builder`): Configures REV SPARK swerve defaults.
@@ -36,22 +36,41 @@ Immutable `record` created via `RobotSimulationConfig.builder()`.
 * **`withHardwareAdapter(HardwareSimulationAdapter adapter)`** (`Builder`): Registers a vendor hardware simulation adapter. The first four drive the front left, front right, back left and back right modules, in that order. `YapsWorld` reads their voltage at 1 kHz and publishes rotor state to them at 250 Hz.
 * **`build()`** (`RobotSimulationConfig`): Validates all limits and returns the immutable configuration.
 
-## `yaps.core.verification.WpilogSysIdCalibrator`
+### Vendor profiles
 
-Ordinary-least-squares (OLS) feedforward fitter extracting `V = kS * sign(v) + kV * v + kA * a` gains from a list of voltage and velocity samples, using central-difference acceleration. It does not read `.wpilog` files, so export the samples from your log first.
+**Deprecated.** `DrivetrainVendorProfile` only selected the CAN bus. Use [`RobotSimConfig.withCanBus(...)`](sim-world.md#robotsimconfig) instead.
 
-* **`SysIdSample(double timestampSeconds, double voltageVolts, double velocityRadPerSec)`**: Single logged sample point.
-* **`fitFeedforward(List<SysIdSample> samples)`** (`SysIdCalibrationResult`): Fits the gains to at least 5 samples in time order.
-* **`SysIdCalibrationResult(double kSVolts, double kVVoltsPerUnitVel, double kAVoltsPerUnitAccel, double rmseVolts, double rSquared, int sampleCount)`**: Fitted gains and goodness-of-fit diagnostics.
+## `yaps.core.verification.SysIdFeedforwardFitter`
 
-## `yaps.core.verification.MatchReplayVerifier`
+Finds the feedforward gains in `V = kS * sign(v) + kV * v + kA * a` with a least-squares fit. It does not read `.wpilog` files, so export the samples from your log first.
 
-Checks that the electrical and IMU models give the same result every run. It feeds a fixed sine duty-cycle profile to one motor model, loads the battery with four times that current, samples the seeded IMU, and hashes the outputs with SHA-256. It does not step a `YapsWorld`, so robot motion, contacts and game pieces are not covered.
+* **`Sample(double timestampSeconds, double voltageVolts, double velocityUnitsPerSecond)`**: One measurement. The velocity may be in rad/s, m/s or another unit, and the gains then use the same one.
+* **`fitFeedforward(List<Sample> samples)`** (`FeedforwardFit`): Fits the gains to at least 5 samples in time order.
+* **`FeedforwardFit`**: `kSVolts()`, `kVVoltsPerUnitVelocity()`, `kAVoltsPerUnitAcceleration()`, `rmseVolts()`, `rSquared()` and `sampleCount()`.
 
-* **`runDeterministicMatch(RobotSimulationConfig config, double durationSeconds)`**: Returns `ReplayVerificationResult` with tick count, final battery voltage, final motor temperature, and 64-character SHA-256 digest. Battery pack, motor, IMU preset and seed come from `config`. The current limits are fixed at `80 A` stator and `60 A` supply.
+`WpilogSysIdCalibrator` is the deprecated name of this class.
+
+## `yaps.core.verification.ElectricalDeterminismCheck`
+
+Checks that the battery, motor and IMU models give the same numbers on every run. It feeds a fixed sine duty cycle to one motor model and loads the battery with four times that current. It does not create a `SimWorld`, so robot motion, contacts and game pieces are not checked.
+
+* **`runDutyCycleProfile(RobotSimConfig config, Time duration)`** (`DutyCycleProfileResult`): Uses the battery, motor, current limits, IMU and seed of the robot.
+* **`DutyCycleProfileResult`**: `stepCount()`, `finalBatteryVoltageVolts()`, `finalMotorTemperatureCelsius()`, and `digest()`, a 64-character SHA-256 hash of all values on the way.
+
+`MatchReplayVerifier.runDeterministicMatch(config, durationSeconds)` is the deprecated version. It always uses `80 A` stator and `60 A` supply, so hashes that you stored stay valid.
 
 ## `yaps.core.verification.TelemetryParityEvaluator`
 
 Compares simulated telemetry arrays against logged hardware traces.
 
 * **`evaluate(double[] simulated, double[] hardware, double maxAllowedRmse, double maxAllowedPeakError)`**: Returns `ParityReport` with `rmse()`, `maxAbsError()`, `meanBias()`, and `withinTolerance()`.
+
+## `yaps.core.nativebridge.PhysicsKernelConfig`
+
+Settings of the native kernel, for code that loads its own MJCF with `NativePhysicsBridge.open(Path, PhysicsKernelConfig)`. `SimWorld` chooses them itself.
+
+* **`new PhysicsKernelConfig()`**: Earth gravity, `1 ms` steps, room for `256` bodies and `128` actuators, and automatic threads.
+* **`withSubstepSeconds(double)`** / **`withGravityMetersPerSecondSquared(double)`**: Physics step and gravity.
+* **`withMaxBodies(int)`** / **`withMaxActuators(int)`** / **`withWorkerThreads(int)`** / **`withDeterministicSeed(long)`**: Memory, threads and seed.
+
+Each method returns a changed copy, so use the returned object. `SimulationWorldConfig` is the deprecated version.

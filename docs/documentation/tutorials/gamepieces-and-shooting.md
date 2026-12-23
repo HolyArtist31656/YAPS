@@ -42,7 +42,7 @@ Real FUEL is not uniform. The [2026 Scoring Element Whitepaper](https://communit
 RobotSimulationConfig config =
     RobotSimulationConfig.builder()
         .withDeterministicSeed(2026L)
-        .withGamePieceVariation(GamePieceVariationSpec.rebuiltProductionAndAging())
+        .withGamePieceVariation(GamePieceVariationSpec.foamBallProductionAndAging())
         .build();
 ```
 

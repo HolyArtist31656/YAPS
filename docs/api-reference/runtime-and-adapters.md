@@ -74,7 +74,7 @@ The world adds four massless, frictionless wheel spheres at the corners of a `tr
 
 ### Arena game pieces and compliant field queries
 
-* **`YapsWorld.ArenaObstacle(double minX, double minY, double maxX, double maxY, double heightMeters)`**: Axis-aligned static box obstacle in Blue-origin meters.
+* **`YapsWorld.ArenaObstacle(double minX, double minY, double maxX, double maxY, double heightMeters)`**: Axis-aligned static box obstacle in Blue-origin meters. Deprecated, use [`FieldObstacle`](sensors-and-field-spi.md). `toFieldObstacle(name)` converts one.
 * **`setGamePiecePose(int index, double x, double y, double z, boolean zeroVelocity)`** (`void`): Places game piece `index` onto the field.
 * **`launchGamePiece(int index, double x, double y, double z, double vx, double vy, double vz)`** (`void`): Spawns and launches game piece `index` with 3D world velocity (`m/s`) and no spin.
 * **`launchGamePiece(int index, double x, double y, double z, double vx, double vy, double vz, double wx, double wy, double wz)`** (`void`): Same launch with world-frame spin (`rad/s`). Backspin on a shot toward `+X` is a negative `wy`.

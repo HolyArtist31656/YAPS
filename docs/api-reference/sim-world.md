@@ -22,7 +22,6 @@ import yaps.core.config.RobotSimConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.runtime.SimWorld;
 import yaps.core.runtime.SimWorldConfig;
-import yaps.core.scene.ArenaFieldSpec;
 import yaps.core.telemetry.TelemetryVerbosity;
 
 public final class DriveSimulation implements AutoCloseable {
@@ -33,8 +32,8 @@ public final class DriveSimulation implements AutoCloseable {
                       .withMass(Kilograms.of(56.0))
                       .withTrackWidth(Meters.of(0.60))
                       .withWheel(SwerveWheelPreset.BILLET_BLUE_NITRILE))
+              .withSeasonField("rebuilt")
               .withGamePieceCount(24)
-              .withField(ArenaFieldSpec.rebuilt2026Default(16.54, 8.07))
               .withTelemetry("YAPS", TelemetryVerbosity.MID));
 
   /** Call this every 20 ms from simulationPeriodic(). */
@@ -67,14 +66,13 @@ Describes your robot. Every option has a default, and there is no `build()`. A w
 * **`withBrownoutVoltage(Voltage)`**: Battery voltage at which the drive output reaches zero. Default `6.8 V`.
 * **`withBattery(LeadAcidBatteryPreset)`**: Default `COMPETITION`.
 * **`withImu(BodyFrameImuPreset)`**: Default `PIGEON_TWO`.
+* **`withCanBus(CanBusProfile)`**: Timing of the bus that `SimWorld.getCanBus()` returns. It does not delay your motors or sensors. Default `CAN_CLASSIC`.
 * **`withDriveAdapters(frontLeft, frontRight, backLeft, backRight)`**: Connects four [`MotorSimAdapter`](#motorsimadapter) objects to the drive motors. The world then updates their encoders 250 times per second.
-* **`withRobotModel(RobotModel)`**: Replaces the box chassis with a robot from your own MJCF file. See [Custom robots](runtime-and-adapters.md#custom-robots). It needs MuJoCo and a world with one robot, no game pieces and no field.
+* **`withRobotModel(RobotModel)`**: Replaces the box chassis with a robot from your own MJCF file. See [Custom robots](runtime-and-adapters.md#custom-robots). It needs MuJoCo and a world with one robot, no game pieces, and no bending walls, ramps or funnels. Obstacles are fine.
 * **`withGamePieceVariation(GamePieceVariationSpec)`**: Gives each game piece its own mass and stiffness. Default: all the same.
 * **`withSeed(long)`**: Seed for all random numbers. The same seed gives the same simulation. Default `2026`.
 
 A value that makes no sense throws a `RobotSimConfigurationException`. Its message names the method to fix.
-
-Three builder options have no counterpart here yet: `withSeasonField(...)`, `withPhoenixSwerve(...)` and `withRevSwerve(...)`. Use `RobotSimulationConfig` if you need another season field pack.
 
 ## SimWorldConfig
 
@@ -82,9 +80,11 @@ Describes everything around your robot. Create it with `new SimWorldConfig(robot
 
 * **`withRobotCount(int)`**: `1` to `6` robots. Robot `0` is yours. Default `1`.
 * **`withGamePieceCount(int)`**: Number of game pieces. All of them start off the field. Default `0`.
-* **`withGamePieceRadius(Distance)`** / **`withGamePieceMass(Mass)`**: Default: a 2026 FUEL ball.
-* **`withField(ArenaFieldSpec)`**: Walls, ramps and scoring funnels. Default: rigid walls only.
-* **`withObstacles(List<ArenaObstacle>)`**: Extra boxes that do not move.
+* **`withGamePieceRadius(Distance)`** / **`withGamePieceMass(Mass)`**: Default: the game piece of the season field, or else a 2026 FUEL ball.
+* **`withSeasonField(String)`**: Selects an installed field pack by name. `"rebuilt"` is the 2026 field with everything on it. Default: open carpet, `16.54 m` by `8.21 m`, with four rigid walls.
+* **`withSeasonField(SeasonFieldProvider)`**: Uses a [field pack](../documentation/how-to/kickoff-field-pack.md) object of your own.
+* **`withField(ArenaFieldConfig)`**: [Bending walls, ramps, funnels and nets](scene-and-compliant-arena.md). They replace those of the season field.
+* **`withObstacles(FieldObstacle...)`**: Extra boxes that do not move, in addition to those of the season field.
 * **`withNativeRequired(boolean)`**: `true` throws an `IllegalStateException` when MuJoCo is missing. Use it in tests that rely on collisions. Default `false`.
 * **`withHeadless(boolean)`**: `true` runs without MuJoCo on purpose. Default `false`.
 * **`withTelemetry(String tableName, TelemetryVerbosity)`**: Publishes to NetworkTables. Default: off.
@@ -112,6 +112,8 @@ If you see this warning in a robot project, start with **WPILib: Simulate Robot 
 * **`getGamePieces()`**: The [game pieces](#simgamepieces).
 * **`getSnapshot()`**: Battery, current, motor temperature, IMU and contacts as one [`YapsWorldSnapshot`](runtime-and-adapters.md).
 * **`getBatteryVoltage()`** / **`isBrownedOut()`** / **`getSimulationTime()`** / **`isNativePhysicsActive()`**: Single values.
+* **`getFieldManifest()`**: Size, carpet and obstacles of the season field.
+* **`getCanBus()`**: A [CAN bus model](drivetrain-and-electrical.md) that carries only the frames you send through it.
 * **`getFieldPanelPoses(FieldOrigin)`** / **`getMaxPerimeterFlex()`** / **`getMaxFunnelFlex()`**: How far the field bends.
 * **`launchProjectile(...)`** / **`getProjectilePoses(FieldOrigin)`**: Balls that only fly and touch nothing. They also work headless.
 
@@ -182,6 +184,8 @@ world.updateTelemetry();
 Position and velocity are those of the rotor, before the gearbox.
 
 ## Moving from the older classes
+
+The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATION.md) shows code before and after. In short:
 
 * **`RobotSimulationConfig.builder()`**: `new RobotSimConfig()`. The wheel now sets its radius for you.
 * **`YapsWorld.create(...)`**, **`createArena(...)`**, **`createHeadless(...)`**: `new SimWorld(...)`.

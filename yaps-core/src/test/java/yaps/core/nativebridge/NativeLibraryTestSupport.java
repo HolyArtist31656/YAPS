@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assumptions;
 import yaps.core.config.SimulationWorldConfig;
 
 /** Locates the {@code yaps_native} shared library for tests. */
+@SuppressWarnings("deprecation") // Also covers the older names.
 public final class NativeLibraryTestSupport {
 
   private static final Path BUILD_DIR = Path.of("../yaps-native/build");

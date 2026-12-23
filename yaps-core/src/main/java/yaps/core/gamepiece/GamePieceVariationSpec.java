@@ -56,7 +56,7 @@ public record GamePieceVariationSpec(
   }
 
   /**
-   * Returns production spread and storage aging of the 2026 REBUILT {@code FUEL} ball.
+   * Returns production spread and storage aging of foam balls, measured on the 2026 FUEL ball.
    *
    * <p>For a nominal {@link ProjectileAerodynamicsPreset#FUEL_SPHERE} mass, balls weigh 0.203 kg
    * (FuelSim) to 0.227 kg (maple-sim). In the <a
@@ -68,11 +68,23 @@ public record GamePieceVariationSpec(
    * had stiffened by at least 10 percent after months in storage, and its Figure 10 shows larger
    * shifts for most of them. For a field of old balls, use a specification with a higher range.
    *
-   * @return FUEL production and aging variation
+   * @return production and aging variation
    */
-  public static GamePieceVariationSpec rebuiltProductionAndAging() {
+  public static GamePieceVariationSpec foamBallProductionAndAging() {
     double nominal = ProjectileAerodynamicsPreset.FUEL_SPHERE.massKilograms();
     return new GamePieceVariationSpec(0.203 / nominal, 0.227 / nominal, 1.00, 1.10);
+  }
+
+  /**
+   * Returns the same as {@link #foamBallProductionAndAging()}.
+   *
+   * @return production and aging variation
+   * @deprecated Use {@link #foamBallProductionAndAging()}.
+   */
+  @Deprecated
+  @SuppressWarnings("InlineMeSuggester") // @InlineMe would add a dependency.
+  public static GamePieceVariationSpec rebuiltProductionAndAging() {
+    return foamBallProductionAndAging();
   }
 
   /**

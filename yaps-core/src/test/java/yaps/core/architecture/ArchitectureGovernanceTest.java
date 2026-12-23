@@ -4,6 +4,7 @@
 package yaps.core.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -17,6 +18,9 @@ import com.tngtech.archunit.lang.ArchRule;
  */
 @AnalyzeClasses(packages = "yaps", importOptions = ImportOption.DoNotIncludeTests.class)
 public final class ArchitectureGovernanceTest {
+
+  /** Matches "Rebuilt" in any case and every year from 2020 to 2029. */
+  private static final String SEASON_NAME = "(?i).*(rebuilt|202[0-9]).*";
 
   private ArchitectureGovernanceTest() {}
 
@@ -36,6 +40,36 @@ public final class ArchitectureGovernanceTest {
           .should()
           .dependOnClassesThat()
           .resideInAPackage("yaps.fieldpack..");
+
+  /** A name of one season would be wrong again after the next kickoff. */
+  @ArchTest
+  static final ArchRule CORE_PUBLIC_TYPES_MUST_NOT_NAME_A_SEASON =
+      classes()
+          .that()
+          .resideInAPackage("yaps.core..")
+          .and()
+          .arePublic()
+          .and()
+          .areNotAnnotatedWith(Deprecated.class)
+          .should()
+          .haveNameNotMatching(SEASON_NAME);
+
+  /** The same for methods, except in types that are deprecated as a whole. */
+  @ArchTest
+  static final ArchRule CORE_PUBLIC_METHODS_MUST_NOT_NAME_A_SEASON =
+      methods()
+          .that()
+          .areDeclaredInClassesThat()
+          .resideInAPackage("yaps.core..")
+          .and()
+          .areDeclaredInClassesThat()
+          .areNotAnnotatedWith(Deprecated.class)
+          .and()
+          .arePublic()
+          .and()
+          .areNotAnnotatedWith(Deprecated.class)
+          .should()
+          .haveNameNotMatching(SEASON_NAME);
 
   /** The SPI must stay usable without WPILib, so it only knows the JDK and the null annotations. */
   @ArchTest

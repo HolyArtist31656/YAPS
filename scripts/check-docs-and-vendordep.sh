@@ -44,6 +44,7 @@ search() {
 
 {
   echo README.md
+  echo MIGRATION.md
   find docs -type f -name '*.md' | sort
 } >"$work/markdown"
 find yaps-*/src -type f -name '*.java' | sort >"$work/java"

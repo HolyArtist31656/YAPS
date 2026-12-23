@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
+import yaps.core.field.ArenaFieldConfig;
 import yaps.core.gamepiece.GamePieceVariationSpec;
-import yaps.core.scene.ArenaFieldSpec;
 import yaps.core.scene.FieldMaterialPreset;
 import yaps.core.scene.SurfaceMaterial;
 import yaps.spi.SeasonFieldManifest;
@@ -19,8 +19,8 @@ import yaps.spi.SeasonFieldManifest;
  * <p>Every arena shares the same air, carpet and game pieces. A field specification adds compliant
  * structures and gives the robots wheel contacts, so that they can climb ramps.
  *
- * <p>Bodies are written in the order {@link YapsWorld} indexes them: robots, game pieces, then
- * flexing field panels.
+ * <p>Bodies are written in the order {@link YapsWorld} indexes them: robots, game pieces, flexing
+ * field panels, then bodies of the field pack.
  *
  * @param manifest season field dimensions and carpet friction
  * @param stepSeconds physics timestep
@@ -31,11 +31,11 @@ import yaps.spi.SeasonFieldManifest;
  * @param gamePieceRadiusMeters game piece radius
  * @param gamePieceMassKilograms nominal game piece mass
  * @param obstacles static boxes
- * @param fieldSpec compliant field, or null for four rigid walls
+ * @param field bending walls, ramps and funnels, or null for four rigid walls
+ * @param fieldFragment more MJCF elements for the world body, or an empty string
  * @param variation ball-to-ball variation
  * @param seed seed of the variation
  */
-@SuppressWarnings("deprecation") // ArenaObstacle is nested in YapsWorld.
 record ArenaMjcf(
     SeasonFieldManifest manifest,
     double stepSeconds,
@@ -45,8 +45,9 @@ record ArenaMjcf(
     int gamePieceCount,
     double gamePieceRadiusMeters,
     double gamePieceMassKilograms,
-    List<YapsWorld.ArenaObstacle> obstacles,
-    @Nullable ArenaFieldSpec fieldSpec,
+    List<SeasonFieldManifest.FieldObstacle> obstacles,
+    @Nullable ArenaFieldConfig field,
+    String fieldFragment,
     GamePieceVariationSpec variation,
     long seed) {
 
@@ -193,7 +194,7 @@ record ArenaMjcf(
             AIR.airDensityKgPerCubicMeter(),
             AIR.dynamicViscosityPascalSeconds()));
     appendCarpet(xml);
-    if (fieldSpec == null || fieldSpec.perimeter() == null) {
+    if (field == null || field.perimeter() == null) {
       appendRigidWalls(xml);
     }
     appendRobots(xml);
@@ -202,10 +203,10 @@ record ArenaMjcf(
     if (gamePieceCount > 0) {
       appendGamePieces(xml, samples);
     }
-    if (fieldSpec != null) {
-      ArenaFieldSpec.appendMjcfElements(
-          xml, fieldSpec, manifest.fieldLengthMeters(), manifest.fieldWidthMeters());
+    if (field != null) {
+      xml.append(field.toMjcf());
     }
+    xml.append(fieldFragment);
     xml.append("</worldbody>");
     if (gamePieceCount > 0 && !variation.isNone()) {
       appendCarpetPairs(xml, samples);
@@ -269,7 +270,7 @@ record ArenaMjcf(
               spawns[i][0],
               spawns[i][1],
               RESTING_HEIGHT_METERS));
-      double[] inertia = robotInertia(chassisMassKilograms, fieldSpec != null);
+      double[] inertia = robotInertia(chassisMassKilograms, field != null);
       xml.append(
           String.format(
               Locale.ROOT,
@@ -279,7 +280,7 @@ record ArenaMjcf(
               inertia[0],
               inertia[0],
               inertia[1]));
-      if (fieldSpec == null) {
+      if (field == null) {
         xml.append(
             String.format(
                 Locale.ROOT,
@@ -316,18 +317,18 @@ record ArenaMjcf(
 
   private void appendObstacles(final StringBuilder xml) {
     for (int k = 0; k < obstacles.size(); k++) {
-      YapsWorld.ArenaObstacle o = obstacles.get(k);
+      SeasonFieldManifest.FieldObstacle box = obstacles.get(k);
       xml.append(
           String.format(
               Locale.ROOT,
               "<geom name=\"obs_%d\" type=\"box\" pos=\"%.3f %.3f %.3f\" size=\"%.3f %.3f %.3f\" %s/>",
               k,
-              0.5 * (o.minX() + o.maxX()),
-              0.5 * (o.minY() + o.maxY()),
-              0.5 * o.heightMeters(),
-              0.5 * (o.maxX() - o.minX()),
-              0.5 * (o.maxY() - o.minY()),
-              0.5 * o.heightMeters(),
+              box.centerXMeters(),
+              box.centerYMeters(),
+              box.centerZMeters(),
+              box.halfExtentXMeters(),
+              box.halfExtentYMeters(),
+              box.halfExtentZMeters(),
               FieldMaterialPreset.ALUMINUM.contactAttributes()));
     }
   }

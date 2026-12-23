@@ -64,15 +64,25 @@ public record SwerveWheelPreset(
   /**
    * Fresh 4.0 in OD x 1.5 in W aluminum billet wheel with Blue Nitrile tread. This is the default
    * wheel and a conservative engineering estimate. The Spectrum 3847 pull test measured 1.542 for
-   * the same tread; use {@link #BILLET_BLUE_NITRILE_SPECTRUM} for that value.
+   * the same tread; use {@link #BILLET_BLUE_NITRILE_PULL_TESTED} for that value.
    */
   public static final SwerveWheelPreset BILLET_BLUE_NITRILE =
       new SwerveWheelPreset(
           "billet_blue_nitrile", 0.0508, 0.0381, 0.026, 1.15, 0.98, 1.08, 0.92, 1.00);
 
-  /** Blue Nitrile roughtop tread at the Spectrum 3847 pull-test value of 1.542. */
+  /** Blue Nitrile roughtop tread. Spectrum 3847 pull test: 1.542. */
+  public static final SwerveWheelPreset BILLET_BLUE_NITRILE_PULL_TESTED =
+      fromPullTest("billet_blue_nitrile_pull_tested", 1.542);
+
+  /**
+   * The same object as {@link #BILLET_BLUE_NITRILE_PULL_TESTED}.
+   *
+   * @deprecated Use {@link #BILLET_BLUE_NITRILE_PULL_TESTED}. Spectrum 3847 measured the tread and
+   *     does not make it.
+   */
+  @Deprecated
   public static final SwerveWheelPreset BILLET_BLUE_NITRILE_SPECTRUM =
-      fromPullTest("billet_blue_nitrile_spectrum", 1.542);
+      BILLET_BLUE_NITRILE_PULL_TESTED;
 
   /** Stock neoprene tread of SDS MK4 and MK4i modules. Spectrum 3847 pull test: 1.426. */
   public static final SwerveWheelPreset NEOPRENE_TREAD = fromPullTest("neoprene_tread", 1.426);

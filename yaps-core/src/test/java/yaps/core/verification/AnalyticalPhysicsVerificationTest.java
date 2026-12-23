@@ -19,6 +19,7 @@ import yaps.core.nativebridge.RigidBodySnapshot;
  * analytic carpet-plane contact equilibrium, and bit-exact single-platform determinism across Java
  * 25 FFM.
  */
+@SuppressWarnings("deprecation") // Also covers the older names.
 public final class AnalyticalPhysicsVerificationTest {
 
   private static final String FREE_FALL_SPHERE_MJCF =

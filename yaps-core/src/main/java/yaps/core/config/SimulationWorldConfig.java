@@ -3,6 +3,8 @@
 
 package yaps.core.config;
 
+import yaps.core.nativebridge.PhysicsKernelConfig;
+
 /**
  * Immutable configuration describing global physics parameters for a YAPS simulation world.
  *
@@ -17,7 +19,10 @@ package yaps.core.config;
  * @param workerThreads native solver threads: {@code 0} chooses automatically from the scene size
  *     and host CPU, {@code 1} runs single-threaded, and larger values set the MuJoCo worker pool
  *     size (at most {@value #MAX_WORKER_THREADS})
+ * @deprecated Use {@link PhysicsKernelConfig}. This class never described a world, only the native
+ *     kernel. For a world, see {@code SimWorldConfig}.
  */
+@Deprecated
 public record SimulationWorldConfig(
     double gravityMetersPerSecondSquared,
     double substepSeconds,
@@ -27,35 +32,53 @@ public record SimulationWorldConfig(
     int workerThreads) {
 
   /** Standard Earth gravitational acceleration along the NWU Z-axis (m/s^2). */
-  public static final double STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED = -9.80665;
+  public static final double STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED =
+      PhysicsKernelConfig.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED;
 
   /** Default 1 kHz internal physics substep interval (seconds). */
-  public static final double DEFAULT_SUBSTEP_SECONDS = 0.001;
+  public static final double DEFAULT_SUBSTEP_SECONDS = PhysicsKernelConfig.DEFAULT_SUBSTEP_SECONDS;
 
   /** Worker thread setting that lets the native kernel choose. */
-  public static final int AUTOMATIC_WORKER_THREADS = 0;
+  public static final int AUTOMATIC_WORKER_THREADS = PhysicsKernelConfig.AUTOMATIC_WORKER_THREADS;
 
   /** Largest accepted worker thread count. */
-  public static final int MAX_WORKER_THREADS = 64;
+  public static final int MAX_WORKER_THREADS = PhysicsKernelConfig.MAX_WORKER_THREADS;
 
   /** Validates all physical parameters fail-closed on construction. */
   public SimulationWorldConfig {
-    if (!Double.isFinite(gravityMetersPerSecondSquared)) {
-      throw new IllegalArgumentException("gravityMetersPerSecondSquared must be finite");
-    }
-    if (!Double.isFinite(substepSeconds) || substepSeconds < 1e-5 || substepSeconds > 0.02) {
-      throw new IllegalArgumentException("substepSeconds must be finite in [1e-5, 0.02]");
-    }
-    if (maxBodies <= 0) {
-      throw new IllegalArgumentException("maxBodies must be positive");
-    }
-    if (maxActuators < 0) {
-      throw new IllegalArgumentException("maxActuators must be non-negative");
-    }
-    if (workerThreads < AUTOMATIC_WORKER_THREADS || workerThreads > MAX_WORKER_THREADS) {
-      throw new IllegalArgumentException(
-          "workerThreads must be in [0, " + MAX_WORKER_THREADS + "]");
-    }
+    // PhysicsKernelConfig has the same limits and throws if a value is outside of them.
+    toKernelConfig(
+        gravityMetersPerSecondSquared,
+        substepSeconds,
+        deterministicSeed,
+        maxBodies,
+        maxActuators,
+        workerThreads);
+  }
+
+  /**
+   * Converts this configuration to the format that replaces it.
+   *
+   * @return the same settings
+   */
+  public PhysicsKernelConfig toPhysicsKernelConfig() {
+    return toKernelConfig(
+        gravityMetersPerSecondSquared,
+        substepSeconds,
+        deterministicSeed,
+        maxBodies,
+        maxActuators,
+        workerThreads);
+  }
+
+  private static PhysicsKernelConfig toKernelConfig(
+      final double gravity,
+      final double substep,
+      final long seed,
+      final int bodies,
+      final int actuators,
+      final int threads) {
+    return new PhysicsKernelConfig(gravity, substep, seed, bodies, actuators, threads);
   }
 
   /**

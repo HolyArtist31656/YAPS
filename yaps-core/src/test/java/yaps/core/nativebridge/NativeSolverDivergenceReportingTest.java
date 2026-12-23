@@ -12,6 +12,7 @@ import org.junit.jupiter.api.function.Executable;
 import yaps.core.config.SimulationWorldConfig;
 
 /** Verifies that native solver, capacity and MJCF failures reach Java instead of reporting OK. */
+@SuppressWarnings("deprecation") // Also covers the older names.
 final class NativeSolverDivergenceReportingTest {
 
   private static final double EXTREME_FORCE_NEWTONS = 1.0e15;

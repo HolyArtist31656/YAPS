@@ -16,6 +16,7 @@ import org.wpilib.units.measure.Current;
 import org.wpilib.units.measure.Distance;
 import org.wpilib.units.measure.Mass;
 import org.wpilib.units.measure.Voltage;
+import yaps.core.bus.CanBusProfile;
 import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.electrical.BrushlessMotorPreset;
 import yaps.core.electrical.LeadAcidBatteryPreset;
@@ -70,6 +71,7 @@ public final class RobotSimConfig {
   private Voltage brownoutVoltage = Volts.of(RobotSimulationConfig.DEFAULT_BROWNOUT_VOLTAGE_VOLTS);
   private LeadAcidBatteryPreset battery = LeadAcidBatteryPreset.COMPETITION;
   private BodyFrameImuPreset imu = BodyFrameImuPreset.PIGEON_TWO;
+  private CanBusProfile canBus = CanBusProfile.CAN_CLASSIC;
   private List<HardwareSimulationAdapter> driveAdapters = List.of();
   private @Nullable RobotModel robotModel;
   private GamePieceVariationSpec gamePieceVariation = GamePieceVariationSpec.none();
@@ -258,6 +260,21 @@ public final class RobotSimConfig {
   }
 
   /**
+   * Selects the timing of the CAN bus model that {@code SimWorld.getCanBus()} returns.
+   *
+   * <p>The simulation does not delay your motors or sensors with it. Send your own frames through
+   * the model if you want to see their latency.
+   *
+   * @param profile {@link CanBusProfile#CAN_CLASSIC}, the default, or {@link
+   *     CanBusProfile#CAN_FD_SYSTEMCORE}
+   * @return this config
+   */
+  public RobotSimConfig withCanBus(final CanBusProfile profile) {
+    this.canBus = requireValue("RobotSimConfig.withCanBus(CanBusProfile)", profile);
+    return this;
+  }
+
+  /**
    * Connects the simulated drive motors of your robot code.
    *
    * <p>The world reads their voltages 1000 times per second and sends them their rotor state 250
@@ -289,7 +306,7 @@ public final class RobotSimConfig {
    *
    * <p>Mass and center of mass then come from the MJCF, and {@link #withMass} and {@link
    * #withCenterOfMassHeight} have no effect. The world must have one robot, no game pieces and no
-   * field structures, and it needs the native library.
+   * bending walls, ramps or funnels, and it needs the native library.
    *
    * @param model robot model
    * @return this config
@@ -442,6 +459,15 @@ public final class RobotSimConfig {
   }
 
   /**
+   * Returns the timing of the CAN bus model.
+   *
+   * @return CAN bus profile
+   */
+  public CanBusProfile getCanBus() {
+    return canBus;
+  }
+
+  /**
    * Returns the connected drive motors.
    *
    * @return front left, front right, back left and back right, or an empty list if there are none
@@ -480,7 +506,8 @@ public final class RobotSimConfig {
   /**
    * Copies the current values into the immutable format of the physics engine.
    *
-   * <p>{@code SimWorld} calls this for you. It holds everything except {@link #getRobotModel()}.
+   * <p>{@code SimWorld} calls this for you. It holds everything except {@link #getRobotModel()} and
+   * {@link #getCanBus()}.
    *
    * @return immutable copy
    */

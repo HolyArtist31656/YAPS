@@ -11,7 +11,7 @@ import yaps.core.drivetrain.TireForceResult;
 import yaps.core.drivetrain.WeightTransferModel;
 import yaps.core.electrical.BrushlessMotorThermalModel;
 import yaps.core.electrical.MotorElectricalState;
-import yaps.core.scene.ArenaFieldSpec;
+import yaps.core.field.ArenaFieldConfig;
 import yaps.core.sensors.BodyFrameImuModel;
 
 /**
@@ -57,7 +57,7 @@ final class SwerveDriveModel {
 
   private final WeightTransferModel weightTransfer;
   private final AnisotropicFrictionCircleTireModel tire;
-  private final List<ArenaFieldSpec.BumpRamp> ramps;
+  private final List<ArenaFieldConfig.FieldRamp> ramps;
   private final DriveChassis chassis;
   private final double metersPerRotorRadian;
   private final double forcePerNewtonMeter;
@@ -111,7 +111,7 @@ final class SwerveDriveModel {
   /** Creates the drive of a built-in chassis. */
   SwerveDriveModel(
       final RobotSimulationConfig config,
-      final List<ArenaFieldSpec.BumpRamp> ramps,
+      final List<ArenaFieldConfig.FieldRamp> ramps,
       final boolean electrical,
       final double ambientTemperatureCelsius) {
     this(config, DriveChassis.builtIn(config), ramps, electrical, ambientTemperatureCelsius);
@@ -120,7 +120,7 @@ final class SwerveDriveModel {
   SwerveDriveModel(
       final RobotSimulationConfig config,
       final DriveChassis chassis,
-      final List<ArenaFieldSpec.BumpRamp> ramps,
+      final List<ArenaFieldConfig.FieldRamp> ramps,
       final boolean electrical,
       final double ambientTemperatureCelsius) {
     this.ramps = List.copyOf(ramps);
@@ -419,12 +419,13 @@ final class SwerveDriveModel {
     }
     double clearance = hubZ - chassis.wheelRadiusMeters();
     for (int i = 0; i < ramps.size(); i++) {
-      ArenaFieldSpec.BumpRamp ramp = ramps.get(i);
-      double halfLength = 0.5 * ramp.lengthX();
-      double distance = Math.abs(hubX - ramp.xCenter());
-      if (distance < halfLength && Math.abs(hubY - ramp.yCenter()) < 0.5 * ramp.widthY()) {
-        double height = ramp.crestHeightM() * (1.0 - distance / halfLength);
-        double cosSlope = halfLength / Math.hypot(halfLength, ramp.crestHeightM());
+      ArenaFieldConfig.FieldRamp ramp = ramps.get(i);
+      double halfLength = 0.5 * ramp.lengthXMeters();
+      double distance = Math.abs(hubX - ramp.centerXMeters());
+      if (distance < halfLength
+          && Math.abs(hubY - ramp.centerYMeters()) < 0.5 * ramp.widthYMeters()) {
+        double height = ramp.crestHeightMeters() * (1.0 - distance / halfLength);
+        double cosSlope = halfLength / Math.hypot(halfLength, ramp.crestHeightMeters());
         clearance = (hubZ - height) * cosSlope - chassis.wheelRadiusMeters();
       }
     }

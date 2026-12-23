@@ -9,7 +9,6 @@ import static org.wpilib.units.Units.Milliseconds;
 import static org.wpilib.units.Units.Seconds;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -19,11 +18,17 @@ import org.wpilib.units.measure.Time;
 import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
 import yaps.core.config.RobotSimConfig;
 import yaps.core.exceptions.RobotSimConfigurationException;
-import yaps.core.field.AllianceColor;
+import yaps.core.field.ArenaFieldConfig;
+import yaps.core.field.ArenaFieldProvider;
 import yaps.core.field.FieldOrigin;
+import yaps.core.field.SeasonFieldRegistry;
+import yaps.core.field.StandardArenaFieldProvider;
 import yaps.core.scene.ArenaFieldSpec;
 import yaps.core.telemetry.SimWorldTelemetrySink;
 import yaps.core.telemetry.TelemetryVerbosity;
+import yaps.spi.SeasonFieldManifest;
+import yaps.spi.SeasonFieldManifest.FieldObstacle;
+import yaps.spi.SeasonFieldProvider;
 
 /**
  * Describes the world around your robot: other robots, game pieces, the field and telemetry.
@@ -32,6 +37,7 @@ import yaps.core.telemetry.TelemetryVerbosity;
  * SimWorld world =
  *     new SimWorld(
  *         new SimWorldConfig(robotConfig)
+ *             .withSeasonField("rebuilt")
  *             .withRobotCount(6)
  *             .withGamePieceCount(100)
  *             .withTelemetry("YAPS", TelemetryVerbosity.MID));
@@ -48,12 +54,13 @@ public final class SimWorldConfig {
   private boolean nativeRequired;
   private int robotCount = 1;
   private int gamePieceCount;
-  private Distance gamePieceRadius =
-      Meters.of(ProjectileAerodynamicsPreset.FUEL_SPHERE.radiusMeters());
-  private Mass gamePieceMass =
-      Kilograms.of(ProjectileAerodynamicsPreset.FUEL_SPHERE.massKilograms());
-  private @Nullable ArenaFieldSpec field;
-  private List<YapsWorld.ArenaObstacle> obstacles = List.of();
+  private @Nullable Distance gamePieceRadius;
+  private @Nullable Mass gamePieceMass;
+  private SeasonFieldProvider seasonField = new StandardArenaFieldProvider();
+  private @Nullable ArenaFieldConfig field;
+  private @Nullable ArenaFieldSpec fieldSpec;
+  private List<FieldObstacle> obstacles = List.of();
+  private List<YapsWorld.ArenaObstacle> arenaObstacles = List.of();
   private @Nullable String telemetryName;
   private @Nullable TelemetryVerbosity telemetryVerbosity;
   private @Nullable SimWorldTelemetrySink telemetrySink;
@@ -130,7 +137,8 @@ public final class SimWorldConfig {
   }
 
   /**
-   * Sets the radius of the round game pieces. The default is the 2026 FUEL ball.
+   * Sets the radius of the round game pieces. The default comes from the season field, or is the
+   * 2026 FUEL ball.
    *
    * @param radius radius, above zero
    * @return this config
@@ -143,7 +151,8 @@ public final class SimWorldConfig {
   }
 
   /**
-   * Sets the mass of one game piece. The default is the 2026 FUEL ball.
+   * Sets the mass of one game piece. The default comes from the season field, or is the 2026 FUEL
+   * ball.
    *
    * @param mass mass, above zero
    * @return this config
@@ -156,15 +165,71 @@ public final class SimWorldConfig {
   }
 
   /**
-   * Adds flexing walls, ramps and scoring funnels. Without it, the field has four rigid walls.
+   * Selects the field of a season, with everything that stands on it.
    *
-   * @param fieldSpec field structures
+   * <p>YAPS has {@code "rebuilt"} for 2026. Your own field pack works too, once it is listed in a
+   * {@code META-INF/services/yaps.spi.SeasonFieldProvider} file. Without this method, the field is
+   * a 16.54 m by 8.21 m carpet with four rigid walls.
+   *
+   * @param fieldId name of the field pack, its {@link SeasonFieldProvider#seasonIdentifier()}
    * @return this config
    */
-  public SimWorldConfig withField(final ArenaFieldSpec fieldSpec) {
+  public SimWorldConfig withSeasonField(final String fieldId) {
+    String method = "SimWorldConfig.withSeasonField(String)";
+    requireValue(method, fieldId);
+    SeasonFieldRegistry registry = SeasonFieldRegistry.discover();
+    this.seasonField =
+        registry
+            .findByIdentifier(fieldId)
+            .orElseThrow(
+                () ->
+                    new RobotSimConfigurationException(
+                        method,
+                        "there is no field pack '"
+                            + fieldId
+                            + "'. Installed field packs: "
+                            + registry.availableIdentifiers()));
+    return this;
+  }
+
+  /**
+   * Uses a field pack that you created yourself. It does not have to be registered anywhere.
+   *
+   * @param provider field pack
+   * @return this config
+   */
+  public SimWorldConfig withSeasonField(final SeasonFieldProvider provider) {
+    this.seasonField =
+        requireValue("SimWorldConfig.withSeasonField(SeasonFieldProvider)", provider);
+    return this;
+  }
+
+  /**
+   * Sets bending walls, ramps, scoring funnels and nets. They replace those of the season field.
+   *
+   * @param fieldConfig field structures
+   * @return this config
+   */
+  public SimWorldConfig withField(final ArenaFieldConfig fieldConfig) {
+    this.field = requireValue("SimWorldConfig.withField(ArenaFieldConfig)", fieldConfig);
+    this.fieldSpec = null;
+    return this;
+  }
+
+  /**
+   * Adds flexing walls, ramps and scoring funnels.
+   *
+   * @param spec field structures
+   * @return this config
+   * @deprecated Use {@link #withSeasonField(String)} for the 2026 field, or {@link
+   *     #withField(ArenaFieldConfig)}.
+   */
+  @Deprecated
+  public SimWorldConfig withField(final ArenaFieldSpec spec) {
     String method = "SimWorldConfig.withField(ArenaFieldSpec)";
-    for (ArenaFieldSpec.HubFunnel funnel : requireValue(method, fieldSpec).funnels()) {
-      if (allianceOf(funnel).isEmpty()) {
+    for (ArenaFieldSpec.HubFunnel funnel : requireValue(method, spec).funnels()) {
+      if (!funnel.alliance().equalsIgnoreCase("BLUE")
+          && !funnel.alliance().equalsIgnoreCase("RED")) {
         throw new RobotSimConfigurationException(
             method,
             "funnel '"
@@ -174,7 +239,21 @@ public final class SimWorldConfig {
                 + "'");
       }
     }
-    this.field = fieldSpec;
+    this.fieldSpec = spec;
+    this.field = null;
+    return this;
+  }
+
+  /**
+   * Adds solid boxes to the field, in addition to those of the season field. A second call replaces
+   * the boxes of the first one.
+   *
+   * @param boxes boxes that robots and game pieces collide with
+   * @return this config
+   */
+  public SimWorldConfig withObstacles(final FieldObstacle... boxes) {
+    this.obstacles = List.of(requireValue("SimWorldConfig.withObstacles(FieldObstacle...)", boxes));
+    this.arenaObstacles = List.of();
     return this;
   }
 
@@ -183,9 +262,18 @@ public final class SimWorldConfig {
    *
    * @param boxes boxes that robots and game pieces collide with
    * @return this config
+   * @deprecated Use {@link #withObstacles(FieldObstacle...)}.
    */
+  @Deprecated
   public SimWorldConfig withObstacles(final List<YapsWorld.ArenaObstacle> boxes) {
-    this.obstacles = List.copyOf(requireValue("SimWorldConfig.withObstacles(List)", boxes));
+    String method = "SimWorldConfig.withObstacles(List)";
+    List<YapsWorld.ArenaObstacle> copy = List.copyOf(requireValue(method, boxes));
+    try {
+      this.obstacles = YapsWorld.toFieldObstacles(copy);
+    } catch (IllegalArgumentException ex) {
+      throw new RobotSimConfigurationException(method, String.valueOf(ex.getMessage()));
+    }
+    this.arenaObstacles = copy;
     return this;
   }
 
@@ -297,37 +385,80 @@ public final class SimWorldConfig {
   /**
    * Returns the radius of the game pieces.
    *
-   * @return radius
+   * @return radius from {@link #withGamePieceRadius}, from the season field, or of a 2026 FUEL ball
    */
   public Distance getGamePieceRadius() {
-    return gamePieceRadius;
+    if (gamePieceRadius != null) {
+      return gamePieceRadius;
+    }
+    return arenaProvider()
+        .flatMap(ArenaFieldProvider::gamePieceRadius)
+        .orElseGet(() -> Meters.of(ProjectileAerodynamicsPreset.FUEL_SPHERE.radiusMeters()));
   }
 
   /**
    * Returns the mass of one game piece.
    *
-   * @return mass
+   * @return mass from {@link #withGamePieceMass}, from the season field, or of a 2026 FUEL ball
    */
   public Mass getGamePieceMass() {
-    return gamePieceMass;
+    if (gamePieceMass != null) {
+      return gamePieceMass;
+    }
+    return arenaProvider()
+        .flatMap(ArenaFieldProvider::gamePieceMass)
+        .orElseGet(() -> Kilograms.of(ProjectileAerodynamicsPreset.FUEL_SPHERE.massKilograms()));
   }
 
   /**
-   * Returns the field structures.
+   * Returns the field pack of the season.
    *
-   * @return field, or empty for four rigid walls
+   * @return field pack from {@link #withSeasonField(String)}, or the default one
    */
-  public Optional<ArenaFieldSpec> getField() {
-    return Optional.ofNullable(field);
+  public SeasonFieldProvider getSeasonField() {
+    return seasonField;
   }
 
   /**
-   * Returns the solid boxes on the field.
+   * Returns the bending walls, ramps, funnels and nets of the world.
    *
-   * @return immutable list of boxes
+   * @return those from {@link #withField(ArenaFieldConfig)} or else of the season field, or empty
+   *     for four rigid walls
    */
-  public List<YapsWorld.ArenaObstacle> getObstacles() {
+  public Optional<ArenaFieldConfig> getFieldConfig() {
+    return chosenField().or(() -> arenaProvider().map(ArenaFieldProvider::arenaField));
+  }
+
+  /**
+   * Returns the boxes from {@link #withObstacles(FieldObstacle...)}.
+   *
+   * @return immutable list, without the boxes of the season field
+   */
+  public List<FieldObstacle> getFieldObstacles() {
     return obstacles;
+  }
+
+  /**
+   * Returns the field structures in the older format.
+   *
+   * @return value from {@link #withField(ArenaFieldSpec)}, or empty if the field was set in another
+   *     way
+   * @deprecated Use {@link #getFieldConfig()}.
+   */
+  @Deprecated
+  public Optional<ArenaFieldSpec> getField() {
+    return Optional.ofNullable(fieldSpec);
+  }
+
+  /**
+   * Returns the solid boxes in the older format.
+   *
+   * @return boxes from {@link #withObstacles(List)}, or empty if they were set in another way
+   * @deprecated Use {@link #getFieldObstacles()}.
+   */
+  @Deprecated
+  public List<YapsWorld.ArenaObstacle> getObstacles() {
+    return arenaObstacles;
   }
 
   /**
@@ -375,13 +506,34 @@ public final class SimWorldConfig {
     return gamePiecePeriod;
   }
 
-  /** Reads the alliance of a funnel, which is text in {@link ArenaFieldSpec}. */
-  static Optional<AllianceColor> allianceOf(final ArenaFieldSpec.HubFunnel funnel) {
-    return switch (funnel.alliance().toUpperCase(Locale.ROOT)) {
-      case "BLUE" -> Optional.of(AllianceColor.BLUE);
-      case "RED" -> Optional.of(AllianceColor.RED);
-      default -> Optional.empty();
-    };
+  /** Returns the field structures set on this config, without those of the season field. */
+  Optional<ArenaFieldConfig> chosenField() {
+    if (fieldSpec != null) {
+      SeasonFieldManifest manifest = seasonField.manifest();
+      return Optional.of(
+          fieldSpec.toFieldConfig(manifest.fieldLengthMeters(), manifest.fieldWidthMeters()));
+    }
+    return Optional.ofNullable(field);
+  }
+
+  /** Reads the season field and collects what the engine needs. */
+  WorldSetup toWorldSetup() {
+    return WorldSetup.of(
+        robotConfig.toImmutableConfig(),
+        robotConfig.getCanBus(),
+        seasonField,
+        obstacles,
+        chosenField().orElse(null),
+        robotCount,
+        gamePieceCount,
+        getGamePieceRadius().in(Meters),
+        getGamePieceMass().in(Kilograms));
+  }
+
+  private Optional<ArenaFieldProvider> arenaProvider() {
+    return seasonField instanceof ArenaFieldProvider provider
+        ? Optional.of(provider)
+        : Optional.empty();
   }
 
   private static <T> T requireValue(final String method, final @Nullable T value) {
