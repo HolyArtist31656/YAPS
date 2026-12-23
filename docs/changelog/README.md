@@ -8,14 +8,31 @@ Not released yet. Simulation results for the built-in chassis are the same as in
 
 ### Added
 
+* A new API in the style of YAMS: `RobotSimConfig`, `SimWorldConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`. It takes and returns WPILib units and geometry. See [SimWorld, SimRobot and telemetry](../api-reference/sim-world.md).
+* The package `yaps.wpilib` with `SimWorldTelemetry`, `SwerveDriveSim` and `MotorSimAdapter`.
+* `SimWorldConfig.withTelemetry(...)` publishes to NetworkTables without more code. `TelemetryVerbosity` selects how many topics exist.
+* `SimWorld` logs a warning when it has to run without MuJoCo. `withNativeRequired(true)` turns that into an exception.
 * Voltage-driven swerve can steer. `setDriveModuleInputs(...)` takes a voltage and an angle per module, and `setDriveModuleAngles(...)` steers robots whose voltages come from registered adapters. Before, all wheels pointed straight ahead.
 * `WpilibSwerveSimBridge` accepts module angles through `withModuleAngles(...)` and `setModuleAngles(...)`.
 * Hardware adapters can read the stator current of their module.
 * Custom robots: `YapsWorld.create(config, nativeLibraryPath, robot)` loads a robot from its own MJCF file.
-* Moving parts of custom robots in AdvantageScope: `YapsAdvantageScopeTelemetry` publishes `RobotComponentPoses`.
+* Moving parts of custom robots in AdvantageScope: `SimWorldTelemetry` and `YapsAdvantageScopeTelemetry` publish `RobotComponentPoses`. `SimRobot.getComponentBodyNames()` and `getComponentPoses()` return the same data.
 * Gradle wrapper for Gradle 9.4.1. Contributors can run `./gradlew` without installing Gradle.
 * A CI check for the docs and `YAPS.json`: `scripts/check-docs-and-vendordep.sh`.
 * Checkstyle rules for descriptive parameter names and for Javadoc that only repeats a parameter name.
+
+### Changed
+
+* `yaps-core` now depends on the Java libraries `wpiunits`, `wpimath` and `wpiutil` of WPILib. Robot projects already have them. It does not need their native libraries. `yaps-spi` still depends on the JDK only.
+
+### Deprecated
+
+These classes keep working and give the same results. There is no date for removing them.
+
+* `YapsWorld` and `RobotSimulationConfig`.
+* `WpilibSwerveSimBridge`, `WpilibMotorControllerAdapter`, `YapsAdvantageScopeTelemetry`, `YapsMeasureAdapter` and `YapsNativeLoader` in `yaps.adapters.wpilib`.
+
+The tutorials and examples still show these classes.
 
 ### Fixed
 

@@ -20,6 +20,7 @@ import yaps.core.nativebridge.BodyMassProperties;
  * @param wrenchPointZ body-frame Z of that point
  * @param wheelRadiusMeters radius of the wheel contact spheres
  */
+@SuppressWarnings("deprecation") // The engine still uses RobotSimulationConfig.
 record DriveChassis(
     double massKilograms,
     double centerOfMassHeightMeters,

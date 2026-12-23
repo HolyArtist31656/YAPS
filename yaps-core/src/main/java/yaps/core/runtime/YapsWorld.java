@@ -21,6 +21,7 @@ import yaps.core.bus.SubstepSimulationScheduler;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.config.SimulationWorldConfig;
 import yaps.core.electrical.LeadAcidBatteryModel;
+import yaps.core.field.FieldOrigin;
 import yaps.core.field.SeasonFieldRegistry;
 import yaps.core.nativebridge.NativePhysicsBridge;
 import yaps.core.nativebridge.RobotPlacement;
@@ -36,7 +37,11 @@ import yaps.spi.SeasonFieldProvider;
  * Unified YAPS simulation runtime wiring MuJoCo 4.1.0 FFM, multi-rate scheduling, 4-module swerve
  * electro-thermal motors, 2-RC Peukert battery sag, 3D projectiles, sensors, and vendor adapters
  * behind a single {@link #stepRobotPeriod()} call.
+ *
+ * @deprecated Use {@link SimWorld}, which finds the native library itself and takes WPILib units.
+ *     Both run the same physics.
  */
+@Deprecated
 public final class YapsWorld implements AutoCloseable {
 
   /** Height of the built-in chassis body's origin above the carpet in meters. */
@@ -46,7 +51,7 @@ public final class YapsWorld implements AutoCloseable {
   private static final double AMBIENT_TEMP_CELSIUS = 22.0;
   private static final double SUBSTEP_SECONDS = 0.001;
   private static final double ARENA_STEP_SECONDS = 0.002;
-  private static final int MAX_ARENA_ROBOTS = 6;
+  static final int MAX_ARENA_ROBOTS = 6;
   private static final int DRIVE_MODULES = 4;
 
   /** Constant draw of controllers, radio and sensors. */
@@ -580,17 +585,7 @@ public final class YapsWorld implements AutoCloseable {
         requireFinite(zMeters, "zMeters"),
         requireFinite(yawRad, "yawRad"));
     if (zeroVelocity) {
-      robot.stop();
-      drives[robotIndex].clearMotion();
-      if (robotIndex == 0) {
-        // A teleport is not an acceleration, so the IMU must not see the velocity jump.
-        imuPreviousVxMps = 0.0;
-        imuPreviousVyMps = 0.0;
-        imuPreviousVzMps = 0.0;
-        chassisAccelXMpsSq = 0.0;
-        chassisAccelYMpsSq = 0.0;
-        chassisAccelZMpsSq = 0.0;
-      }
+      clearMotion(robotIndex);
     }
     if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
       nativeBridge.setBodyPose(
@@ -603,6 +598,37 @@ public final class YapsWorld implements AutoCloseable {
           robot.qy,
           robot.qz,
           zeroVelocity);
+    }
+  }
+
+  private void clearMotion(final int robotIndex) {
+    robots[robotIndex].stop();
+    drives[robotIndex].clearMotion();
+    if (robotIndex == 0) {
+      // A teleport is not an acceleration, so the IMU must not see the velocity jump.
+      imuPreviousVxMps = 0.0;
+      imuPreviousVyMps = 0.0;
+      imuPreviousVzMps = 0.0;
+      chassisAccelXMpsSq = 0.0;
+      chassisAccelYMpsSq = 0.0;
+      chassisAccelZMpsSq = 0.0;
+    }
+  }
+
+  double batteryVoltageVolts() {
+    return lastBusVoltageVolts;
+  }
+
+  boolean isNativePhysicsActive() {
+    return nativeBridge != null && nativeBridge.isMujocoEnabled();
+  }
+
+  /** Sets the velocity of a robot to zero. Its pose and its drive command stay as they are. */
+  void stopRobot(final int robotIndex) {
+    validateRobotIndex(robotIndex);
+    clearMotion(robotIndex);
+    if (nativeBridge != null && nativeBridge.isMujocoEnabled()) {
+      nativeBridge.setBodyVelocity(robotBody[robotIndex], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     }
   }
 
@@ -828,6 +854,12 @@ public final class YapsWorld implements AutoCloseable {
    * @return immutable world telemetry snapshot
    */
   public YapsWorldSnapshot stepRobotPeriod() {
+    advanceRobotPeriod();
+    return snapshot();
+  }
+
+  /** Advances by one robot period without creating a snapshot. */
+  void advanceRobotPeriod() {
     if (closed) {
       throw new IllegalStateException("YapsWorld has already been closed");
     }
@@ -896,12 +928,15 @@ public final class YapsWorld implements AutoCloseable {
       maxPerimFlexM = mp;
       maxFunnelFlexDeg = mf;
     }
+  }
 
+  /** Returns the state after the latest step, including poses set since then. */
+  YapsWorldSnapshot snapshot() {
     AdvantageScopePoseBridge.TelemetryPose bluePose = robots[0].pose();
     AdvantageScopePoseBridge.TelemetryPose centerPose = poseBridge.toCenterOrigin(bluePose);
 
     int contacts = nativeBridge != null ? nativeBridge.activeContactCount() : 0;
-    boolean mujocoActive = nativeBridge != null && nativeBridge.isMujocoEnabled();
+    boolean mujocoActive = isNativePhysicsActive();
 
     return new YapsWorldSnapshot(
         scheduler.simulatedTimeSeconds(),
@@ -918,7 +953,8 @@ public final class YapsWorld implements AutoCloseable {
         componentPoses(bluePose));
   }
 
-  private List<AdvantageScopePoseBridge.TelemetryPose> componentPoses(
+  /** Returns the pose of each component relative to a pose of the custom robot's root body. */
+  List<AdvantageScopePoseBridge.TelemetryPose> componentPoses(
       final AdvantageScopePoseBridge.TelemetryPose robotPose) {
     if (nativeBridge == null || componentBody.length == 0) {
       return List.of();
@@ -1532,30 +1568,58 @@ public final class YapsWorld implements AutoCloseable {
   public int pollFunnelCaptures(
       final List<ArenaFieldSpec.HubFunnel> funnels, final List<String> outAlliances) {
     int count = 0;
-    double fl = fieldProvider.manifest().fieldLengthMeters(),
-        fw = fieldProvider.manifest().fieldWidthMeters();
     for (int i = 0; i < gamePieceCount; i++) {
-      if (!gpActive[i]) continue;
-      double x = gpX[i], y = gpY[i], z = gpZ[i];
-      boolean hit = false;
-      if (funnels != null)
-        for (var f : funnels) {
-          if (z >= 0.45
-              && z <= f.throatHeightM() + 0.12
-              && Math.hypot(x - f.xCenter(), y - f.yCenter()) <= f.throatRadiusM() + 0.10) {
-            parkGamePiece(i);
-            outAlliances.add(f.alliance());
-            count++;
-            hit = true;
-            break;
-          }
-        }
-      if (!hit && (x < -0.25 || x > fl + 0.25 || y < -0.25 || y > fw + 0.25)) {
+      ArenaFieldSpec.HubFunnel funnel = funnels == null ? null : capturingFunnel(i, funnels);
+      if (funnel != null) {
+        parkGamePiece(i);
+        outAlliances.add(funnel.alliance());
+        count++;
+      } else if (isOutOfBounds(i)) {
         parkGamePiece(i);
         count++;
       }
     }
     return count;
+  }
+
+  /** Returns the funnel whose throat an active game piece is in, or null. */
+  ArenaFieldSpec.@Nullable HubFunnel capturingFunnel(
+      final int index, final List<ArenaFieldSpec.HubFunnel> funnels) {
+    if (!gpActive[index]) {
+      return null;
+    }
+    for (ArenaFieldSpec.HubFunnel funnel : funnels) {
+      if (gpZ[index] >= 0.45
+          && gpZ[index] <= funnel.throatHeightM() + 0.12
+          && Math.hypot(gpX[index] - funnel.xCenter(), gpY[index] - funnel.yCenter())
+              <= funnel.throatRadiusM() + 0.10) {
+        return funnel;
+      }
+    }
+    return null;
+  }
+
+  /** Returns whether an active game piece is more than 0.25 m outside the field rectangle. */
+  boolean isOutOfBounds(final int index) {
+    SeasonFieldManifest manifest = fieldProvider.manifest();
+    return gpActive[index]
+        && (gpX[index] < -0.25
+            || gpX[index] > manifest.fieldLengthMeters() + 0.25
+            || gpY[index] < -0.25
+            || gpY[index] > manifest.fieldWidthMeters() + 0.25);
+  }
+
+  List<AdvantageScopePoseBridge.TelemetryPose> projectilePosesBlueOrigin() {
+    return projectiles.stream()
+        .map(ProjectileAerodynamicsModel.ProjectileFlightState::positionMeters)
+        .map(at -> new AdvantageScopePoseBridge.TelemetryPose(at.x(), at.y(), at.z(), 1, 0, 0, 0))
+        .toList();
+  }
+
+  /** Converts a Blue-origin pose. */
+  AdvantageScopePoseBridge.TelemetryPose fromBlueOrigin(
+      final AdvantageScopePoseBridge.TelemetryPose bluePose, final FieldOrigin origin) {
+    return origin == FieldOrigin.CENTER ? poseBridge.toCenterOrigin(bluePose) : bluePose;
   }
 
   /**

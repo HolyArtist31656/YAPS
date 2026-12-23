@@ -3,24 +3,24 @@
 
 package yaps.adapters.wpilib;
 
-import java.io.File;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Pattern;
+import yaps.core.nativebridge.NativeLibraryLoader;
 
 /**
- * Resolves the platform-matched {@code yaps_native} shared library from JVM system properties,
- * environment variables, or WPILib's extracted JNI library search path.
+ * Finds the {@code yaps_native} shared library.
+ *
+ * @deprecated {@link yaps.core.runtime.SimWorld} finds the library itself. To look it up yourself,
+ *     use {@link NativeLibraryLoader}.
  */
+@Deprecated
 public final class YapsNativeLoader {
 
   /** JVM system property overriding the native library path. */
-  public static final String LIBRARY_PROPERTY = "yaps.native.library";
+  public static final String LIBRARY_PROPERTY = NativeLibraryLoader.LIBRARY_PROPERTY;
 
   /** Environment variable overriding the native library path. */
-  public static final String LIBRARY_ENV = "YAPS_NATIVE_LIBRARY";
+  public static final String LIBRARY_ENV = NativeLibraryLoader.LIBRARY_ENV;
 
   private YapsNativeLoader() {}
 
@@ -30,14 +30,7 @@ public final class YapsNativeLoader {
    * @return {@code yaps_native.dll}, {@code libyaps_native.dylib}, or {@code libyaps_native.so}
    */
   public static String platformLibraryFileName() {
-    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-    if (os.contains("win")) {
-      return "yaps_native.dll";
-    }
-    if (os.contains("mac") || os.contains("darwin")) {
-      return "libyaps_native.dylib";
-    }
-    return "libyaps_native.so";
+    return NativeLibraryLoader.platformLibraryFileName();
   }
 
   /**
@@ -47,39 +40,6 @@ public final class YapsNativeLoader {
    * @return resolved library path if present on disk
    */
   public static Optional<Path> resolveLibraryPath() {
-    String prop = System.getProperty(LIBRARY_PROPERTY);
-    if (prop != null && !prop.isBlank()) {
-      Path candidate = Path.of(prop);
-      if (Files.isRegularFile(candidate)) {
-        return Optional.of(candidate);
-      }
-    }
-
-    String env = System.getenv(LIBRARY_ENV);
-    if (env != null && !env.isBlank()) {
-      Path candidate = Path.of(env);
-      if (Files.isRegularFile(candidate)) {
-        return Optional.of(candidate);
-      }
-    }
-
-    String fileName = platformLibraryFileName();
-    String libPath = System.getProperty("java.library.path", "");
-    for (String entry : libPath.split(Pattern.quote(File.pathSeparator), -1)) {
-      if (entry.isBlank()) {
-        continue;
-      }
-      Path candidate = Path.of(entry, fileName);
-      if (Files.isRegularFile(candidate)) {
-        return Optional.of(candidate);
-      }
-    }
-    for (String relDir : new String[] {"build/jni/release", "build/jni/debug"}) {
-      Path candidate = Path.of(relDir, fileName);
-      if (Files.isRegularFile(candidate)) {
-        return Optional.of(candidate.toAbsolutePath());
-      }
-    }
-    return Optional.empty();
+    return NativeLibraryLoader.resolveLibraryPath();
   }
 }

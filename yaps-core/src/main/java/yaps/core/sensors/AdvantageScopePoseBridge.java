@@ -4,6 +4,10 @@
 package yaps.core.sensors;
 
 import java.util.Objects;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Quaternion;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Translation3d;
 
 /**
  * Coordinate-frame converter and flat double-array serializer for AdvantageScope 3D pose telemetry.
@@ -63,6 +67,17 @@ public final class AdvantageScopePoseBridge {
           w * qx + x * qw + y * qz - z * qy,
           w * qy - x * qz + y * qw + z * qx,
           w * qz + x * qy - y * qx + z * qw);
+    }
+
+    /**
+     * Converts this pose to WPILib's type.
+     *
+     * @return equivalent pose
+     */
+    public Pose3d toPose3d() {
+      return new Pose3d(
+          new Translation3d(xMeters, yMeters, zMeters),
+          new Rotation3d(new Quaternion(qw, qx, qy, qz)));
     }
   }
 

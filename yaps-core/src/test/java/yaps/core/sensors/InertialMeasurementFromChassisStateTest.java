@@ -19,6 +19,7 @@ import yaps.core.runtime.YapsWorldSnapshot;
 import yaps.spi.HardwareSimulationAdapter;
 
 /** Verifies that the simulated IMU follows the MuJoCo chassis state in the body frame. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class InertialMeasurementFromChassisStateTest {
 
   private static final double GRAVITY = BodyFrameImuModel.STANDARD_GRAVITY_MPS2;

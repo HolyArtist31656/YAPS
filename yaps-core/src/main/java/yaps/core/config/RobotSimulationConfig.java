@@ -35,7 +35,10 @@ import yaps.spi.HardwareSimulationAdapter;
  * @param batteryPack battery pack electrical preset
  * @param gamePieceVariation ball-to-ball variation of arena game pieces
  * @param centerOfMassHeightMeters height of the robot center of mass above the carpet in meters
+ * @deprecated Use {@link RobotSimConfig}. It takes WPILib units, needs no {@code build()}, and sets
+ *     the wheel radius when you select a wheel.
  */
+@Deprecated
 public record RobotSimulationConfig(
     String seasonFieldIdentifier,
     DrivetrainVendorProfile vendorProfile,

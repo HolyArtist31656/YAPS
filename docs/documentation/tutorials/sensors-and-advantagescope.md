@@ -21,7 +21,7 @@ AdvantageScope v27 requires WPILib `Pose3d.struct` and `Pose3d[].struct` topics 
 
 ## Moving parts of a custom robot
 
-For a [custom robot](../../api-reference/runtime-and-adapters.md#custom-robots), `publish(...)` also sends `RobotComponentPoses`, with one pose per mechanism body relative to the robot. In AdvantageScope's 3D Field tab, drag `RobotComponentPoses` onto the robot and choose **Component**.
+For a [custom robot](../../api-reference/runtime-and-adapters.md#custom-robots), `publish(...)` also sends `RobotComponentPoses`. [`SimWorld`](../../api-reference/sim-world.md#telemetry-topics) sends it too, from `TelemetryVerbosity.MID` up. It holds one pose per mechanism body, relative to the robot. In AdvantageScope's 3D Field tab, drag `RobotComponentPoses` onto the robot and choose **Component**.
 
 * **Order**: Pose `i` moves `model_i.glb`. The poses follow the order of the bodies in the MJCF. If the AdvantageScope model has another order, or no component for some bodies, list the bodies with `RobotModel.withComponentBodies("elevator", "arm")`.
 * **Zero position**: AdvantageScope puts the zeroed component at the pose it receives. `zeroedPosition` and `zeroedRotations` in `config.json` therefore have to move each component so that the frame of its MJCF body lines up with the robot frame.

@@ -18,6 +18,7 @@ import yaps.core.nativebridge.NativePhysicsBridge;
 import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /** Verifies that game piece variation is seeded, bounded and off by default. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class GamePieceVariationDeterminismTest {
 
   private static final int BALLS = 24;

@@ -4,6 +4,8 @@ Public simulation facade in `yaps.core.runtime`, FFM bridge in `yaps.core.native
 
 ## `yaps.core.runtime.YapsWorld`
 
+**Deprecated.** It keeps working, but new code should use [`SimWorld`](sim-world.md).
+
 `AutoCloseable` simulation runtime coupling MuJoCo 4.1.0 FFM rigid-body physics, swerve traction, back-EMF current limiting, 2-RC battery sag, 3D ballistics, and compliant arena elements.
 
 ### World factories
@@ -104,6 +106,8 @@ Immutable `record` returned by `YapsWorld.stepRobotPeriod()`:
 
 ## `yaps.adapters.wpilib.YapsAdvantageScopeTelemetry`
 
+**Deprecated.** Use [`withTelemetry(...)`](sim-world.md#telemetry-topics). The topic names are the same.
+
 Structured WPILib `Pose3d.struct` and `Pose3d[].struct` NT4 publisher for AdvantageScope v27 (`AutoCloseable`). `publish(...)` and `publishArena(...)` lower robot poses by `robotOriginHeightMeters` (`0.150 m` for the built-in chassis), so robot CAD models sit flush on the carpet (`z = 0.0`).
 
 * **`create(NetworkTableInstance ntInstance, String tableName)`** (`YapsAdvantageScopeTelemetry`): Creates publishers under `tableName` (typically `"YAPS"`).
@@ -118,6 +122,8 @@ Structured WPILib `Pose3d.struct` and `Pose3d[].struct` NT4 publisher for Advant
 
 ## `yaps.adapters.wpilib.YapsMeasureAdapter`
 
+**Deprecated.** [`SimWorld`](sim-world.md) uses WPILib units itself.
+
 WPILib 2027 `Measure` wrapper around `YapsWorld` and `YapsWorldSnapshot`. It caches immutable `Measure` objects and creates a new one only when a value changes.
 
 * **`updateFrom(YapsWorldSnapshot snapshot)`** (`void`): Updates the cached values. Each value that changed since the last call gets a new `Measure`; unchanged values keep the same object.
@@ -128,12 +134,14 @@ WPILib 2027 `Measure` wrapper around `YapsWorld` and `YapsWorldSnapshot`. It cac
 
 ## `yaps.core.nativebridge.NativePhysicsBridge`
 
-Most programs use `YapsWorld` instead. Two ways to read a body:
+Most programs use [`SimWorld`](sim-world.md) instead. Two ways to read a body:
 
 * **`readBodySnapshot(int bodyIndex)`** (`RigidBodySnapshot`): Returns pose and world-frame velocities as a new record.
 * **`copyBodyState(int bodyIndex, double[] outState)`** (`void`): Writes the same `BODY_STATE_VALUES` (`13`) numbers into your array without creating objects. The order is position XYZ, quaternion WXYZ, linear velocity XYZ and angular velocity XYZ.
 
 ## `WpilibSwerveSimBridge`, `WpilibMotorControllerAdapter`, and `YapsNativeLoader`
+
+**Deprecated.** Use [`SwerveDriveSim`](sim-world.md#swervedrivesim) and [`MotorSimAdapter`](sim-world.md#motorsimadapter). `SimWorld` finds the native library by itself.
 
 * **`WpilibMotorControllerAdapter(String adapterName, DoubleSupplier voltageCommandSupplier, RotorStateConsumer stateConsumer)`**: Bridges vendor motor voltage commands to `(posRad, velRadPerSec, busVolts, simTimeSec)` state updates. A callback with five parameters, `(posRad, velRadPerSec, busVolts, statorAmps, simTimeSec)`, also gets the stator current.
 * **`WpilibSwerveSimBridge(YapsWorld world, WpilibMotorControllerAdapter frontLeft, WpilibMotorControllerAdapter frontRight, WpilibMotorControllerAdapter backLeft, WpilibMotorControllerAdapter backRight, DoubleConsumer busVoltageConsumer, Consumer<double[]> advantageScopePoseConsumer)`**: Connects four drive motors to the primary robot.

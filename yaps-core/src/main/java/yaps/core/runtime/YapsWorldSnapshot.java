@@ -10,7 +10,7 @@ import yaps.core.sensors.AdvantageScopePoseBridge;
 import yaps.core.sensors.BodyFrameImuModel;
 
 /**
- * Immutable per-tick telemetry snapshot produced by {@link YapsWorld#stepRobotPeriod()}.
+ * Immutable per-tick telemetry snapshot of a world, as returned by {@link SimWorld#getSnapshot()}.
  *
  * @param simulatedTimeSeconds elapsed deterministic simulation time in seconds
  * @param batteryVoltageVolts terminal battery voltage after 2-RC Peukert sag
@@ -25,7 +25,7 @@ import yaps.core.sensors.BodyFrameImuModel;
  * @param mujocoNativeActive whether the native MuJoCo 4.1.0 FFM bridge is active
  * @param robotOriginHeightMeters height of the robot pose above the carpet when its wheels touch it
  * @param robotComponentPoses poses of the custom robot's components relative to the robot pose, in
- *     the order of {@link YapsWorld#componentBodyNames()}; empty for the built-in chassis
+ *     the order of {@link SimRobot#getComponentBodyNames()}; empty for the built-in chassis
  */
 public record YapsWorldSnapshot(
     double simulatedTimeSeconds,
@@ -87,7 +87,7 @@ public record YapsWorldSnapshot(
         activeProjectiles,
         activeContactCount,
         mujocoNativeActive,
-        YapsWorld.BUILT_IN_ORIGIN_HEIGHT_METERS,
+        ArenaMjcf.RESTING_HEIGHT_METERS,
         List.of());
   }
 

@@ -29,7 +29,11 @@ import yaps.core.runtime.YapsWorldSnapshot;
  * <p>The cache holds immutable {@code Measure} instances. {@link #updateFrom} creates a new
  * instance only for a value that changed since the last call, so a moving robot allocates a few
  * small objects per call.
+ *
+ * @deprecated {@link yaps.core.runtime.SimWorld} and {@link yaps.core.runtime.SimRobot} take and
+ *     return WPILib units themselves.
  */
+@Deprecated
 public final class YapsMeasureAdapter {
 
   private double lastBatteryVolts = Double.NaN;

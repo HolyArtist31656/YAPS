@@ -17,8 +17,9 @@ import java.util.Objects;
  * <p>All other presets are engineering estimates with no recorded measurement behind them. Carpet
  * condition and tread wear change grip a lot, so measure your own wheel when traction matters.
  *
- * <p>Every radius is nominal. {@code YapsWorld} takes its drive radius from {@code
- * RobotSimulationConfig.wheelRadiusMeters()} and does not read {@code radiusMeters} from here.
+ * <p>Every radius is nominal. {@code RobotSimConfig.withWheel(...)} takes over {@code
+ * radiusMeters}, and {@code withWheelRadius(...)} can replace it. The older {@code
+ * RobotSimulationConfig} ignores it and only uses its own {@code wheelRadiusMeters}.
  *
  * @param name descriptive wheel preset identifier
  * @param radiusMeters effective wheel radius in meters

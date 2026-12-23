@@ -15,6 +15,7 @@ import yaps.core.runtime.YapsWorld;
 import yaps.core.runtime.YapsWorldSnapshot;
 
 /** Verifies that the swerve bridge feeds simulated encoders and steers with module angles. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class SwerveSimBridgeEncoderFeedbackTest {
 
   private static final int MODULES = 4;

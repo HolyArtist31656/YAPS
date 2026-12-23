@@ -17,6 +17,7 @@ import yaps.core.scene.ArenaFieldSpec;
 import yaps.spi.SeasonFieldManifest;
 
 /** Opens the exact arena model of {@link YapsWorld} so that a test can watch every 2 ms step. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class ArenaTestScenes {
 
   static final double STEP_SECONDS = 0.002;

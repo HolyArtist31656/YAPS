@@ -3,7 +3,9 @@
 
 package yaps.core.electrical;
 
+import java.util.List;
 import java.util.Objects;
+import org.wpilib.math.system.DCMotor;
 
 /**
  * Brushless DC motor electromechanical constants at 12 V and lumped 2-node thermal constants for
@@ -96,6 +98,22 @@ public record BrushlessMotorPreset(
       new BrushlessMotorPreset(
           "falcon_500_foc", 12.0, 6080.0, 1.5, 5.84, 304.0, 45.0, 220.0, 1.1, 3.4);
 
+  private static final List<BrushlessMotorPreset> ALL =
+      List.of(
+          KRAKEN_X60_TRAPEZOIDAL,
+          KRAKEN_X60_FOC,
+          KRAKEN_X44_TRAPEZOIDAL,
+          KRAKEN_X44_FOC,
+          MINION,
+          NEO_VORTEX,
+          NEO,
+          NEO_2,
+          FALCON_500_TRAPEZOIDAL,
+          FALCON_500_FOC);
+
+  /** Largest relative rounding error of a free speed converted from RPM to rad/s and back. */
+  private static final double SPEED_ROUNDING = 1.0e-12;
+
   /** Validates motor parameters fail-closed. */
   public BrushlessMotorPreset {
     Objects.requireNonNull(name, "name");
@@ -111,6 +129,51 @@ public record BrushlessMotorPreset(
     requirePositive("housingThermalCapJPerK", housingThermalCapJPerK);
     requirePositive("windingToHousingOhmsThermal", windingToHousingOhmsThermal);
     requirePositive("housingToAmbientOhmsThermal", housingToAmbientOhmsThermal);
+  }
+
+  /**
+   * Combines the electrical constants of a WPILib motor with thermal data.
+   *
+   * <p>A motor with the constants of a preset in this class takes the numbers and the name of that
+   * preset. {@code DCMotor} stores its free speed in rad/s, so converting it back to RPM could
+   * otherwise change the last digit and with it a recorded simulation.
+   *
+   * @param motor motor or gearbox of motors
+   * @param thermal thermal data
+   * @return motor preset with the given thermal data
+   * @throws IllegalArgumentException if a constant of the motor is not finite and positive
+   */
+  public static BrushlessMotorPreset of(final DCMotor motor, final MotorThermalPreset thermal) {
+    Objects.requireNonNull(motor, "motor");
+    Objects.requireNonNull(thermal, "thermal");
+    String name = "custom_motor";
+    double freeSpeedRpm = motor.freeSpeed * (60.0 / (2.0 * StrictMath.PI));
+    for (BrushlessMotorPreset preset : ALL) {
+      if (preset.hasElectricalConstantsOf(motor)) {
+        name = preset.name;
+        freeSpeedRpm = preset.freeSpeedRpm;
+        break;
+      }
+    }
+    return new BrushlessMotorPreset(
+        name,
+        motor.nominalVoltage,
+        freeSpeedRpm,
+        motor.freeCurrent,
+        motor.stallTorque,
+        motor.stallCurrent,
+        thermal.windingThermalCapJPerK(),
+        thermal.housingThermalCapJPerK(),
+        thermal.windingToHousingOhmsThermal(),
+        thermal.housingToAmbientOhmsThermal());
+  }
+
+  private boolean hasElectricalConstantsOf(final DCMotor motor) {
+    return nominalVoltageVolts == motor.nominalVoltage
+        && freeCurrentAmps == motor.freeCurrent
+        && stallTorqueNm == motor.stallTorque
+        && stallCurrentAmps == motor.stallCurrent
+        && Math.abs(freeSpeedRadPerSec() - motor.freeSpeed) <= SPEED_ROUNDING * motor.freeSpeed;
   }
 
   /**

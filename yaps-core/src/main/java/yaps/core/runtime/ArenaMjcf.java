@@ -35,6 +35,7 @@ import yaps.spi.SeasonFieldManifest;
  * @param variation ball-to-ball variation
  * @param seed seed of the variation
  */
+@SuppressWarnings("deprecation") // ArenaObstacle is nested in YapsWorld.
 record ArenaMjcf(
     SeasonFieldManifest manifest,
     double stepSeconds,

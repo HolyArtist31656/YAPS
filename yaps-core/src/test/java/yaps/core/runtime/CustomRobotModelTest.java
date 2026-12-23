@@ -24,6 +24,7 @@ import yaps.core.scene.RobotModel;
 import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /** Drives a robot from its own MJCF through {@link YapsWorld}. */
+@SuppressWarnings("deprecation") // Covers the API that SimWorld replaces.
 final class CustomRobotModelTest {
 
   /** A 10 cm tetrahedron. */
