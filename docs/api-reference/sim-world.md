@@ -51,6 +51,7 @@ To drive with motor voltages, use [`SwerveDriveSim`](swerve-drive-sim.md).
 
 ## Field
 
+* **`getFieldParts()`** (`SimFieldParts`): Moving parts of the field pack. `getNames()` lists them, `getPose(name, origin)` returns where one is, and `place(...)` and `launch(...)` move a loose one.
 * **`getFieldManifest()`** (`SeasonFieldManifest`): Size, carpet and obstacles of the season field.
 * **`getFieldPanelPoses(FieldOrigin)`**, **`getMaxPerimeterFlex()`** and **`getMaxFunnelFlex()`**: How far walls and funnels bend.
 * **`getCanBus()`** (`DeterministicCanBus`): A model of a CAN bus that carries only the frames you send through it.

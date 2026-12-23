@@ -30,6 +30,8 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 * `SimWorldConfig.withSeasonField(...)` selects a season field pack by name, or takes your own `SeasonFieldProvider`. See [How do I add a new season field?](../documentation/how-to/kickoff-field-pack.md)
 * The 2026 field is a field pack. `withSeasonField("rebuilt")` sets the field size, Towers, ramps, Hubs, nets and FUEL at once. Its parts are in `yaps.fieldpack.rebuilt.RebuiltField`.
 * `ArenaFieldConfig` describes bending walls, ramps, scoring funnels and nets for any season. Field packs return one through `ArenaFieldProvider`.
+* Field packs can bring moving parts, such as doors or loose game pieces of any shape. `SimWorld.getFieldParts()` returns, places and launches them. They also work with a custom robot.
+* `SeasonFieldProvider.hasSolidWalls()`. A field pack that returns `false` brings its own walls.
 * `SimWorldConfig.withObstacles(FieldObstacle...)`, and `FieldObstacle.standingOnCarpet(...)` for boxes on the floor.
 * `SimWorld.getFieldManifest()` and `getCanBus()`, and `RobotSimConfig.withCanBus(...)`.
 * `ElectricalDeterminismCheck`, `SysIdFeedforwardFitter`, `PhysicsKernelConfig` and `SwerveWheelPreset.BILLET_BLUE_NITRILE_PULL_TESTED`. These are new names for classes and values whose old names were misleading.

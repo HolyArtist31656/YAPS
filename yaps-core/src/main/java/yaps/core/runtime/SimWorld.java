@@ -76,6 +76,7 @@ public final class SimWorld implements AutoCloseable {
   private final YapsWorld engine;
   private final List<SimRobot> robots;
   private final SimGamePieces gamePieces;
+  private final SimFieldParts fieldParts;
   private final List<SimWorldTelemetrySink> telemetrySinks = new ArrayList<>();
   private boolean closed;
 
@@ -104,6 +105,7 @@ public final class SimWorld implements AutoCloseable {
       this.robots =
           IntStream.range(0, engine.robotCount()).mapToObj(i -> new SimRobot(engine, i)).toList();
       this.gamePieces = new SimGamePieces(engine, setup.funnels());
+      this.fieldParts = new SimFieldParts(engine);
       openNamedTelemetry(config).ifPresent(telemetrySinks::add);
       config.getTelemetrySink().ifPresent(telemetrySinks::add);
     } catch (RuntimeException | Error ex) {
@@ -377,6 +379,15 @@ public final class SimWorld implements AutoCloseable {
     return engine.projectilePosesBlueOrigin().stream()
         .map(pose -> engine.fromBlueOrigin(pose, origin).toPose3d())
         .toList();
+  }
+
+  /**
+   * Returns the moving parts that the field pack brought, such as doors or loose game pieces.
+   *
+   * @return field parts, without any in a headless world
+   */
+  public SimFieldParts getFieldParts() {
+    return fieldParts;
   }
 
   /**

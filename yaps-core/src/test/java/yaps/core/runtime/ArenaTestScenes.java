@@ -57,6 +57,7 @@ final class ArenaTestScenes {
             List.of(),
             field == null ? null : field.toFieldConfig(16.54, 8.07),
             "",
+            true,
             variation,
             seed)
         .build();
