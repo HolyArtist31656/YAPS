@@ -20,7 +20,7 @@ All positions are in meters from the blue origin. A wrong value throws an `Illeg
 * **`createConfig()`** (`ArenaFieldConfig`): Bending walls, four Bumps, two Hubs and the nets behind them.
 * **`defaultObstacles()`** (`List<FieldObstacle>`): The Tower of each alliance as a solid box.
 * **`FIELD_ID`**: The name `"rebuilt"`.
-* **`FIELD_LENGTH`** and **`FIELD_WIDTH`**: `16.54 m` and `8.07 m`.
+* **`FIELD_LENGTH`** and **`FIELD_WIDTH`**: `16.54 m` and `8.07 m`. The welded AprilTag layout of WPILib has `16.541 m` and `8.069 m`.
 * **`FUEL_RADIUS`** and **`FUEL_MASS`**: `0.075 m` and `0.2155 kg`.
 
 ## ArenaFieldConfig

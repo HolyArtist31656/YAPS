@@ -13,7 +13,9 @@ import yaps.spi.SeasonFieldProvider;
  *
  * <p>This is the default field, and it is open carpet with four walls. As the only exception among
  * field packs, worlds do not load the two sample pillars in its manifest and its MJCF fragment, so
- * that existing simulations keep their results. For the 2026 field, select {@code "rebuilt"}.
+ * that existing simulations keep their results.
+ *
+ * <p>It is not the 2026 field, which is only 8.07 m wide. For that one, select {@code "rebuilt"}.
  */
 public final class StandardArenaFieldProvider implements SeasonFieldProvider {
 

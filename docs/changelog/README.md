@@ -21,10 +21,11 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 * The example [`swerve-sim`](https://github.com/HolyArtist31656/YAPS/tree/main/examples/swerve-sim) replaces four code templates. CI compiles it and drives a lap with it.
 * Four new diagrams as SVG. The older PNG plots are no longer used and were removed.
 * The docs check also finds broken links and images, tutorials that are too long, and unsafe SVG files.
-* **Corrected**: `FieldOrigin.CENTER` does not match the Center/Red origin of AdvantageScope. X and Y point the other way. Use the default `FieldOrigin.BLUE` and set AdvantageScope to **Blue Wall**. See [Field origins](../documentation/understanding/sensors-and-advantagescope.md#field-origins).
+* **Corrected**: `FieldOrigin.CENTER` does not match the Center/Red origin of AdvantageScope. X and Y point the other way. Use the default `FieldOrigin.BLUE` with **Blue Wall**, or the new `FieldOrigin.CENTER_RED` with **Center/Red**. See [Field origins](../documentation/understanding/sensors-and-advantagescope.md#field-origins).
 
 ### Added
 
+* `FieldOrigin.CENTER_RED`, the field frame of WPILib 2027 and of **Center/Red** in AdvantageScope. The topics end in `CenterRed`. The default stays `FieldOrigin.BLUE`. See [`FieldOrigin`](../api-reference/field-origin.md).
 * A new API in the style of YAMS: `RobotSimConfig`, `SimWorldConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`. It takes and returns WPILib units and geometry. See the [API Reference](../api-reference/README.md).
 * The package `yaps.wpilib` with `SimWorldTelemetry`, `SwerveDriveSim` and `MotorSimAdapter`.
 * `SimWorldConfig.withSeasonField(...)` selects a season field pack by name, or takes your own `SeasonFieldProvider`. See [How do I add a new season field?](../documentation/how-to/kickoff-field-pack.md)
@@ -54,6 +55,9 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 
 ### Changed
 
+* `FieldOrigin.CENTER` is now in the middle between the bending walls of `withField(...)`. Before, the 2026 walls on the wider default field gave poses that were `0.07 m` off in Y. Worlds with `withSeasonField("rebuilt")` are the same as before.
+* `YAPS.json` looks for downloads at `https://cdn.yassrobotics.com/`, like the other YASS libraries.
+* The swerve tutorial uses `CommandGamepad`. WPILib `2027.1-1.0-beta` no longer has `CommandNiDsXboxController`.
 * Worlds load the obstacles and the MJCF elements of a season field pack. Before, they used only its size and carpet friction. This also applies to `YapsWorld`, so check that your own pack leaves the starting places of the robots free. The default field is still open carpet.
 * `ElectricalDeterminismCheck` uses the current limits of your robot. `MatchReplayVerifier` keeps its fixed limits.
 * `SwerveWheelPreset.BILLET_BLUE_NITRILE_SPECTRUM.name()` returns `"billet_blue_nitrile_pull_tested"`. The grip is the same.

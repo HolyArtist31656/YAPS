@@ -113,8 +113,8 @@ public record ArenaFieldSpec(
    * Returns the official 2026 REBUILT compliant field spec (8.07 m carpet width).
    *
    * <p>A larger {@code fieldWidthMeters} is reduced to 8.07 m. The field pack of the world, such as
-   * the 8.21 m wide {@code StandardArenaFieldProvider}, still sets the Center-origin offset and the
-   * out-of-bounds limits.
+   * the 8.21 m wide {@code StandardArenaFieldProvider}, still sets the starting places and the
+   * out-of-bounds limits. The center of the field is the middle between the bending walls.
    *
    * @param fieldLengthMeters field length in meters
    * @param fieldWidthMeters field width in meters

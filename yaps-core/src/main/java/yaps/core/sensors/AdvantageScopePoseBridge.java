@@ -99,7 +99,9 @@ public final class AdvantageScopePoseBridge {
   }
 
   /**
-   * Converts a Blue-origin NWU pose into AdvantageScope's Center-origin coordinate frame.
+   * Moves a Blue-origin NWU pose to the center of the field, without turning it.
+   *
+   * <p>X still points to the red wall. AdvantageScope's Center/Red is {@link #toCenterRed}.
    *
    * @param blueOriginPose pose in standard Blue-origin NWU field coordinates
    * @return pose relative to field center
@@ -133,5 +135,26 @@ public final class AdvantageScopePoseBridge {
         -blueOriginPose.qy(),
         blueOriginPose.qx(),
         blueOriginPose.qw());
+  }
+
+  /**
+   * Converts a Blue-origin NWU pose to the center of the field with X toward the blue wall.
+   *
+   * <p>This is the field frame of WPILib 2027, which AdvantageScope calls Center/Red. It is {@link
+   * #toCenterOrigin} turned by 180 degrees around the vertical axis.
+   *
+   * @param blueOriginPose pose in standard Blue-origin NWU field coordinates
+   * @return equivalent pose in the Center/Red frame
+   */
+  public TelemetryPose toCenterRed(final TelemetryPose blueOriginPose) {
+    TelemetryPose red = toRedAllianceFrame(blueOriginPose);
+    return new TelemetryPose(
+        red.xMeters() - 0.5 * fieldLengthMeters,
+        red.yMeters() - 0.5 * fieldWidthMeters,
+        red.zMeters(),
+        red.qw(),
+        red.qx(),
+        red.qy(),
+        red.qz());
   }
 }

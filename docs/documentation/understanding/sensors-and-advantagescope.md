@@ -7,26 +7,33 @@ icon: satellite-dish
 
 # Simulated sensors and AdvantageScope frames
 
-A pose is only useful if you know where zero is. This page explains the two origins that YAPS can use, and the sensors it simulates.
+A pose is only useful if you know where zero is, and which way X points. This page explains the origins that YAPS can use, and the sensors it simulates.
 
 ## Field origins
 
-YAPS calculates everything from the blue corner. For telemetry, you can choose between two origins with `withFieldOrigin(...)`:
+YAPS calculates everything from the blue corner. For telemetry, choose an origin with `withFieldOrigin(...)`. These two match a setting of AdvantageScope:
 
-<figure><img src="../.gitbook/assets/yaps-field-origins.svg" alt="Top view of the field with the blue wall on the left and the red wall on the right. FieldOrigin.BLUE is the lower left corner, at the blue wall. FieldOrigin.CENTER is the middle of the carpet. Both have plus X to the right and plus Y up. A robot at 12.27, 6.00 from BLUE is at 4.00, 1.90 from CENTER."><figcaption><p>Both origins have the same directions. Only the zero point moves.</p></figcaption></figure>
+<figure><img src="../.gitbook/assets/yaps-field-origins.svg" alt="Top view of the field with the blue wall on the left and the red wall on the right. FieldOrigin.BLUE is the lower left corner, with plus X to the right toward the red wall and plus Y up. FieldOrigin.CENTER_RED is the middle of the carpet, with plus X to the left toward the blue wall and plus Y down. A robot at 12.3, 6.0 from BLUE is at minus 4.0, minus 2.0 from CENTER_RED."><figcaption><p>The zero point moves, and X and Y point the other way.</p></figcaption></figure>
 
-* **`FieldOrigin.BLUE`**: The corner at the right end of the blue wall, seen from the drivers. This is the default. Topics end in `BlueOrigin`.
-* **`FieldOrigin.CENTER`**: The middle of the carpet. Topics have no ending.
+* **`FieldOrigin.BLUE`**: The corner at the right end of the blue wall, seen from the drivers. X points to the red wall. This is the default. Topics end in `BlueOrigin`.
+* **`FieldOrigin.CENTER_RED`**: The middle of the carpet. X points to the blue wall. WPILib 2027 uses this origin. Topics end in `CenterRed`.
 
-In both, X points to the red wall, Y points to the left of a robot that faces the red wall, and Z points up. This order is also called **NWU**, for north, west, up.
+There is also a third one, which matches no setting of AdvantageScope:
 
-## Set AdvantageScope to the blue wall
+* **`FieldOrigin.CENTER`**: The middle of the carpet, but X points to the red wall as with `BLUE`. Topics have no ending.
 
-AdvantageScope picks an origin for each field. Up to the 2026 season, this is the blue wall, and it matches YAPS. From 2027 on, it is **Center/Red**: the middle of the field, with X pointing away from the red wall.
+Z always points up. If you look along X, Y points to your left. This order is also called **NWU**, for north, west, up.
 
-`FieldOrigin.CENTER` is not the same as Center/Red. The zero point is equal, but X and Y point the other way. A robot would appear turned by 180 degrees around the middle of the field.
+## Match the setting in AdvantageScope
 
-So keep the default, `FieldOrigin.BLUE`. If a robot appears in the wrong place, open the settings of AdvantageScope and set **Coordinate System** to **Blue Wall**.
+AdvantageScope 27 picks an origin for each field. For the 2026 field REBUILT, this is the blue wall, and it matches the default of YAPS. From the 2027 season on, it is Center/Red.
+
+If a robot appears in the wrong place, open the settings of AdvantageScope and set **Coordinate System**:
+
+* **Blue Wall** for `FieldOrigin.BLUE`.
+* **Center/Red** for `FieldOrigin.CENTER_RED`. On the 2026 field, you always have to choose it yourself.
+
+Do not use `FieldOrigin.CENTER` with Center/Red. A robot would appear turned by 180 degrees around the middle of the field.
 
 ## Heights start at the carpet
 
@@ -50,4 +57,4 @@ They are described in [Standalone models](../../api-reference/standalone-models.
 
 ## Moving parts of a custom robot
 
-For a [custom robot](../how-to/load-a-custom-cad-robot.md), YAPS also publishes `RobotComponentPoses`. It holds one pose per moving part, relative to the robot and not to the field. That is why it never ends in `BlueOrigin`.
+For a [custom robot](../how-to/load-a-custom-cad-robot.md), YAPS also publishes `RobotComponentPoses`. It holds one pose per moving part, relative to the robot and not to the field. That is why its name never has an ending, and `withFieldOrigin(...)` does not change it.

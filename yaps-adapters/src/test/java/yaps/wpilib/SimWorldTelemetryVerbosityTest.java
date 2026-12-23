@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.networktables.NetworkTable;
@@ -31,6 +32,8 @@ import org.wpilib.networktables.PubSubOption;
 import org.wpilib.networktables.StructArraySubscriber;
 import org.wpilib.networktables.Topic;
 import yaps.adapters.wpilib.YapsAdvantageScopeTelemetry;
+import yaps.core.aerodynamics.AerodynamicVector;
+import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
 import yaps.core.config.RobotSimConfig;
 import yaps.core.field.FieldOrigin;
 import yaps.core.runtime.SimRobot;
@@ -171,6 +174,99 @@ final class SimWorldTelemetryVerbosityTest {
     }
   }
 
+  /** Turns a Blue-origin pose by 180 degrees around the middle of the 2026 field. */
+  private static Pose3d turned(final Pose3d blue) {
+    return new Pose3d(
+        8.27 - blue.getX(),
+        4.035 - blue.getY(),
+        blue.getZ(),
+        blue.getRotation().rotateBy(new Rotation3d(0.0, 0.0, Math.PI)));
+  }
+
+  private static void assertTurned(
+      final List<Pose3d> blue, final Pose3d[] published, final String name) {
+    assertEquals(blue.size(), published.length, name);
+    assertTrue(published.length > 0, name + " is empty");
+    for (int i = 0; i < published.length; i++) {
+      Pose3d expected = turned(blue.get(i));
+      assertEquals(
+          0.0, expected.getTranslation().getDistance(published[i].getTranslation()), 1.0e-9, name);
+      // The same rotation has two quaternions with opposite signs.
+      double sameRotation =
+          expected.getRotation().getQuaternion().dot(published[i].getRotation().getQuaternion());
+      assertEquals(1.0, Math.abs(sameRotation), 1.0e-9, name);
+    }
+  }
+
+  @Test
+  void centerRedNamesAndTurnsAllFieldPoses() {
+    SimWorldTelemetryConfig telemetry =
+        telemetry(TelemetryVerbosity.HIGH).withFieldOrigin(FieldOrigin.CENTER_RED);
+    SimWorldConfig config =
+        arena().withSeasonField("rebuilt").withTelemetrySink(new SimWorldTelemetry(telemetry));
+    try (SimWorld world = new SimWorld(config)) {
+      Assumptions.assumeTrue(world.isNativePhysicsActive(), "needs MuJoCo");
+      world.setSimPose(new Pose2d(3.0, 2.0, Rotation2d.fromDegrees(30.0)));
+      world.getGamePieces().place(0, new Translation3d(8.0, 1.0, 0.1));
+      world.launchProjectile(
+          new ProjectileAerodynamicsModel.ProjectileFlightState(
+              new AerodynamicVector(6.0, 3.0, 1.0),
+              new AerodynamicVector(1.0, 0.0, 4.0),
+              new AerodynamicVector(0.0, 0.0, 0.0)));
+      for (int i = 0; i < 3; i++) {
+        world.simIterate();
+      }
+      world.updateTelemetry();
+
+      assertEquals(
+          HIGH.stream()
+              .map(name -> name.replace("BlueOrigin", "CenterRed"))
+              .collect(Collectors.toCollection(TreeSet::new)),
+          topicNames(networkTables, "YAPS"));
+      List<Pose3d> robots = world.getRobotPoses(FieldOrigin.BLUE);
+      assertTurned(robots.subList(0, 1), new Pose3d[] {pose("RobotPoseCenterRed")}, "RobotPose");
+      assertTurned(robots, poses("RobotPosesCenterRed"), "RobotPoses");
+      assertTurned(robots.subList(1, 3), poses("NpcRobotPosesCenterRed"), "NpcRobotPoses");
+      assertTurned(
+          world.getGamePieces().getPoses(FieldOrigin.BLUE),
+          poses("GamePiecesCenterRed"),
+          "GamePieces");
+      assertTurned(
+          world.getProjectilePoses(FieldOrigin.BLUE), poses("ProjectilesCenterRed"), "Projectiles");
+      assertTurned(
+          world.getFieldPanelPoses(FieldOrigin.BLUE),
+          poses("FlexingFieldPanelsCenterRed"),
+          "FlexingFieldPanels");
+      assertEquals(5.27, pose("RobotPoseCenterRed").getX(), 0.02);
+      assertEquals(2.035, pose("RobotPoseCenterRed").getY(), 0.02);
+      assertEquals(Math.toRadians(-150.0), pose("RobotPoseCenterRed").getRotation().getZ(), 0.02);
+    }
+  }
+
+  @Test
+  void centerRedLeavesComponentPosesRelativeToTheRobot() {
+    Path library = Path.of(System.getProperty("yaps.native.library", "missing"));
+    Assumptions.assumeTrue(Files.isRegularFile(library), "needs MuJoCo");
+    SimWorldTelemetryConfig telemetry =
+        telemetry(TelemetryVerbosity.MID).withFieldOrigin(FieldOrigin.CENTER_RED);
+    SimWorldConfig config =
+        new SimWorldConfig(new RobotSimConfig().withRobotModel(robotWithLiftAndArm()))
+            .withTelemetrySink(new SimWorldTelemetry(telemetry));
+    try (SimWorld world = new SimWorld(config)) {
+      world.setSimPose(new Pose2d(3.0, 2.0, Rotation2d.fromDegrees(30.0)));
+      world.simIterate();
+      world.updateTelemetry();
+      assertTrue(topicNames(networkTables, "YAPS").contains("RobotComponentPoses"));
+      Pose3d[] published = poses("RobotComponentPoses");
+      assertArrayEquals(world.getRobot(0).getComponentPoses().toArray(Pose3d[]::new), published);
+      // The lift is above the middle of the robot, and the arm is 0.2 m in front of it.
+      assertEquals(0.0, published[0].getX(), 0.01);
+      assertEquals(0.0, published[0].getY(), 0.01);
+      assertEquals(0.0, published[0].getRotation().getZ(), 0.01);
+      assertEquals(0.2, published[1].getX(), 0.01);
+    }
+  }
+
   @Test
   void updateTelemetryPublishesTheStateOfTheWorld() {
     try (SimWorld world = headless(telemetry(TelemetryVerbosity.HIGH))) {
@@ -269,7 +365,8 @@ final class SimWorldTelemetryVerbosityTest {
     ArenaFieldSpec field = ArenaFieldSpec.rebuilt2026Default(16.54, 8.07);
     RobotSimConfig robot = new RobotSimConfig();
     NetworkTable before = networkTables.getTable("Before");
-    for (FieldOrigin origin : FieldOrigin.values()) {
+    // The earlier class has no Center/Red topics.
+    for (FieldOrigin origin : List.of(FieldOrigin.BLUE, FieldOrigin.CENTER)) {
       SimWorldTelemetryConfig telemetry =
           telemetry(TelemetryVerbosity.HIGH).withFieldOrigin(origin);
       try (SimWorld world =
@@ -311,12 +408,9 @@ final class SimWorldTelemetryVerbosityTest {
     }
   }
 
-  @Test
-  @SuppressWarnings("deprecation") // Compares with the class that SimWorldTelemetry replaces.
-  void customRobotPublishesItsComponentPoses() {
-    RobotModel model =
-        RobotModel.fromMjcfString(
-                """
+  private static RobotModel robotWithLiftAndArm() {
+    return RobotModel.fromMjcfString(
+            """
                 <mujoco><worldbody><body name="robot"><freejoint/>
                   <geom type="box" size="0.35 0.35 0.05" pos="0 0 0.05" mass="45"/>
                   <body name="lift" pos="0 0 0.2">
@@ -336,9 +430,15 @@ final class SimWorldTelemetryVerbosityTest {
                   <position name="arm" joint="j_arm" kp="100" kv="4"/>
                 </actuator></mujoco>
                 """,
-                null,
-                "robot")
-            .withOriginHeightMeters(0.1);
+            null,
+            "robot")
+        .withOriginHeightMeters(0.1);
+  }
+
+  @Test
+  @SuppressWarnings("deprecation") // Compares with the class that SimWorldTelemetry replaces.
+  void customRobotPublishesItsComponentPoses() {
+    RobotModel model = robotWithLiftAndArm();
     NetworkTable before = networkTables.getTable("Before");
     for (TelemetryVerbosity verbosity : List.of(TelemetryVerbosity.MID, TelemetryVerbosity.HIGH)) {
       Path library = Path.of(System.getProperty("yaps.native.library", "missing"));

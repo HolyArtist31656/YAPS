@@ -226,7 +226,7 @@ The new classes are in the package `yaps.wpilib`. The old ones are in `yaps.adap
 - **`withWheel(...)` also sets the wheel radius.** The old builder kept 4 in wheels until you called `withWheelRadiusMeters(...)`. If you relied on that, call `withWheelRadius(...)` after `withWheel(...)`.
 - **`setSimPose(Pose2d)` keeps the velocity**, like the 2D `setRobotPose(...)`. To stop the robot as well, use `setSimPose(Pose3d, true)`.
 - **`getSimPose3d()` starts at the carpet.** A robot at rest on flat carpet has the height `0`. `YapsWorld` reports `0.15 m` for the built-in chassis.
-- **`"rebuilt"` is `8.07 m` wide.** The default field is `8.21 m` wide. `FieldOrigin.CENTER` poses and the out-of-bounds limits follow the selected field.
+- **`"rebuilt"` is `8.07 m` wide.** The default field is `8.21 m` wide. The out-of-bounds limits follow the selected field. `FieldOrigin.CENTER` and `CENTER_RED` poses start in the middle between the walls. With `withField(...)` and bending walls on the default field, that middle moved by `0.07 m` in Y.
 - **`ElectricalDeterminismCheck` uses the current limits of your robot.** `MatchReplayVerifier` always used `80 A` and `60 A`, and it still does. The two hashes are equal only for a robot with these limits.
 - **Record stored hashes again.** Both checks and the IMU noise now avoid `Math.sin`, `Math.cos` and `Math.log`, so that x86-64 and ARM64 compute the same digits. Hashes from earlier versions no longer match.
 - **`withCanBus(...)` does not delay your motors.** It only sets the timing of the bus that `SimWorld.getCanBus()` returns. The old vendor profiles did not delay them either.

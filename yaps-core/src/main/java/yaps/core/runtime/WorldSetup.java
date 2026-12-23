@@ -12,6 +12,7 @@ import yaps.core.config.RobotSimulationConfig;
 import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.ArenaFieldProvider;
 import yaps.core.field.StandardArenaFieldProvider;
+import yaps.core.sensors.AdvantageScopePoseBridge;
 import yaps.spi.SeasonFieldManifest;
 import yaps.spi.SeasonFieldManifest.FieldObstacle;
 import yaps.spi.SeasonFieldProvider;
@@ -122,6 +123,18 @@ record WorldSetup(
     int panels = perimeterWalls() + funnelPanels();
     return Math.max(64, robotCount + gamePieceCount + Math.max(SPARE_BODIES, panels))
         + (fieldFragment.isEmpty() ? 0 : FRAGMENT_BODIES);
+  }
+
+  /**
+   * Returns the pose converter for the space between the walls.
+   *
+   * <p>Bending walls stand where {@link #field} says, and that can differ from the field pack. The
+   * 2026 walls are 8.07 m apart, also on the 8.21 m wide default field.
+   */
+  AdvantageScopePoseBridge poseBridge() {
+    return field != null && field.perimeter() != null
+        ? new AdvantageScopePoseBridge(field.fieldLengthMeters(), field.fieldWidthMeters())
+        : new AdvantageScopePoseBridge(manifest.fieldLengthMeters(), manifest.fieldWidthMeters());
   }
 
   /** Returns the number of walls that bend. */

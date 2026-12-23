@@ -83,8 +83,8 @@ The console shows `YAPS runs WITHOUT MuJoCo`. YAPS then uses a flat carpet witho
 
 ## The robot is in the wrong place on the field
 
-* **On the wrong half, or turned by 180 degrees**: Set **Coordinate System** to **Blue Wall** in the settings of AdvantageScope. Fields from 2027 on use another origin by default. [Simulated sensors and AdvantageScope frames](../understanding/sensors-and-advantagescope.md#field-origins) explains why.
-* **Moved by half a field**: You publish with `FieldOrigin.CENTER`, but the view expects the blue wall. Remove `withFieldOrigin(...)`.
+* **On the wrong half, or turned by 180 degrees**: Open the settings of AdvantageScope. Set **Coordinate System** to **Blue Wall** if your topics end in `BlueOrigin`, or to **Center/Red** if they end in `CenterRed`. [Simulated sensors and AdvantageScope frames](../understanding/sensors-and-advantagescope.md#field-origins) explains why.
+* **Moved by half a field**: You publish with `FieldOrigin.CENTER`, which matches no setting of AdvantageScope. Remove `withFieldOrigin(...)`, and choose **Blue Wall**.
 * **Your odometry and the simulation disagree**: Call `world.setSimPose(...)` whenever your code resets its odometry.
 
 ## The log file is very large

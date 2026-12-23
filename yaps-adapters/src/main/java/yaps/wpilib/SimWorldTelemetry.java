@@ -40,9 +40,10 @@ import yaps.core.telemetry.TelemetryVerbosity;
  * to {@code withTelemetrySink(...)} only if you need the options of {@link
  * SimWorldTelemetryConfig}.
  *
- * <p>Only the topics of the chosen {@link TelemetryVerbosity} exist. With {@link FieldOrigin#BLUE},
- * the names of all pose topics end in {@code BlueOrigin}, except {@code RobotComponentPoses}, whose
- * poses are relative to the robot.
+ * <p>Only the topics of the chosen {@link TelemetryVerbosity} exist. The names of pose topics end
+ * in {@code BlueOrigin} with {@link FieldOrigin#BLUE} and in {@code CenterRed} with {@link
+ * FieldOrigin#CENTER_RED}. With {@link FieldOrigin#CENTER}, they have no ending. {@code
+ * RobotComponentPoses} never has one, because its poses are relative to the robot.
  *
  * <ul>
  *   <li>{@code LOW}: {@code RobotPose}, {@code BatteryVoltageVolts}
@@ -87,7 +88,12 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
   public SimWorldTelemetry(final SimWorldTelemetryConfig config) {
     Objects.requireNonNull(config, "config must not be null");
     origin = config.getFieldOrigin();
-    poseSuffix = origin == FieldOrigin.BLUE ? "BlueOrigin" : "";
+    poseSuffix =
+        switch (origin) {
+          case BLUE -> "BlueOrigin";
+          case CENTER -> "";
+          case CENTER_RED -> "CenterRed";
+        };
     NetworkTableInstance networkTables =
         config.getNetworkTableInstance().orElseGet(NetworkTableInstance::getDefault);
     table = networkTables.getTable(config.getTableName());

@@ -385,6 +385,27 @@ final class SimWorldLifecycleAndNativeFallbackTest {
     }
   }
 
+  @Test
+  void centerRedTurnsRobotsAndGamePiecesAroundTheMiddleOfTheField() {
+    SimWorldConfig rebuilt =
+        config().withHeadless(true).withSeasonField("rebuilt").withGamePieceCount(1);
+    try (SimWorld world = new SimWorld(rebuilt)) {
+      world.setSimPose(new Pose2d(12.27, 6.0, Rotation2d.fromDegrees(150.0)));
+      Pose3d robot = world.getRobot(0).getSimPose3d(FieldOrigin.CENTER_RED);
+      assertEquals(8.27 - 12.27, robot.getX(), 1.0e-9);
+      assertEquals(4.035 - 6.0, robot.getY(), 1.0e-9);
+      assertEquals(0.0, robot.getZ(), 1.0e-9);
+      assertEquals(Math.toRadians(-30.0), robot.getRotation().getZ(), 1.0e-9);
+      assertEquals(List.of(robot), world.getRobotPoses(FieldOrigin.CENTER_RED));
+
+      world.getGamePieces().place(0, new Translation3d(2.0, 1.0, 0.5));
+      Pose3d piece = world.getGamePieces().getPoses(FieldOrigin.CENTER_RED).getFirst();
+      assertEquals(8.27 - 2.0, piece.getX(), 1.0e-9);
+      assertEquals(4.035 - 1.0, piece.getY(), 1.0e-9);
+      assertEquals(0.5, piece.getZ(), 1.0e-9);
+    }
+  }
+
   // Game pieces
 
   @Test

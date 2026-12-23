@@ -35,7 +35,13 @@ A level includes all topics of the levels above it in this list.
 * **`SimulationTimeSeconds`**: Simulated time since the start.
 * **`ImuAccelXMpsSq`**, **`ImuGyroXRadPerSec`**, and the same for Y and Z: What the IMU measures.
 
-With `FieldOrigin.CENTER`, the ending `BlueOrigin` is missing. `RobotComponentPoses` never has it, because its poses are relative to the robot.
+The ending of the pose topics depends on [`withFieldOrigin(...)`](field-origin.md):
+
+* **`FieldOrigin.BLUE`**: `RobotPoseBlueOrigin`, as in the list above. Set AdvantageScope to **Blue Wall**.
+* **`FieldOrigin.CENTER_RED`**: `RobotPoseCenterRed`, `GamePiecesCenterRed` and so on. Set AdvantageScope to **Center/Red**.
+* **`FieldOrigin.CENTER`**: `RobotPose`, without an ending.
+
+`RobotComponentPoses` never has an ending, because its poses are relative to the robot.
 
 ## Units
 
@@ -77,7 +83,7 @@ Use it for live tuning, to publish a world twice, or to use another NetworkTable
 * **`new SimWorldTelemetryConfig()`**: The defaults below.
 * **`withTableName(String)`**: Default `"YAPS"`.
 * **`withTelemetryVerbosity(TelemetryVerbosity)`**: Default `MID`.
-* **`withFieldOrigin(FieldOrigin)`**: Default `BLUE`.
+* **`withFieldOrigin(FieldOrigin)`**: `BLUE`, `CENTER_RED` or `CENTER`. Default `BLUE`. See [`FieldOrigin`](field-origin.md).
 * **`withGamePiecePeriod(Time)`**: Shortest time between two updates of the game pieces. Default `20 ms`.
 * **`withLiveTuning(boolean)`**: Lets a dashboard change the physics. Default `false`. See [Live tuning](#live-tuning).
 * **`withNetworkTableInstance(NetworkTableInstance)`**: Default: the instance of your robot program.
