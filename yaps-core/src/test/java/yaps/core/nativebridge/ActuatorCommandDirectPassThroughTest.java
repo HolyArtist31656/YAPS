@@ -18,6 +18,7 @@ import yaps.core.config.SimulationWorldConfig;
  * <p>Each actuator pushes its own slider along X. From rest at zero, one Euler step gives {@code
  * velocity = gain * ctrl / mass * dt}, so the joint velocity reveals the value of {@code ctrl}.
  */
+@SuppressWarnings("deprecation") // Also covers the older names.
 final class ActuatorCommandDirectPassThroughTest {
 
   private static final double STEP_SECONDS = 0.001;

@@ -12,8 +12,8 @@ It wraps [MuJoCo 4.1.0](https://github.com/google-deepmind/mujoco/releases) behi
 * **Full 6-robot and 504-game-piece arenas**: Run 6 colliding robots, 4 driveable 3D Bump ramps, flexing polycarbonate walls, hexagonal Hub funnels, and 504 game pieces at 500 Hz (1 kHz for a single robot) using MuJoCo's multi-threaded worker pool.
 * **Electrical and thermal realism**: Couple stator and supply current limits, rotor back-EMF, 2-RC Peukert battery sag, brownout throttling, and brushless motor winding heat on every step.
 * **AdvantageScope v27 ready**: Stream WPILib `Pose3d.struct` and `Pose3d[].struct` topics with compact game-piece striding (`withBlueOriginCompact(7)`) so full 160-second `.wpilog` files stay under 75 MiB.
-* **Repeatability checks for CI**: `MatchReplayVerifier` runs a fixed sine duty-cycle profile through the battery, motor and IMU models and hashes the outputs with SHA-256. The same seed gives the same digest. It does not replay a full `YapsWorld` match.
-* **Feedforward fitting**: `WpilogSysIdCalibrator` fits `kS`, `kV`, and `kA` to a list of time, voltage and velocity samples that you export from your log.
+* **Repeatability checks for CI**: `ElectricalDeterminismCheck` runs a fixed sine duty-cycle profile through the battery, motor and IMU models and hashes the outputs with SHA-256. The same seed gives the same digest. It does not simulate a match.
+* **Feedforward fitting**: `SysIdFeedforwardFitter` fits `kS`, `kV`, and `kA` to a list of time, voltage and velocity samples that you export from your log.
 
 ## Explore the site
 

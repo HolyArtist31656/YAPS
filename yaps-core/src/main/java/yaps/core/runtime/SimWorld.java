@@ -4,7 +4,6 @@
 package yaps.core.runtime;
 
 import static org.wpilib.units.Units.Degrees;
-import static org.wpilib.units.Units.Kilograms;
 import static org.wpilib.units.Units.Meters;
 import static org.wpilib.units.Units.Seconds;
 import static org.wpilib.units.Units.Volts;
@@ -28,16 +27,16 @@ import org.wpilib.units.measure.Distance;
 import org.wpilib.units.measure.Time;
 import org.wpilib.units.measure.Voltage;
 import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
-import yaps.core.config.RobotSimulationConfig;
-import yaps.core.config.SimulationWorldConfig;
+import yaps.core.bus.DeterministicCanBus;
 import yaps.core.exceptions.RobotSimConfigurationException;
 import yaps.core.field.FieldOrigin;
 import yaps.core.nativebridge.NativeLibraryLoader;
 import yaps.core.nativebridge.NativePhysicsBridge;
-import yaps.core.scene.ArenaFieldSpec;
+import yaps.core.nativebridge.PhysicsKernelConfig;
 import yaps.core.scene.RobotModel;
 import yaps.core.telemetry.SimWorldTelemetryProvider;
 import yaps.core.telemetry.SimWorldTelemetrySink;
+import yaps.spi.SeasonFieldManifest;
 
 /**
  * A simulated field with your robot on it.
@@ -85,8 +84,8 @@ public final class SimWorld implements AutoCloseable {
    *
    * @param config robot, field and telemetry
    * @throws IllegalStateException if the native library cannot be used although {@link
-   *     SimWorldConfig#withNativeRequired} or a custom robot needs it, or if the custom robot
-   *     cannot be loaded
+   *     SimWorldConfig#withNativeRequired} or a custom robot needs it, or if MuJoCo rejects the
+   *     custom robot or the field pack
    * @throws RobotSimConfigurationException if two settings contradict each other
    */
   public SimWorld(final SimWorldConfig config) {
@@ -99,13 +98,12 @@ public final class SimWorld implements AutoCloseable {
 
   /** Creates a world with a given native library, or {@code null} if none was found. */
   SimWorld(final SimWorldConfig config, final @Nullable Path nativeLibrary) {
-    this.engine = openEngine(config, nativeLibrary);
+    WorldSetup setup = config.toWorldSetup();
+    this.engine = openEngine(config, setup, nativeLibrary);
     try {
       this.robots =
           IntStream.range(0, engine.robotCount()).mapToObj(i -> new SimRobot(engine, i)).toList();
-      this.gamePieces =
-          new SimGamePieces(
-              engine, config.getField().map(ArenaFieldSpec::funnels).orElse(List.of()));
+      this.gamePieces = new SimGamePieces(engine, setup.funnels());
       openNamedTelemetry(config).ifPresent(telemetrySinks::add);
       config.getTelemetrySink().ifPresent(telemetrySinks::add);
     } catch (RuntimeException | Error ex) {
@@ -115,8 +113,7 @@ public final class SimWorld implements AutoCloseable {
   }
 
   private static YapsWorld openEngine(
-      final SimWorldConfig config, final @Nullable Path nativeLibrary) {
-    RobotSimulationConfig robot = config.getRobotConfig().toImmutableConfig();
+      final SimWorldConfig config, final WorldSetup setup, final @Nullable Path nativeLibrary) {
     RobotModel model = config.getRobotConfig().getRobotModel().orElse(null);
     if (model != null) {
       requireWorldForRobotModel(config);
@@ -127,22 +124,14 @@ public final class SimWorld implements AutoCloseable {
             "SimWorldConfig.withHeadless(boolean)",
             "contradicts withNativeRequired(true). Remove one of them");
       }
-      return openHeadless(config, robot);
+      return YapsWorld.openHeadless(setup);
     }
 
     String problem = findNativeProblem(nativeLibrary);
     if (nativeLibrary != null && problem == null) {
       return model != null
-          ? YapsWorld.create(robot, nativeLibrary, model)
-          : YapsWorld.createArena(
-              robot,
-              nativeLibrary,
-              config.getRobotCount(),
-              config.getGamePieceCount(),
-              config.getGamePieceRadius().in(Meters),
-              config.getGamePieceMass().in(Kilograms),
-              config.getObstacles(),
-              config.getField().orElse(null));
+          ? YapsWorld.openWithRobotModel(nativeLibrary, setup, model)
+          : YapsWorld.open(nativeLibrary, setup);
     }
     if (config.isNativeRequired()) {
       throw new IllegalStateException(
@@ -160,16 +149,7 @@ public final class SimWorld implements AutoCloseable {
             + " contact and flight, and all robots except robot 0. "
             + SETUP_HELP
             + " To run like this on purpose, use SimWorldConfig.withHeadless(true).");
-    return openHeadless(config, robot);
-  }
-
-  private static YapsWorld openHeadless(
-      final SimWorldConfig config, final RobotSimulationConfig robot) {
-    return YapsWorld.createHeadlessArena(
-        robot,
-        config.getRobotCount(),
-        config.getGamePieceCount(),
-        config.getGamePieceRadius().in(Meters));
+    return YapsWorld.openHeadless(setup);
   }
 
   private static void requireWorldForRobotModel(final SimWorldConfig config) {
@@ -180,10 +160,11 @@ public final class SimWorld implements AutoCloseable {
       conflict = "SimWorldConfig.withRobotCount(" + config.getRobotCount() + ")";
     } else if (config.getGamePieceCount() > 0) {
       conflict = "SimWorldConfig.withGamePieceCount(" + config.getGamePieceCount() + ")";
-    } else if (config.getField().isPresent()) {
+    } else if (config.chosenField().isPresent()) {
       conflict = "SimWorldConfig.withField(...)";
-    } else if (!config.getObstacles().isEmpty()) {
-      conflict = "SimWorldConfig.withObstacles(...)";
+    } else if (config.getFieldConfig().isPresent()) {
+      conflict =
+          "SimWorldConfig.withSeasonField(\"" + config.getSeasonField().seasonIdentifier() + "\")";
     }
     if (conflict != null) {
       throw new RobotSimConfigurationException(
@@ -198,7 +179,7 @@ public final class SimWorld implements AutoCloseable {
       return "The native library " + NativeLibraryLoader.platformLibraryFileName() + " is missing.";
     }
     try (NativePhysicsBridge probe =
-        NativePhysicsBridge.open(nativeLibrary, SimulationWorldConfig.builder().build())) {
+        NativePhysicsBridge.open(nativeLibrary, new PhysicsKernelConfig())) {
       return probe.isMujocoEnabled()
           ? null
           : "The native library " + nativeLibrary + " was built without MuJoCo.";
@@ -402,7 +383,7 @@ public final class SimWorld implements AutoCloseable {
    * Returns the poses of the walls, funnel panels and nets that bend.
    *
    * @param origin origin of the returned poses
-   * @return panel poses, empty without {@link SimWorldConfig#withField} and in a headless world
+   * @return panel poses, empty in a headless world and on a field where nothing bends
    */
   public List<Pose3d> getFieldPanelPoses(final FieldOrigin origin) {
     return engine.flexingFieldPanelPosesBlueOrigin().stream()
@@ -453,6 +434,24 @@ public final class SimWorld implements AutoCloseable {
    */
   public Time getSimulationTime() {
     return Seconds.of(engine.simulationTimeSeconds());
+  }
+
+  /**
+   * Returns the size, carpet and obstacles of the season field.
+   *
+   * @return description of the field pack
+   */
+  public SeasonFieldManifest getFieldManifest() {
+    return engine.fieldManifest();
+  }
+
+  /**
+   * Returns the CAN bus model with the timing from {@code RobotSimConfig.withCanBus(...)}.
+   *
+   * @return CAN bus, which carries only the frames you send through it
+   */
+  public DeterministicCanBus getCanBus() {
+    return engine.canBus();
   }
 
   /**

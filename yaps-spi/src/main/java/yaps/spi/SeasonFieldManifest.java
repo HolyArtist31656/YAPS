@@ -9,8 +9,8 @@ import java.util.Objects;
 /**
  * Immutable metadata and analytic collision geometry describing an FRC season field package.
  *
- * <p>{@code YapsWorld} currently reads the field length, field width and carpet friction. The tag
- * count, asset digest and obstacles are carried along but do not change the simulation yet.
+ * <p>A world takes its size, its carpet friction and its obstacles from here. The tag count and the
+ * asset digest are information for your own code. They do not change the simulation.
  *
  * @param seasonIdentifier permanent lowercase slug identifying the field package
  * @param displayName human-readable competition field name
@@ -19,7 +19,7 @@ import java.util.Objects;
  * @param carpetFrictionCoefficient nominal tire-to-carpet friction coefficient
  * @param aprilTagCount number of official AprilTag fiducials on the field
  * @param collisionAssetDigest hex SHA-256 digest of the baked collision binary asset
- * @param obstacles immutable list of analytic static field obstacles
+ * @param obstacles boxes that robots and game pieces collide with
  */
 public record SeasonFieldManifest(
     String seasonIdentifier,
@@ -33,6 +33,8 @@ public record SeasonFieldManifest(
 
   /**
    * Analytic axis-aligned static obstacle box placed on the competition field.
+   *
+   * <p>For a box that stands on the carpet, {@link #standingOnCarpet} is shorter.
    *
    * @param name descriptive obstacle identifier
    * @param centerXMeters box center X in Blue-origin NWU meters
@@ -68,6 +70,34 @@ public record SeasonFieldManifest(
           || halfExtentZMeters <= 0.0) {
         throw new IllegalArgumentException("Obstacle center and half-extents must be finite > 0");
       }
+    }
+
+    /**
+     * Creates a box whose bottom rests on the carpet.
+     *
+     * @param name descriptive obstacle identifier
+     * @param centerXMeters box center X in Blue-origin NWU meters
+     * @param centerYMeters box center Y in Blue-origin NWU meters
+     * @param halfExtentXMeters box half-size along X in meters
+     * @param halfExtentYMeters box half-size along Y in meters
+     * @param heightMeters full height of the box in meters
+     * @return obstacle that reaches from the carpet to {@code heightMeters}
+     */
+    public static FieldObstacle standingOnCarpet(
+        final String name,
+        final double centerXMeters,
+        final double centerYMeters,
+        final double halfExtentXMeters,
+        final double halfExtentYMeters,
+        final double heightMeters) {
+      return new FieldObstacle(
+          name,
+          centerXMeters,
+          centerYMeters,
+          0.5 * heightMeters,
+          halfExtentXMeters,
+          halfExtentYMeters,
+          0.5 * heightMeters);
     }
   }
 

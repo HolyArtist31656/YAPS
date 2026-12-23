@@ -17,6 +17,7 @@ import yaps.core.nativebridge.NativePhysicsBridge;
 import yaps.core.nativebridge.RigidBodySnapshot;
 
 /** Verifies that arm limits, rolling friction and equality stiffness from the builder take hold. */
+@SuppressWarnings("deprecation") // Also covers the older names.
 final class MjcfSceneBuilderPhysicsTest {
 
   private static NativePhysicsBridge open(final String mjcf) {

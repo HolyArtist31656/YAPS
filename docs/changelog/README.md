@@ -4,12 +4,20 @@ Complete build and verification record across Phases 0 through 6 and Waves 1 thr
 
 ## Upcoming changes
 
-Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, unless you steer the modules in voltage mode, which is new.
+Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with two exceptions. Steering the modules in voltage mode is new, and [field packs of your own](#changed) are now solid.
+
+The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATION.md) shows how to move to the new classes.
 
 ### Added
 
 * A new API in the style of YAMS: `RobotSimConfig`, `SimWorldConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`. It takes and returns WPILib units and geometry. See [SimWorld, SimRobot and telemetry](../api-reference/sim-world.md).
 * The package `yaps.wpilib` with `SimWorldTelemetry`, `SwerveDriveSim` and `MotorSimAdapter`.
+* `SimWorldConfig.withSeasonField(...)` selects a season field pack by name, or takes your own `SeasonFieldProvider`. See [Bake a season field pack](../documentation/how-to/kickoff-field-pack.md).
+* The 2026 field is a field pack. `withSeasonField("rebuilt")` sets the field size, Towers, ramps, Hubs, nets and FUEL at once. Its parts are in `yaps.fieldpack.rebuilt.RebuiltField`.
+* `ArenaFieldConfig` describes bending walls, ramps, scoring funnels and nets for any season. Field packs return one through `ArenaFieldProvider`.
+* `SimWorldConfig.withObstacles(FieldObstacle...)`, and `FieldObstacle.standingOnCarpet(...)` for boxes on the floor.
+* `SimWorld.getFieldManifest()` and `getCanBus()`, and `RobotSimConfig.withCanBus(...)`.
+* `ElectricalDeterminismCheck`, `SysIdFeedforwardFitter`, `PhysicsKernelConfig` and `SwerveWheelPreset.BILLET_BLUE_NITRILE_PULL_TESTED`. These are new names for classes and values whose old names were misleading.
 * `SimWorldConfig.withTelemetry(...)` publishes to NetworkTables without more code. `TelemetryVerbosity` selects how many topics exist.
 * `SimWorld` logs a warning when it has to run without MuJoCo. `withNativeRequired(true)` turns that into an exception.
 * Voltage-driven swerve can steer. `setDriveModuleInputs(...)` takes a voltage and an angle per module, and `setDriveModuleAngles(...)` steers robots whose voltages come from registered adapters. Before, all wheels pointed straight ahead.
@@ -23,6 +31,9 @@ Not released yet. Simulation results for the built-in chassis are the same as in
 
 ### Changed
 
+* Worlds load the obstacles and the MJCF elements of a season field pack. Before, they used only its size and carpet friction. This also applies to `YapsWorld`, so check that your own pack leaves the starting places of the robots free. The default field is still open carpet.
+* `ElectricalDeterminismCheck` uses the current limits of your robot. `MatchReplayVerifier` keeps its fixed limits and its hashes.
+* `SwerveWheelPreset.BILLET_BLUE_NITRILE_SPECTRUM.name()` returns `"billet_blue_nitrile_pull_tested"`. The grip is the same.
 * `yaps-core` now depends on the Java libraries `wpiunits`, `wpimath` and `wpiutil` of WPILib. Robot projects already have them. It does not need their native libraries. `yaps-spi` still depends on the JDK only.
 
 ### Deprecated
@@ -30,12 +41,16 @@ Not released yet. Simulation results for the built-in chassis are the same as in
 These classes keep working and give the same results. There is no date for removing them.
 
 * `YapsWorld` and `RobotSimulationConfig`.
+* `ArenaFieldSpec` with its nested types, `YapsWorld.ArenaObstacle`, and the `SimWorldConfig` methods that use them.
+* `MatchReplayVerifier`, `WpilogSysIdCalibrator`, `SimulationWorldConfig` and `DrivetrainVendorProfile`.
+* `SwerveWheelPreset.BILLET_BLUE_NITRILE_SPECTRUM` and `GamePieceVariationSpec.rebuiltProductionAndAging()`.
 * `WpilibSwerveSimBridge`, `WpilibMotorControllerAdapter`, `YapsAdvantageScopeTelemetry`, `YapsMeasureAdapter` and `YapsNativeLoader` in `yaps.adapters.wpilib`.
 
-The tutorials and examples still show these classes.
+Most tutorials and examples still show these classes.
 
 ### Fixed
 
+* `flexingFieldPanelPosesBlueOrigin()` and the flex readings are right for a field without bending walls.
 * `WpilibSwerveSimBridge` sends rotor position, rotor velocity, bus voltage and simulation time to all four adapters. Before, encoders stayed at zero unless you also registered the adapters. It throws an exception if they are registered in a different module order.
 * `YAPS.json` uses the WPILib 2027 key `wpilibYear` with the value `2027_alpha7`. It used `frcYear` before.
 * The Phoenix 6 and REVLib tutorial code registers its motor adapters, so simulated encoders move. The REVLib code also calls `iterate(...)`, without which the applied output stays at zero.
@@ -52,7 +67,6 @@ These describe how the code already worked. Some older entries below repeat the 
 * `pollFunnelCaptures(...)` also counts pieces that left the field, and reports alliances as `"BLUE"` and `"RED"`.
 * `toBlueOriginPose3d(...)` and `toCenterOriginPose3d(...)` return the raw height of the robot origin, `0.150 m` above the carpet for the built-in chassis.
 * Parked game pieces go to `z = +50.05 m`. The shelf below them is at `z = +49.85 m`.
-* Season field packs set the field size and carpet friction. Their obstacles are not loaded yet.
 
 ## v0.9.6 (2026-12-22)
 

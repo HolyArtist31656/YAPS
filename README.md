@@ -8,13 +8,15 @@ A deterministic 3D physics simulation engine for FIRST Robotics Competition (FRC
 - **JVM Interop:** Java 25 Foreign Function and Memory (FFM) API (`java.lang.foreign`) over persistent off-heap `MemorySegment` buffers with zero per-tick GC allocations.
 - **Zero-Setup 4-OS Bundling:** Prebuilt `yaps_native` and MuJoCo 4.1.0 shared libraries (`windowsx86-64`, `osxuniversal`, `linuxx86-64`, `linuxarm64`) publish to GitHub Pages Maven via `vendordep/YAPS.json`, omitting `linuxsystemcore` so robot deploys stay lean.
 - **Visualization:** `SimWorldConfig.withTelemetry(...)` streams WPILib `Pose3d.struct` and `Pose3d[].struct` topics to AdvantageScope v27 and `.wpilog` files.
-- **Compliant Arena and Mechanisms:** Built-in `ArenaFieldSpec` (flexing polycarbonate walls, 6-panel hexagonal Hub funnels, compliant backstop nets, and 3D Bump ramps), `ArticulatedMechanismMjcfBuilder` spatial tendons, and `DeformableGamePieceMjcfBuilder` `flexcomp` foam bodies.
+- **Compliant Arena and Mechanisms:** `ArenaFieldConfig` (flexing walls, 6-panel scoring funnels, backstop nets and ramps), the 2026 field as `withSeasonField("rebuilt")`, `ArticulatedMechanismMjcfBuilder` spatial tendons, and `DeformableGamePieceMjcfBuilder` `flexcomp` foam bodies.
+
+Coming from `YapsWorld` or `RobotSimulationConfig`? See [MIGRATION.md](MIGRATION.md).
 
 ## Module Map
 
 - `yaps-native/`: Flat C99 ABI (`yaps_physics_abi.h`), FPU determinism guard, and MuJoCo 4.1.0 C++ backend.
 - `yaps-spi/`: Framework-agnostic `PhysicsKernelBackend` and `SeasonFieldProvider` SPI contracts.
-- `yaps-core/`: `RobotSimConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`, FFM bridge, electrical/tire/aerodynamic models, SysId calibration, and ArchUnit governance tests.
+- `yaps-core/`: `RobotSimConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`, FFM bridge, electrical/tire/aerodynamic models, feedforward fitting, the 2026 field pack `yaps.fieldpack.rebuilt`, and ArchUnit governance tests.
 - `yaps-adapters/`: The package `yaps.wpilib` with NetworkTables telemetry, `SwerveDriveSim` and `MotorSimAdapter`, plus the deprecated `yaps.adapters.wpilib`.
 - `tools/field-baker/`: Deterministic Python CLI baking field JSON specs into `.colbin` collision packs and manifests.
 - `vendordep/YAPS.json`: WPILib 2027 vendordep manifest pointing to `https://holyartist31656.github.io/YAPS/maven/releases`.

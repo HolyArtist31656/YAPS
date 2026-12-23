@@ -8,8 +8,8 @@ import java.util.List;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Translation3d;
 import yaps.core.field.AllianceColor;
+import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.FieldOrigin;
-import yaps.core.scene.ArenaFieldSpec;
 
 /**
  * The game pieces of a {@link SimWorld}. Get them with {@link SimWorld#getGamePieces}.
@@ -36,9 +36,9 @@ public final class SimGamePieces {
   public record ScoredGamePiece(int index, AllianceColor alliance) {}
 
   private final YapsWorld engine;
-  private final List<ArenaFieldSpec.HubFunnel> funnels;
+  private final List<ArenaFieldConfig.ScoringFunnel> funnels;
 
-  SimGamePieces(final YapsWorld engine, final List<ArenaFieldSpec.HubFunnel> funnels) {
+  SimGamePieces(final YapsWorld engine, final List<ArenaFieldConfig.ScoringFunnel> funnels) {
     this.engine = engine;
     this.funnels = List.copyOf(funnels);
   }
@@ -151,18 +151,17 @@ public final class SimGamePieces {
    * once.
    *
    * <p>Call it every robot period, or fast pieces can fall through a funnel unnoticed. The funnels
-   * come from {@link SimWorldConfig#withField}.
+   * come from {@link SimWorldConfig#withSeasonField(String)} or {@code withField(...)}.
    *
    * @return pieces scored since the last call
    */
   public List<ScoredGamePiece> pollScored() {
     List<ScoredGamePiece> scored = new ArrayList<>();
     for (int i = 0; i < engine.gamePieceCount(); i++) {
-      ArenaFieldSpec.HubFunnel funnel = engine.capturingFunnel(i, funnels);
+      ArenaFieldConfig.ScoringFunnel funnel = engine.capturingFunnel(i, funnels);
       if (funnel != null) {
         engine.parkGamePiece(i);
-        // SimWorldConfig.withField has checked every alliance.
-        scored.add(new ScoredGamePiece(i, SimWorldConfig.allianceOf(funnel).orElseThrow()));
+        scored.add(new ScoredGamePiece(i, funnel.alliance()));
       }
     }
     return scored;

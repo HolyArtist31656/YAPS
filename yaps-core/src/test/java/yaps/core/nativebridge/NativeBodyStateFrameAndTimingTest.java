@@ -12,6 +12,7 @@ import yaps.core.config.SimulationWorldConfig;
 /**
  * Verifies the time, reference point and frame of the body states reported by the native kernel.
  */
+@SuppressWarnings("deprecation") // Also covers the older names.
 final class NativeBodyStateFrameAndTimingTest {
 
   private static final double TOLERANCE = 1.0e-9;

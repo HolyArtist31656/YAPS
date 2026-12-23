@@ -55,7 +55,8 @@ final class ArenaTestScenes {
             RADIUS,
             MASS,
             List.of(),
-            field,
+            field == null ? null : field.toFieldConfig(16.54, 8.07),
+            "",
             variation,
             seed)
         .build();

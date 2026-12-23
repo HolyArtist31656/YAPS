@@ -16,6 +16,7 @@ import yaps.core.nativebridge.RigidBodySnapshot;
  * Verifies in live MuJoCo that mechanism joint limits given in radians are applied in radians. Read
  * as degrees, every limit here would stop its joint within about 0.05 rad of zero.
  */
+@SuppressWarnings("deprecation") // Also covers the older names.
 final class ArticulatedMechanismJointLimitUnitsTest {
 
   private static final double LIMIT_TOLERANCE_RADIANS = 0.02;

@@ -190,7 +190,7 @@ final class DriveLoadTransferAndTippingTest {
     SwerveDriveModel drive =
         new SwerveDriveModel(
             robot(SwerveWheelPreset.BILLET_BLUE_NITRILE, 0.154),
-            ArenaTestScenes.rebuiltField().ramps(),
+            ArenaTestScenes.rebuiltField().toFieldConfig(16.54, 8.07).ramps(),
             false,
             22.0);
     drive.setVelocityTarget(4.0, 0.0, 1.0);

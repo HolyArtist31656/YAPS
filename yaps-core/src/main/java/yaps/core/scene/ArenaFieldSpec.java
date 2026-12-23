@@ -4,7 +4,8 @@
 package yaps.core.scene;
 
 import java.util.List;
-import java.util.Locale;
+import yaps.core.field.AllianceColor;
+import yaps.core.field.ArenaFieldConfig;
 
 /**
  * Physical field geometry and material compliance spec (compliant perimeter walls, driveable Bump
@@ -14,7 +15,10 @@ import java.util.Locale;
  * @param perimeter compliant perimeter wall spec
  * @param ramps driveable 3D double-ramp Bump specs
  * @param funnels flexing polycarbonate Hub funnel specs
+ * @deprecated Use {@link ArenaFieldConfig}, which works for any season and has unit names written
+ *     out. {@link #toFieldConfig} converts an existing specification.
  */
+@Deprecated
 public record ArenaFieldSpec(
     PerimeterSpec perimeter, List<BumpRamp> ramps, List<HubFunnel> funnels) {
 
@@ -27,7 +31,9 @@ public record ArenaFieldSpec(
    * @param dampingNsPerM viscous damping
    * @param maxFlexM max elastic deflection
    * @param material material preset
+   * @deprecated Use {@link ArenaFieldConfig.PerimeterConfig}.
    */
+  @Deprecated
   public record PerimeterSpec(
       double allianceWallHeightM,
       double sideWallHeightM,
@@ -46,7 +52,9 @@ public record ArenaFieldSpec(
    * @param widthY total Y width
    * @param crestHeightM crest height
    * @param material material preset
+   * @deprecated Use {@link ArenaFieldConfig.FieldRamp}.
    */
+  @Deprecated
   public record BumpRamp(
       String name,
       double xCenter,
@@ -70,7 +78,10 @@ public record ArenaFieldSpec(
    * @param stiffnessNmPerRad hinge stiffness
    * @param dampingNmsPerRad hinge damping
    * @param material material preset
+   * @deprecated Use {@link ArenaFieldConfig.ScoringFunnel}, whose alliance is an {@link
+   *     AllianceColor}.
    */
+  @Deprecated
   public record HubFunnel(
       String name,
       String alliance,
@@ -84,6 +95,20 @@ public record ArenaFieldSpec(
       double dampingNmsPerRad,
       FieldMaterialPreset material) {}
 
+  /** Widest carpet these specifications were made for. The side walls never stand farther apart. */
+  private static final double MAX_FIELD_WIDTH_METERS = 8.07;
+
+  // The block below each funnel and the net behind it, which this format cannot change.
+  private static final double FUNNEL_BASE_WIDTH_METERS = 1.16;
+  private static final double FUNNEL_BASE_HEIGHT_METERS = 1.08;
+  private static final double FUNNEL_DECK_TILT_DEGREES = 12.0;
+  private static final double NET_BEHIND_RIM_METERS = 0.06;
+  private static final double NET_CENTER_ABOVE_RIM_METERS = 0.52;
+  private static final double NET_WIDTH_METERS = 1.24;
+  private static final double NET_HEIGHT_METERS = 1.04;
+  private static final double NET_STIFFNESS_NM_PER_RAD = 12.0;
+  private static final double NET_DAMPING_NMS_PER_RAD = 1.2;
+
   /**
    * Returns the official 2026 REBUILT compliant field spec (8.07 m carpet width).
    *
@@ -94,10 +119,13 @@ public record ArenaFieldSpec(
    * @param fieldLengthMeters field length in meters
    * @param fieldWidthMeters field width in meters
    * @return 2026 REBUILT spec
+   * @deprecated Use {@code SimWorldConfig.withSeasonField("rebuilt")}, or {@code
+   *     RebuiltField.createConfig()} in {@code yaps.fieldpack.rebuilt} for the field parts alone.
    */
+  @Deprecated
   public static ArenaFieldSpec rebuilt2026Default(
       final double fieldLengthMeters, final double fieldWidthMeters) {
-    double w = Math.min(fieldWidthMeters, 8.07);
+    double w = Math.min(fieldWidthMeters, MAX_FIELD_WIDTH_METERS);
     var perim =
         new PerimeterSpec(2.13, 0.51, 45000.0, 2400.0, 0.035, FieldMaterialPreset.POLYCARBONATE);
     var ramps =
@@ -152,216 +180,100 @@ public record ArenaFieldSpec(
   }
 
   /**
+   * Converts this specification to the format that replaces it. Both give the same simulation.
+   *
+   * <p>The result also contains the block below each funnel and the net behind it, which this
+   * format adds to every funnel. A funnel whose alliance is not {@code "BLUE"} becomes red.
+   *
+   * @param fieldLengthMeters field length in meters
+   * @param fieldWidthMeters field width in meters, reduced to 8.07 m if it is larger
+   * @return the same field parts
+   */
+  public ArenaFieldConfig toFieldConfig(
+      final double fieldLengthMeters, final double fieldWidthMeters) {
+    return new ArenaFieldConfig(
+        fieldLengthMeters,
+        Math.min(fieldWidthMeters, MAX_FIELD_WIDTH_METERS),
+        perimeter == null
+            ? null
+            : new ArenaFieldConfig.PerimeterConfig(
+                perimeter.allianceWallHeightM(),
+                perimeter.sideWallHeightM(),
+                perimeter.stiffnessNPerM(),
+                perimeter.dampingNsPerM(),
+                perimeter.maxFlexM(),
+                perimeter.material()),
+        ramps.stream().map(ArenaFieldSpec::toFieldRamp).toList(),
+        funnels.stream().map(ArenaFieldSpec::toScoringFunnel).toList(),
+        funnels.stream().map(ArenaFieldSpec::toBackstopNet).toList());
+  }
+
+  private static ArenaFieldConfig.FieldRamp toFieldRamp(final BumpRamp ramp) {
+    return new ArenaFieldConfig.FieldRamp(
+        ramp.name(),
+        ramp.xCenter(),
+        ramp.yCenter(),
+        ramp.lengthX(),
+        ramp.widthY(),
+        ramp.crestHeightM(),
+        ramp.material());
+  }
+
+  private static boolean isBlue(final HubFunnel funnel) {
+    return funnel.alliance().equalsIgnoreCase("BLUE");
+  }
+
+  private static ArenaFieldConfig.ScoringFunnel toScoringFunnel(final HubFunnel funnel) {
+    return new ArenaFieldConfig.ScoringFunnel(
+        funnel.name(),
+        isBlue(funnel) ? AllianceColor.BLUE : AllianceColor.RED,
+        funnel.xCenter(),
+        funnel.yCenter(),
+        funnel.rimHeightM(),
+        funnel.throatHeightM(),
+        funnel.topRadiusM(),
+        funnel.throatRadiusM(),
+        funnel.stiffnessNmPerRad(),
+        funnel.dampingNmsPerRad(),
+        funnel.material(),
+        new ArenaFieldConfig.FunnelBase(
+            FUNNEL_BASE_WIDTH_METERS,
+            FUNNEL_BASE_HEIGHT_METERS,
+            isBlue(funnel) ? FUNNEL_DECK_TILT_DEGREES : -FUNNEL_DECK_TILT_DEGREES));
+  }
+
+  private static ArenaFieldConfig.BackstopNet toBackstopNet(final HubFunnel funnel) {
+    return new ArenaFieldConfig.BackstopNet(
+        funnel.name() + "_net",
+        isBlue(funnel)
+            ? funnel.xCenter() + funnel.topRadiusM() + NET_BEHIND_RIM_METERS
+            : funnel.xCenter() - funnel.topRadiusM() - NET_BEHIND_RIM_METERS,
+        funnel.yCenter(),
+        funnel.rimHeightM() + NET_CENTER_ABOVE_RIM_METERS,
+        NET_WIDTH_METERS,
+        NET_HEIGHT_METERS,
+        NET_STIFFNESS_NM_PER_RAD,
+        NET_DAMPING_NMS_PER_RAD,
+        FieldMaterialPreset.NETTING);
+  }
+
+  /**
    * Appends compliant perimeter walls, 3D Bump ramps, and 6-panel hexagonal Hub funnels to MJCF.
    *
    * @param xml MJCF document to append to, after the robot and game-piece bodies
    * @param spec arena field specification
    * @param fieldLengthMeters field length in meters
    * @param fieldWidthMeters field width in meters
+   * @deprecated Use {@link ArenaFieldConfig#toMjcf()}.
    */
+  @Deprecated
   public static void appendMjcfElements(
       final StringBuilder xml,
       final ArenaFieldSpec spec,
       final double fieldLengthMeters,
       final double fieldWidthMeters) {
-    if (spec == null) {
-      return;
-    }
-    double w = Math.min(fieldWidthMeters, 8.07);
-    var p = spec.perimeter();
-    if (p != null) {
-      double hA = 0.5 * p.allianceWallHeightM(), hS = 0.5 * p.sideWallHeightM();
-      double halfL = 0.5 * fieldLengthMeters, halfW = 0.5 * w;
-      double lim = 0.75 * p.maxFlexM();
-      var m = p.material();
-      String jFmt =
-          "<body name=\"%s\" pos=\"%.3f %.3f %.3f\"><joint type=\"slide\" axis=\"%s\""
-              + " stiffness=\"%.1f\" damping=\"%.1f\" limited=\"true\" range=\"%.4f %.4f\""
-              + " solreflimit=\"0.005 1.0\" solimplimit=\"0.97 0.995 0.001\"/>"
-              + "<geom type=\"box\" size=\"%.3f %.3f %.3f\" mass=\"25\""
-              + " contype=\"2\" conaffinity=\"1\" %s/>"
-              + "</body>";
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              jFmt,
-              "wall_blue_flex",
-              -0.05,
-              halfW,
-              hA + 0.005,
-              "1 0 0",
-              p.stiffnessNPerM(),
-              p.dampingNsPerM(),
-              -lim,
-              0.0,
-              0.05,
-              halfW,
-              hA,
-              m.contactAttributes()));
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              jFmt,
-              "wall_red_flex",
-              fieldLengthMeters + 0.05,
-              halfW,
-              hA + 0.005,
-              "1 0 0",
-              p.stiffnessNPerM(),
-              p.dampingNsPerM(),
-              0.0,
-              lim,
-              0.05,
-              halfW,
-              hA,
-              m.contactAttributes()));
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              jFmt,
-              "wall_south_flex",
-              halfL,
-              -0.05,
-              hS + 0.005,
-              "0 1 0",
-              p.stiffnessNPerM(),
-              p.dampingNsPerM(),
-              -lim,
-              0.0,
-              halfL,
-              0.05,
-              hS,
-              m.contactAttributes()));
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              jFmt,
-              "wall_north_flex",
-              halfL,
-              w + 0.05,
-              hS + 0.005,
-              "0 1 0",
-              p.stiffnessNPerM(),
-              p.dampingNsPerM(),
-              0.0,
-              lim,
-              halfL,
-              0.05,
-              hS,
-              m.contactAttributes()));
-    }
-    for (BumpRamp r : spec.ramps()) {
-      double hr = 0.5 * r.lengthX();
-      double thRad = Math.atan2(r.crestHeightM(), hr);
-      double th = Math.toDegrees(thRad);
-      double halfSlope = 0.5 * Math.hypot(hr, r.crestHeightM()), halfW = 0.5 * r.widthY();
-      double slabT = 0.020;
-      double dxN = slabT * Math.sin(thRad);
-      double zc = 0.5 * r.crestHeightM() - slabT * Math.cos(thRad);
-      var m = r.material();
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              "<geom name=\"%s_a\" type=\"box\" pos=\"%.4f %.3f %.4f\" euler=\"0 %.4f 0\""
-                  + " size=\"%.4f %.3f 0.020\" %s/>",
-              r.name(),
-              r.xCenter() - 0.5 * hr + dxN,
-              r.yCenter(),
-              zc,
-              -th,
-              halfSlope,
-              halfW,
-              m.contactAttributes()));
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              "<geom name=\"%s_b\" type=\"box\" pos=\"%.4f %.3f %.4f\" euler=\"0 %.4f 0\""
-                  + " size=\"%.4f %.3f 0.020\" %s/>",
-              r.name(),
-              r.xCenter() + 0.5 * hr - dxN,
-              r.yCenter(),
-              zc,
-              th,
-              halfSlope,
-              halfW,
-              m.contactAttributes()));
-    }
-    for (HubFunnel f : spec.funnels()) {
-      var al = FieldMaterialPreset.ALUMINUM;
-      boolean isBlue = f.alliance().equalsIgnoreCase("BLUE");
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              "<geom name=\"%s_base\" type=\"box\" pos=\"%.3f %.3f 0.540\" size=\"0.58 0.58 0.540\""
-                  + " %s/>",
-              f.name(),
-              f.xCenter(),
-              f.yCenter(),
-              al.contactAttributes()));
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              "<geom name=\"%s_top_slope\" type=\"box\" pos=\"%.3f %.3f 1.120\""
-                  + " euler=\"0 %.2f 0\" size=\"0.60 0.60 0.030\" %s/>",
-              f.name(),
-              f.xCenter(),
-              f.yCenter(),
-              isBlue ? 12.0 : -12.0,
-              al.contactAttributes()));
-      double midR = 0.5 * (f.topRadiusM() + f.throatRadiusM());
-      double midZ = 0.5 * (f.rimHeightM() + f.throatHeightM());
-      double dr = f.topRadiusM() - f.throatRadiusM(), dz = f.rimHeightM() - f.throatHeightM();
-      double phiRad = Math.atan2(dr, dz), halfSlant = 0.5 * Math.hypot(dr, dz);
-      double halfFace = midR / Math.sqrt(3.0);
-      var m = f.material();
-      for (int k = 0; k < 6; k++) {
-        double alpha = Math.toRadians(30.0 + 60.0 * k);
-        double ca = Math.cos(alpha), sa = Math.sin(alpha);
-        double halfA = 0.5 * alpha, halfP = 0.5 * phiRad;
-        double qw = Math.cos(halfA) * Math.cos(halfP);
-        double qx = -Math.sin(halfA) * Math.sin(halfP);
-        double qy = Math.cos(halfA) * Math.sin(halfP);
-        double qz = Math.sin(halfA) * Math.cos(halfP);
-        xml.append(
-            String.format(
-                Locale.ROOT,
-                "<body name=\"%s_p%d\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\""
-                    + " axis=\"%.4f %.4f 0\" stiffness=\"%.1f\" damping=\"%.1f\""
-                    + " limited=\"true\" range=\"-10.0 10.0\"/>"
-                    + "<geom type=\"box\" quat=\"%.5f %.5f %.5f %.5f\" size=\"0.012 %.3f %.3f\""
-                    + " mass=\"1.4\" contype=\"2\" conaffinity=\"1\" %s/></body>",
-                f.name(),
-                k,
-                f.xCenter() + midR * ca,
-                f.yCenter() + midR * sa,
-                midZ,
-                -sa,
-                ca,
-                f.stiffnessNmPerRad(),
-                f.dampingNmsPerRad(),
-                qw,
-                qx,
-                qy,
-                qz,
-                halfFace,
-                halfSlant,
-                m.contactAttributes()));
-      }
-      var nt = FieldMaterialPreset.NETTING;
-      double nx =
-          isBlue ? f.xCenter() + f.topRadiusM() + 0.06 : f.xCenter() - f.topRadiusM() - 0.06;
-      xml.append(
-          String.format(
-              Locale.ROOT,
-              "<body name=\"%s_net\" pos=\"%.3f %.3f %.3f\"><joint type=\"hinge\" axis=\"0 1 0\""
-                  + " stiffness=\"12.0\" damping=\"1.2\" limited=\"true\" range=\"-22.0 22.0\"/>"
-                  + "<geom type=\"box\" size=\"0.012 0.620 0.520\" mass=\"0.8\""
-                  + " contype=\"2\" conaffinity=\"1\" %s/></body>",
-              f.name(),
-              nx,
-              f.yCenter(),
-              f.rimHeightM() + 0.52,
-              nt.contactAttributes()));
+    if (spec != null) {
+      xml.append(spec.toFieldConfig(fieldLengthMeters, fieldWidthMeters).toMjcf());
     }
   }
 }

@@ -13,6 +13,7 @@ import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.nativebridge.NativePhysicsBridge;
 import yaps.core.nativebridge.RigidBodySnapshot;
 
+@SuppressWarnings("deprecation") // Also covers the older names.
 final class ArticulatedMechanismAndTendonSimulationTest {
 
   // Chassis, elevator stage, carriage, turret, arm. Actuators: elevator, turret, arm.

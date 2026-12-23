@@ -23,6 +23,7 @@ import yaps.core.scene.SurfaceMaterial;
  * Tier 2 (energy conservation and monotonic dissipation), Tier 3 (step-size halving convergence),
  * Featherstone cascading-elevator kinematics, and headless throughput verification tests.
  */
+@SuppressWarnings("deprecation") // Also covers the older names.
 public final class ConservationAndConvergenceVerificationTest {
 
   private static Path requireNativeLibraryPath() {

@@ -7,8 +7,8 @@ package yaps.spi;
  * Service-provider interface for FRC season field packages, discovered via {@link
  * java.util.ServiceLoader}.
  *
- * <p>{@code YapsWorld} currently uses only the field length, field width and carpet friction of the
- * {@link #manifest()}. It does not load the obstacles or {@link #mjcfFieldFragment()} yet.
+ * <p>A world with MuJoCo loads the {@link #manifest()} and the {@link #mjcfFieldFragment()} once,
+ * when it is created. Put plain boxes in the manifest and all other shapes in the fragment.
  */
 public interface SeasonFieldProvider {
 
@@ -27,10 +27,17 @@ public interface SeasonFieldProvider {
   SeasonFieldManifest manifest();
 
   /**
-   * Returns a valid MuJoCo MJCF {@code <geom>} XML fragment representing this field's static
-   * collision geometry. {@code YapsWorld} does not load this fragment yet.
+   * Returns extra field geometry as MJCF, or an empty string if the manifest describes everything.
    *
-   * @return MJCF geometry fragment string
+   * <p>The world copies the text into its {@code <worldbody>}, so return elements such as {@code
+   * <geom>} and {@code <body>} without a wrapper around them. Positions are in Blue-origin meters
+   * and angles in degrees. Do not repeat the obstacles of the manifest, because the world would
+   * then contain them twice.
+   *
+   * <p>This is for parts that do not move. A geom without contact attributes collides with robots
+   * and game pieces.
+   *
+   * @return MJCF elements for the world body, or an empty string
    */
   String mjcfFieldFragment();
 }

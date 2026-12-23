@@ -5,7 +5,13 @@ package yaps.core.config;
 
 import yaps.core.bus.CanBusProfile;
 
-/** Supported FRC drivetrain vendor profiles with default CAN bus and odometry timing. */
+/**
+ * Supported FRC drivetrain vendor profiles with default CAN bus and odometry timing.
+ *
+ * @deprecated The profile only ever selected a CAN bus. Use {@link RobotSimConfig#withCanBus} with
+ *     a {@link CanBusProfile}.
+ */
+@Deprecated
 public enum DrivetrainVendorProfile {
 
   /** Yet Another Software Suite (YAGSL/YAMS) swerve configuration on standard CAN bus. */

@@ -17,6 +17,7 @@ import yaps.core.gamepiece.DeformableGamePieceMjcfBuilder.FoamMaterialPreset;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.nativebridge.NativePhysicsBridge;
 
+@SuppressWarnings("deprecation") // Also covers the older names.
 final class DeformableFlexcompAndSysIdCalibrationTest {
 
   @Test

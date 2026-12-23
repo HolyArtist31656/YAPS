@@ -16,6 +16,7 @@ import yaps.core.config.SimulationWorldConfig;
  * End-to-end Java 25 FFM integration tests exercising {@link NativePhysicsBridge} against the
  * compiled {@code yaps_native} shared library.
  */
+@SuppressWarnings("deprecation") // Also covers the older names.
 public final class NativePhysicsBridgeTest {
 
   private static Path requireNativeLibraryPath() {

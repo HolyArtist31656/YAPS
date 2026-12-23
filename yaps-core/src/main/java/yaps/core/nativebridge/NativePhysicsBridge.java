@@ -181,7 +181,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MethodHandle lastErrorHandle,
       final MemorySegment worldHandle,
       final boolean mujocoEnabled,
-      final SimulationWorldConfig config) {
+      final PhysicsKernelConfig config) {
     this.arena = arena;
     this.loadMjcfHandle = loadMjcfHandle;
     this.loadMjcfWithRobotHandle = loadMjcfWithRobotHandle;
@@ -213,13 +213,29 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    *
    * @param libraryPath filesystem path to {@code libyaps_native.so}, {@code .dylib}, or {@code
    *     .dll}
+   * @param config settings of the native kernel
+   * @return open {@link NativePhysicsBridge} instance owning its confined native arena
+   * @throws IllegalStateException if native library lookup or world initialization fails
+   * @deprecated Use {@link #open(Path, PhysicsKernelConfig)}.
+   */
+  @Deprecated
+  @SuppressWarnings("InlineMeSuggester") // @InlineMe would add a dependency.
+  public static NativePhysicsBridge open(
+      final Path libraryPath, final SimulationWorldConfig config) {
+    return open(libraryPath, Objects.requireNonNull(config, "config").toPhysicsKernelConfig());
+  }
+
+  /**
+   * Loads the YAPS native shared library and creates an isolated deterministic physics world.
+   *
+   * @param libraryPath filesystem path to {@code libyaps_native.so}, {@code .dylib}, or {@code
+   *     .dll}
    * @param config validated immutable world configuration
    * @return open {@link NativePhysicsBridge} instance owning its confined native arena
    * @throws IllegalStateException if native library lookup or world initialization fails
    */
   @SuppressWarnings("restricted")
-  public static NativePhysicsBridge open(
-      final Path libraryPath, final SimulationWorldConfig config) {
+  public static NativePhysicsBridge open(final Path libraryPath, final PhysicsKernelConfig config) {
     Objects.requireNonNull(libraryPath, "libraryPath");
     Objects.requireNonNull(config, "config");
 
@@ -852,8 +868,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    * @param stepSeconds finite positive duration in seconds
    * @throws IllegalArgumentException if the duration or a queued command is not finite
    * @throws IllegalStateException if the bridge is closed, if the scene has more dynamic bodies
-   *     than {@link SimulationWorldConfig#maxBodies()}, or if the solver diverged. After a
-   *     divergence every step fails until {@link #loadMjcf(String)} succeeds.
+   *     than {@link PhysicsKernelConfig#maxBodies()}, or if the solver diverged. After a divergence
+   *     every step fails until {@link #loadMjcf(String)} succeeds.
    */
   @Override
   public void step(final double stepSeconds) {

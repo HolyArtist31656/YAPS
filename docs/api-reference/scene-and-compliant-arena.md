@@ -1,20 +1,65 @@
 # Scene, mechanisms, and compliant arena
 
-Compliant competition field specifications, calibrated surface material presets, and multi-body mechanism MJCF builders in `yaps.core.scene`.
+Field parts that bend or score in `yaps.core.field`, the 2026 field in `yaps.fieldpack.rebuilt`, and surface materials and mechanism builders in `yaps.core.scene`.
 
-## `yaps.core.scene.ArenaFieldSpec`
+## `ArenaFieldConfig`
 
-Immutable `record` defining compliant field boundaries, driveable 3D Bump ramps, flexing hexagonal polycarbonate Hub funnels, and Hub backstop nets passed into [`YapsWorld.createArena(...)`](runtime-and-adapters.md).
+`yaps.core.field.ArenaFieldConfig` describes bending walls, ramps, scoring funnels and nets. It fits the game of any season. Pass it to [`SimWorldConfig.withField(...)`](sim-world.md#simworldconfig), or return it from an [`ArenaFieldProvider`](sensors-and-field-spi.md#arenafieldprovider).
 
-* **`ArenaFieldSpec(PerimeterSpec perimeter, List<BumpRamp> ramps, List<HubFunnel> funnels)`**: Top-level compliant field specification.
-* **`rebuilt2026Default(double fieldLengthMeters, double fieldWidthMeters)`** (`ArenaFieldSpec`): Builds the official `16.54 m x 8.07 m` compliant field with 6 flexing perimeter/alliance wall segments (`<= 35 mm` peak deflection), 4 driveable 16.4-degree 3D Bump ramps, 2 hexagonal 6-panel polycarbonate Hub funnels with open scoring throats and 12-degree lower decks, and 2 compliant Hub backstop nets. A width above `8.07 m` is reduced to `8.07 m`, so its walls sit inside the generic `8.21 m` arena of [`StandardArenaFieldProvider`](sensors-and-field-spi.md).
-* **`appendMjcfElements(StringBuilder xml, ArenaFieldSpec spec, double fieldLengthMeters, double fieldWidthMeters)`** (`void`): Appends compliant field bodies, joints, and contact pairs to an MJCF scene buffer.
+All positions are in meters from the blue origin. Every record checks its values and throws an `IllegalArgumentException` that names the wrong one.
 
-### Nested records
+* **`new ArenaFieldConfig(fieldLengthMeters, fieldWidthMeters, perimeter, ramps, funnels, backstopNets)`**: `perimeter` may be `null`. The world then has four rigid walls.
+* **`toMjcf()`** (`String`): The parts as MJCF elements. `SimWorld` calls it for you.
 
-* **`PerimeterSpec(double allianceWallHeightM, double sideWallHeightM, double stiffnessNPerM, double dampingNsPerM, double maxFlexM, FieldMaterialPreset material)`**: Spring-damper outward-flexing polycarbonate wall parameters (`45 kN/m`, `2400 Ns/m`, `0.035 m` max travel in `rebuilt2026Default`).
-* **`BumpRamp(String name, double xCenter, double yCenter, double lengthX, double widthY, double crestHeightM, FieldMaterialPreset material)`**: Double-sided 3D ramp with normal-offset sloped slabs for clean bumper and wheel climb.
-* **`HubFunnel(String name, String alliance, double xCenter, double yCenter, double rimHeightM, double throatHeightM, double topRadiusM, double throatRadiusM, double stiffnessNmPerRad, double dampingNmsPerRad, FieldMaterialPreset material)`**: Six-panel hexagonal upper polycarbonate funnel and lower Hub base definition. `alliance` is `"BLUE"` or `"RED"`, in upper case. Used by both MJCF generation and `YapsWorld.pollFunnelCaptures(...)`.
+### `PerimeterConfig`
+
+Four walls that robots can push outward.
+
+* **`allianceWallHeightMeters`** / **`sideWallHeightMeters`**: Heights of the walls.
+* **`stiffnessNewtonsPerMeter`** / **`dampingNewtonSecondsPerMeter`**: How hard they push back.
+* **`maxDeflectionMeters`**: Farthest a wall may move. It reaches a stop at 75 percent of this, and hard hits push it a little past the stop.
+* **`material`**: Surface of the walls, a `FieldMaterialPreset`.
+
+### `FieldRamp`
+
+A ramp that rises along X to a crest in its middle and falls again. Wheels keep their grip on it.
+
+* **`name`**, **`centerXMeters`**, **`centerYMeters`**: Name and middle of the ramp.
+* **`lengthXMeters`** / **`widthYMeters`**: Size on the carpet, up and down together.
+* **`crestHeightMeters`** / **`material`**: Height and surface.
+
+Robots grip only on the carpet and on `FieldRamp` objects. A slope made of an obstacle or an MJCF element lifts the wheels, and they lose traction.
+
+### `ScoringFunnel`
+
+Six panels that bend, around an open throat. A game piece that drops into the throat counts for the `alliance` in `pollScored()`.
+
+* **`name`**, **`alliance`** (`AllianceColor`), **`centerXMeters`**, **`centerYMeters`**: Name, owner and middle.
+* **`rimHeightMeters`** / **`throatHeightMeters`**: Heights of the upper and lower edge.
+* **`topRadiusMeters`** / **`throatRadiusMeters`**: Distance from the middle to a panel at these edges.
+* **`stiffnessNewtonMetersPerRadian`** / **`dampingNewtonMeterSecondsPerRadian`** / **`material`**: How the panels bend, and their surface.
+* **`base`**: A `FunnelBase(widthMeters, heightMeters, deckTiltDegrees)` below the funnel, or `null` for open space.
+
+### `BackstopNet`
+
+An upright net across the X direction that swings when it is hit. It has a `name`, a center, `widthYMeters`, `heightMeters`, a stiffness, a damping and a `material`.
+
+## `RebuiltField`
+
+`yaps.fieldpack.rebuilt.RebuiltField` holds the 2026 field. For the whole field, use `withSeasonField("rebuilt")` instead of these parts:
+
+* **`createConfig()`** (`ArenaFieldConfig`): The `16.54 m` by `8.07 m` field with bending walls, four 16.4-degree Bumps, two Hub funnels and the nets behind them.
+* **`defaultObstacles()`** (`List<FieldObstacle>`): The Tower of each alliance as a solid box.
+* **`FUEL_RADIUS`** (`0.075 m`) / **`FUEL_MASS`** (`0.2155 kg`): Size and mass of a FUEL ball.
+* **`FIELD_ID`** / **`FIELD_LENGTH`** / **`FIELD_WIDTH`**: `"rebuilt"` and the size of the field.
+
+## `ArenaFieldSpec`
+
+**Deprecated.** `yaps.core.scene.ArenaFieldSpec` keeps working and gives the same results. Use `ArenaFieldConfig` in new code.
+
+* **`rebuilt2026Default(double fieldLengthMeters, double fieldWidthMeters)`**: The same field as `RebuiltField.createConfig()`. A width above `8.07 m` is reduced to `8.07 m`.
+* **`toFieldConfig(double fieldLengthMeters, double fieldWidthMeters)`** (`ArenaFieldConfig`): Converts it.
+* **`PerimeterSpec`**, **`BumpRamp`**, **`HubFunnel`**: Now `PerimeterConfig`, `FieldRamp` and `ScoringFunnel`. The alliance of a `HubFunnel` is the text `"BLUE"` or `"RED"`.
 
 ## `yaps.core.scene.FieldMaterialPreset`
 
@@ -23,7 +68,7 @@ Calibrated MuJoCo contact `friction`, `solref`, and `solimp` presets for competi
 * **`POLYCARBONATE`**: Perimeter glazing and hexagonal Hub funnel panels.
 * **`HDPE`**: Plastic bumpers and slick chute liners.
 * **`ALUMINUM`**: Rigid structural framing and tower posts.
-* **`PLYWOOD_BUMP`**: Coated ramp and stage decking (`BumpRamp` surfaces).
+* **`PLYWOOD_BUMP`**: Coated ramp and stage decking (for `FieldRamp`).
 * **`FRC_CARPET`**: Shaw Neyland II competition carpet.
 * **`NETTING`**: Hub backstop mesh. The contact is stiff so fast shots cannot pass through it, and the net gives way at its hinge.
 

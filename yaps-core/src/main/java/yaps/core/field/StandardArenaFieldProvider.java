@@ -11,9 +11,9 @@ import yaps.spi.SeasonFieldProvider;
 /**
  * Built-in {@link SeasonFieldProvider} for a generic 16.54 m by 8.21 m FRC competition arena.
  *
- * <p>The 2026 REBUILT carpet is narrower, 8.07 m. {@code ArenaFieldSpec.rebuilt2026Default(...)}
- * sets that width for the compliant field structures. The two midfield pillars in this manifest are
- * not loaded into {@code YapsWorld}.
+ * <p>This is the default field, and it is open carpet with four walls. As the only exception among
+ * field packs, worlds do not load the two sample pillars in its manifest and its MJCF fragment, so
+ * that existing simulations keep their results. For the 2026 field, select {@code "rebuilt"}.
  */
 public final class StandardArenaFieldProvider implements SeasonFieldProvider {
 

@@ -11,9 +11,41 @@
 
 ## `yaps.spi` and `yaps.core.field`
 
-`YapsWorld` uses only the field length, field width and carpet friction of a field pack. It does not load obstacles, MJCF fragments or `.colbin` files yet.
+A **season field pack** describes the field of one game. YAPS finds packs with Java's `ServiceLoader`. Select one with [`SimWorldConfig.withSeasonField(...)`](sim-world.md#simworldconfig), or write one with [this guide](../documentation/how-to/kickoff-field-pack.md).
 
-* **`SeasonFieldProvider`**: `ServiceLoader` SPI returning `seasonIdentifier()`, `manifest()`, and `mjcfFieldFragment()`.
-* **`SeasonFieldManifest`**: Immutable field dimensions, carpet friction, AprilTag count, collision asset SHA-256 digest, and static obstacles.
-* **`SeasonFieldRegistry`**: Discovers installed field packs via `SeasonFieldRegistry.discover()`.
-* **`StandardArenaFieldProvider`**: Built-in generic 16.54 m by 8.21 m arena pack, and the default. The REBUILT carpet is narrower: [`ArenaFieldSpec.rebuilt2026Default(...)`](scene-and-compliant-arena.md) uses 8.07 m.
+### Installed packs
+
+* **`"rebuilt"`**: The 2026 field, from `yaps.fieldpack.rebuilt.RebuiltSeasonFieldProvider`. See [`RebuiltField`](scene-and-compliant-arena.md#rebuiltfield).
+* **`"standard-frc-arena"`**: The default, from `StandardArenaFieldProvider`. Open carpet, `16.54 m` by `8.21 m`, with four rigid walls. Its manifest also lists two pillars. Worlds do not load them, so that older simulations keep their results.
+
+### `SeasonFieldProvider`
+
+* **`seasonIdentifier()`**: Name of the pack.
+* **`manifest()`**: Size, carpet and obstacles.
+* **`mjcfFieldFragment()`**: More MJCF elements, or an empty string. They go into the `<worldbody>` of the world as they are, so leave out any wrapper. Angles are in degrees.
+
+### `ArenaFieldProvider`
+
+A `SeasonFieldProvider` in `yaps.core.field` for fields with parts that bend or score.
+
+* **`arenaField()`** (`ArenaFieldConfig`): [Bending walls, ramps, funnels and nets](scene-and-compliant-arena.md).
+* **`gamePieceRadius()`** / **`gamePieceMass()`** (`Optional`): The game piece of the season. Empty by default.
+
+### `SeasonFieldManifest`
+
+* **`fieldLengthMeters()`** / **`fieldWidthMeters()`**: Size of the field.
+* **`carpetFrictionCoefficient()`**: Friction of the carpet.
+* **`obstacles()`** (`List<FieldObstacle>`): Boxes that robots and game pieces collide with.
+* **`aprilTagCount()`** / **`collisionAssetDigest()`**: Information for your own code. They do not change the simulation.
+
+### `FieldObstacle`
+
+* **`FieldObstacle.standingOnCarpet(String name, double centerXMeters, double centerYMeters, double halfExtentXMeters, double halfExtentYMeters, double heightMeters)`**: A box on the floor. The half extents are half its size along X and Y.
+* **`new FieldObstacle(name, centerXMeters, centerYMeters, centerZMeters, halfExtentXMeters, halfExtentYMeters, halfExtentZMeters)`**: A box at any height.
+
+MuJoCo gets positions and sizes rounded to `1 mm`.
+
+### `SeasonFieldRegistry`
+
+* **`discover()`**: Finds all installed packs.
+* **`availableIdentifiers()`** / **`findByIdentifier(String)`**: Their names, or one of them.
