@@ -345,6 +345,8 @@ final class SimWorldLifecycleAndNativeFallbackTest {
         openWithMujoco(new SimWorldConfig(new RobotSimConfig().withRobotModel(raised)))) {
       SimRobot robot = world.getRobot(0);
       assertEquals(List.of("lift", "sensor"), robot.getComponentBodyNames());
+      // Robot code may publish telemetry before the first step.
+      assertComponents(robot);
       robot.setMotorCommand("lift", 0.6);
       robot.setFieldRelativeChassisSpeeds(new ChassisVelocities(1.0, 0.5, 1.0));
       iterate(world, 75);

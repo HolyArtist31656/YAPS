@@ -296,6 +296,18 @@ final class CustomRobotModelTest {
   }
 
   @Test
+  void componentPosesAreReadyBeforeTheFirstStepAndSurviveMovingTheRobot() {
+    try (YapsWorld world = open(RobotModel.fromMjcf(folder.resolve("robot.xml"), "robot"))) {
+      var before = world.snapshot().robotComponentPoses();
+      assertPose(new TelemetryPose(0.2, 0, 0.25, 1, 0, 0, 0), before.get(1));
+      world.setRobotPose(9.0, 3.0, 2.0);
+      var moved = world.snapshot().robotComponentPoses();
+      assertPose(before.get(0), moved.get(0));
+      assertPose(before.get(1), moved.get(1));
+    }
+  }
+
+  @Test
   void componentsCanBeChosenAndReordered() {
     RobotModel robot = RobotModel.fromMjcf(folder.resolve("robot.xml"), "robot");
     try (YapsWorld world =
