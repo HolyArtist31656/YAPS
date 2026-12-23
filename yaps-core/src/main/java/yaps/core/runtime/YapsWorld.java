@@ -249,8 +249,7 @@ public final class YapsWorld implements AutoCloseable {
     this.imuModel = new BodyFrameImuModel(config.imuPreset(), config.deterministicSeed());
     this.aerodynamicsModel =
         new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FUEL_SPHERE);
-    this.poseBridge =
-        new AdvantageScopePoseBridge(manifest.fieldLengthMeters(), manifest.fieldWidthMeters());
+    this.poseBridge = setup.poseBridge();
     this.headlessYawInertia = ArenaMjcf.robotInertia(config.chassisMassKilograms(), false)[1];
     this.robots = new ChassisState[robotCount];
     this.drives = new SwerveDriveModel[robotCount];
@@ -1813,7 +1812,11 @@ public final class YapsWorld implements AutoCloseable {
   /** Converts a Blue-origin pose. */
   AdvantageScopePoseBridge.TelemetryPose fromBlueOrigin(
       final AdvantageScopePoseBridge.TelemetryPose bluePose, final FieldOrigin origin) {
-    return origin == FieldOrigin.CENTER ? poseBridge.toCenterOrigin(bluePose) : bluePose;
+    return switch (origin) {
+      case BLUE -> bluePose;
+      case CENTER -> poseBridge.toCenterOrigin(bluePose);
+      case CENTER_RED -> poseBridge.toCenterRed(bluePose);
+    };
   }
 
   /**

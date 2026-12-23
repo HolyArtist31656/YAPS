@@ -62,10 +62,12 @@ public final class SimWorldTelemetryConfig {
 
   /**
    * Selects the origin of the published poses, which also decides the topic names. {@link
-   * FieldOrigin#BLUE} publishes {@code RobotPoseBlueOrigin}, {@link FieldOrigin#CENTER} publishes
-   * {@code RobotPose}.
+   * FieldOrigin#BLUE} publishes {@code RobotPoseBlueOrigin}, {@link FieldOrigin#CENTER_RED}
+   * publishes {@code RobotPoseCenterRed}, and {@link FieldOrigin#CENTER} publishes {@code
+   * RobotPose}.
    *
-   * @param origin origin that matches your AdvantageScope field
+   * @param origin origin that matches your AdvantageScope field; the default is {@link
+   *     FieldOrigin#BLUE}
    * @return this config
    */
   public SimWorldTelemetryConfig withFieldOrigin(final FieldOrigin origin) {

@@ -270,6 +270,23 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
     assertThrows(IllegalStateException.class, () -> field.place("crate", start));
   }
 
+  @Test
+  void centerRedTurnsAPartOfThePackAroundTheMiddleOfTheField() {
+    String crate =
+        """
+        <body name="crate" pos="5 3 0.15">
+          <freejoint/><geom type="box" size="0.15 0.15 0.15" mass="1"/>
+        </body>
+        """;
+    try (SimWorld world = open(packConfig(List.of(), crate))) {
+      Pose3d pose = world.getFieldParts().getPose("crate", FieldOrigin.CENTER_RED);
+      assertEquals(0.5 * FIELD_LENGTH - 5.0, pose.getX(), 1.0e-9);
+      assertEquals(0.5 * FIELD_WIDTH - 3.0, pose.getY(), 1.0e-9);
+      assertEquals(0.15, pose.getZ(), 1.0e-9);
+      assertEquals(Math.PI, Math.abs(pose.getRotation().getZ()), 1.0e-9);
+    }
+  }
+
   // Elements in the MJCF fragment
 
   @Test
@@ -365,6 +382,24 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
       assertEquals(List.of(new ScoredGamePiece(0, AllianceColor.BLUE)), waitForScore(world));
       world.getGamePieces().place(1, new Translation3d(16.54 - 4.62, middle, 2.0));
       assertEquals(List.of(new ScoredGamePiece(1, AllianceColor.RED)), waitForScore(world));
+    }
+  }
+
+  @Test
+  void centerOfThe2026FieldIsInTheMiddleOfItsWalls() {
+    for (SimWorldConfig rebuilt :
+        List.of(
+            config().withSeasonField("rebuilt"),
+            // The walls of the 2026 field on the wider default field.
+            config().withField(RebuiltField.createConfig()))) {
+      try (SimWorld world = open(rebuilt)) {
+        world.setSimPose(new Pose2d(0.5 * 16.54, 0.5 * 8.07, Rotation2d.ZERO));
+        for (FieldOrigin origin : List.of(FieldOrigin.CENTER, FieldOrigin.CENTER_RED)) {
+          Pose3d middle = world.getRobotPoses(origin).getFirst();
+          assertEquals(0.0, middle.getX(), 1.0e-9, origin.toString());
+          assertEquals(0.0, middle.getY(), 1.0e-9, origin.toString());
+        }
+      }
     }
   }
 

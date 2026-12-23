@@ -25,6 +25,7 @@ Look up a class here. To learn YAPS from the start, begin with [Add YAPS to a ro
 
 ## Fields
 
+* [`FieldOrigin`](field-origin.md): Where field coordinates start, and which way X points.
 * [`ArenaFieldConfig` and `RebuiltField`](arena-field-config.md): Ramps, funnels, nets, and the 2026 field.
 * [`SeasonFieldProvider`](season-field-provider.md): Your own field pack.
 

@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Quaternion;
+import org.wpilib.math.geometry.Rotation3d;
 
 /** Unit verification tests for 3D IMU, AprilTag vision, raycast LiDAR, VIO, and AdvantageScope. */
 final class SensorRealismVerificationTest {
@@ -112,5 +115,44 @@ final class SensorRealismVerificationTest {
     assertEquals(blue.xMeters(), roundTrip.xMeters(), 1.0e-9);
     assertEquals(blue.yMeters(), roundTrip.yMeters(), 1.0e-9);
     assertEquals(1.0, Math.abs(roundTrip.qw()), 1.0e-9);
+  }
+
+  /** Uses AprilTag 1 of the layout {@code 2026-rebuilt-welded.json} in WPILib. */
+  @Test
+  void centerRedMatchesAprilTagOneOfTheWelded2026Layout() {
+    AdvantageScopePoseBridge bridge = new AdvantageScopePoseBridge(16.541, 8.069);
+    AdvantageScopePoseBridge.TelemetryPose facingBlue =
+        new AdvantageScopePoseBridge.TelemetryPose(
+            11.8779798, 7.4247756, 0.889, 0.0, 0.0, 0.0, 1.0);
+
+    AdvantageScopePoseBridge.TelemetryPose tag = bridge.toCenterRed(facingBlue);
+    assertEquals(-3.6074798, tag.xMeters(), 1.0e-9);
+    assertEquals(-3.3902756, tag.yMeters(), 1.0e-9);
+    assertEquals(0.889, tag.zMeters(), 1.0e-9);
+    // A yaw of 0 degrees. A quaternion and its negative are the same rotation.
+    assertEquals(1.0, Math.abs(tag.qw()), 1.0e-9);
+    assertEquals(0.0, tag.qx(), 1.0e-9);
+    assertEquals(0.0, tag.qy(), 1.0e-9);
+    assertEquals(0.0, tag.qz(), 1.0e-9);
+    assertEquals(0.0, tag.toPose3d().getRotation().getZ(), 1.0e-9);
+  }
+
+  @Test
+  void centerRedTurnsATiltedPoseAroundTheVerticalAxisOnly() {
+    AdvantageScopePoseBridge bridge = new AdvantageScopePoseBridge(16.541, 8.069);
+    Rotation3d tilted = new Rotation3d(0.1, -0.2, 0.7);
+    Quaternion q = tilted.getQuaternion();
+    Pose3d turned =
+        bridge
+            .toCenterRed(
+                new AdvantageScopePoseBridge.TelemetryPose(
+                    2.0, 3.0, 0.4, q.getW(), q.getX(), q.getY(), q.getZ()))
+            .toPose3d();
+    assertEquals(8.2705 - 2.0, turned.getX(), 1.0e-9);
+    assertEquals(4.0345 - 3.0, turned.getY(), 1.0e-9);
+    assertEquals(0.4, turned.getZ(), 1.0e-9);
+    assertEquals(0.1, turned.getRotation().getX(), 1.0e-9);
+    assertEquals(-0.2, turned.getRotation().getY(), 1.0e-9);
+    assertEquals(0.7 - Math.PI, turned.getRotation().getZ(), 1.0e-9);
   }
 }

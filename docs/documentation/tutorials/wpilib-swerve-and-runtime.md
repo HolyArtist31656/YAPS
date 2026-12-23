@@ -45,7 +45,7 @@ import static org.wpilib.units.Units.Pounds;
 
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
-import org.wpilib.command3.button.CommandNiDsXboxController;
+import org.wpilib.command3.button.CommandGamepad;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import yaps.core.config.RobotSimConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
@@ -58,7 +58,7 @@ public class Drive implements Mechanism {
   private SimWorld world;
 
   /** Drives until another command needs the drivetrain. */
-  public Command driveWith(CommandNiDsXboxController controller) {
+  public Command driveWith(CommandGamepad controller) {
     return run(coroutine -> {
           while (true) {
             target =
@@ -104,7 +104,7 @@ import static org.wpilib.units.Units.Pounds;
 
 import org.wpilib.command2.Command;
 import org.wpilib.command2.SubsystemBase;
-import org.wpilib.command2.button.CommandNiDsXboxController;
+import org.wpilib.command2.button.CommandGamepad;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import yaps.core.config.RobotSimConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
@@ -117,7 +117,7 @@ public class Drive extends SubsystemBase {
   private SimWorld world;
 
   /** Drives until another command needs the drivetrain. */
-  public Command driveWith(CommandNiDsXboxController controller) {
+  public Command driveWith(CommandGamepad controller) {
     return run(
         () ->
             target =
@@ -160,14 +160,14 @@ public class Drive extends SubsystemBase {
 package first.robot;
 
 import org.wpilib.command3.Scheduler;
-import org.wpilib.command3.button.CommandNiDsXboxController;
+import org.wpilib.command3.button.CommandGamepad;
 import org.wpilib.framework.TimedRobot;
 
 public class Robot extends TimedRobot {
   private final Drive drive = new Drive();
 
   public Robot() {
-    drive.setDefaultCommand(drive.driveWith(new CommandNiDsXboxController(0)));
+    drive.setDefaultCommand(drive.driveWith(new CommandGamepad(0)));
   }
 
   @Override
@@ -193,14 +193,14 @@ public class Robot extends TimedRobot {
 package first.robot;
 
 import org.wpilib.command2.CommandScheduler;
-import org.wpilib.command2.button.CommandNiDsXboxController;
+import org.wpilib.command2.button.CommandGamepad;
 import org.wpilib.framework.TimedRobot;
 
 public class Robot extends TimedRobot {
   private final Drive drive = new Drive();
 
   public Robot() {
-    drive.setDefaultCommand(drive.driveWith(new CommandNiDsXboxController(0)));
+    drive.setDefaultCommand(drive.driveWith(new CommandGamepad(0)));
   }
 
   @Override

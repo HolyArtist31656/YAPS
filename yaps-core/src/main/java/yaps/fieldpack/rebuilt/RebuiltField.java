@@ -37,10 +37,10 @@ public final class RebuiltField {
   /** Name of this field for {@code SimWorldConfig.withSeasonField(String)}. */
   public static final String FIELD_ID = "rebuilt";
 
-  /** Distance between the two alliance walls. */
+  /** Distance between the two alliance walls. The welded AprilTag layout of WPILib has 16.541 m. */
   public static final Distance FIELD_LENGTH = Meters.of(16.54);
 
-  /** Distance between the two side walls. */
+  /** Distance between the two side walls. The welded AprilTag layout of WPILib has 8.069 m. */
   public static final Distance FIELD_WIDTH = Meters.of(8.07);
 
   /** Radius of a FUEL ball. */

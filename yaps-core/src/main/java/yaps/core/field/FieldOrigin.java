@@ -4,15 +4,27 @@
 package yaps.core.field;
 
 /**
- * Where field coordinates start. X points from the blue to the red alliance wall in both cases.
+ * Where field coordinates start, and which way X and Y point. Z always points up.
  *
- * <p>Pick the one that matches the field you selected in AdvantageScope. If your robot appears half
- * a field away, it is the other one.
+ * <p>With {@link #BLUE} and {@link #CENTER}, X points from the blue to the red alliance wall. With
+ * {@link #CENTER_RED}, X points from the red to the blue alliance wall.
+ *
+ * <p>Pick the one that matches the <b>Coordinate System</b> setting of AdvantageScope: {@link
+ * #BLUE} for Blue Wall, {@link #CENTER_RED} for Center/Red. {@link #CENTER} matches neither.
  */
 public enum FieldOrigin {
-  /** The right-hand corner of the blue alliance wall, as in WPILib odometry. */
+  /** The right-hand corner of the blue alliance wall, as in WPILib odometry up to 2026. */
   BLUE,
 
-  /** The center of the field. */
-  CENTER
+  /**
+   * The center of the field with X toward the red wall. This moves {@link #BLUE} without turning
+   * it, so it is not Center/Red in AdvantageScope. For that, use {@link #CENTER_RED}, which is
+   * turned by 180 degrees.
+   */
+  CENTER,
+
+  /**
+   * The center of the field with X toward the blue wall: WPILib 2027 and AdvantageScope Center/Red.
+   */
+  CENTER_RED
 }
