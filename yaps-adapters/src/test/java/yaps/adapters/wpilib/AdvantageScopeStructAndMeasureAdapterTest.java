@@ -15,9 +15,12 @@ import static org.wpilib.units.Units.RadiansPerSecond;
 import static org.wpilib.units.Units.Volts;
 
 import java.nio.ByteBuffer;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Quaternion;
 import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.units.measure.Current;
 import org.wpilib.units.measure.Distance;
@@ -29,6 +32,7 @@ import yaps.core.drivetrain.SwerveWheelPreset;
 import yaps.core.runtime.YapsWorld;
 import yaps.core.runtime.YapsWorldSnapshot;
 import yaps.core.sensors.AdvantageScopePoseBridge;
+import yaps.core.sensors.BodyFrameImuModel;
 
 final class AdvantageScopeStructAndMeasureAdapterTest {
 
@@ -77,6 +81,39 @@ final class AdvantageScopeStructAndMeasureAdapterTest {
         1e-9);
     assertEquals(
         0.30, YapsAdvantageScopeTelemetry.toFloorAlignedRobotPose3d(pose, 0.0).getZ(), 1e-9);
+  }
+
+  /** Checks the frame math against WPILib for a tilted robot. */
+  @Test
+  void relativePoseMatchesWpilib() {
+    var robot = new Pose3d(4.0, 3.0, 0.2, new Rotation3d(0.2, -0.3, 2.5));
+    var toArm = new Transform3d(0.3, -0.1, 0.6, new Rotation3d(-0.4, 1.1, 0.7));
+    var relative = telemetryPose(robot.plus(toArm)).relativeTo(telemetryPose(robot));
+    Pose3d actual = YapsAdvantageScopeTelemetry.toPose3d(relative);
+    assertEquals(0.0, actual.getTranslation().getDistance(toArm.getTranslation()), 1e-9);
+    Quaternion q = actual.getRotation().getQuaternion();
+    assertEquals(1.0, Math.abs(q.dot(toArm.getRotation().getQuaternion())), 1e-9);
+  }
+
+  private static AdvantageScopePoseBridge.TelemetryPose telemetryPose(final Pose3d pose) {
+    Quaternion q = pose.getRotation().getQuaternion();
+    return new AdvantageScopePoseBridge.TelemetryPose(
+        pose.getX(), pose.getY(), pose.getZ(), q.getW(), q.getX(), q.getY(), q.getZ());
+  }
+
+  /** The robot pose is lowered to the floor, so its components have to move up by as much. */
+  @Test
+  void componentPosesArePublishedRelativeToTheFloorUnderTheRobot() {
+    var robot = new AdvantageScopePoseBridge.TelemetryPose(1.0, 2.0, 0.15, 1.0, 0.0, 0.0, 0.0);
+    var arm = new AdvantageScopePoseBridge.TelemetryPose(0.2, 0.0, 0.5, 1.0, 0.0, 0.0, 0.0);
+    var imu = new BodyFrameImuModel.ImuSample(0.0, 0.0, 9.81, 0.0, 0.0, 0.0);
+    var snapshot =
+        new YapsWorldSnapshot(
+            0.0, 12.0, 0.0, 22.0, imu, robot, robot, List.of(), 0, true, 0.15, List.of(arm));
+    Pose3d[] published = YapsAdvantageScopeTelemetry.toRobotComponentPoses3d(snapshot);
+    assertEquals(1, published.length);
+    assertEquals(0.2, published[0].getX(), 1e-9);
+    assertEquals(0.65, published[0].getZ(), 1e-9);
   }
 
   @Test

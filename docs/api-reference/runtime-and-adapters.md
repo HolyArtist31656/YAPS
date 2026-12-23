@@ -62,6 +62,8 @@ try (YapsWorld world = YapsWorld.create(config, nativeLib, robot)) {
 
 * **`RobotModel.fromMjcf(Path mjcfFile, String rootBodyName)`** / **`fromMjcfString(String mjcfXml, Path assetDirectory, String rootBodyName)`** (`RobotModel`): Relative mesh paths start from the file's folder or `assetDirectory`. The root body needs a `<freejoint/>`. The document's floor, lights and solver options are ignored.
 * **`withOriginHeightMeters(double heightMeters)`** (`RobotModel`): Height of the root body's origin above the carpet. The default is `0.0`, which matches AdvantageScope models. The built-in chassis uses `0.15`.
+* **`withComponentBodies(String... bodyNames)`** (`RobotModel`): Bodies to report as AdvantageScope components, in the order of `components` in the model's `config.json`. The default is every body below the root, in the order of the MJCF, with or without a joint.
+* **`componentBodyNames()`** (`List<String>`): The bodies behind `YapsWorldSnapshot.robotComponentPoses()`, in the same order.
 * **`setMotorCommand(String actuatorName, double value)`** (`void`): Sets MuJoCo `ctrl` for one actuator. It holds until changed and starts at `0`. The actuator type in the MJCF decides what the value means.
 * **`jointPosition(String jointName)`** / **`jointVelocity(String jointName)`** (`double`): State of a slide joint (m, m/s) or hinge joint (rad, rad/s) after the latest step.
 * **`motorNames()`** / **`jointNames()`** (`Set<String>`): Names as written in the MJCF.
@@ -98,6 +100,7 @@ Immutable `record` returned by `YapsWorld.stepRobotPeriod()`:
 * **`activeContactCount()`** (`int`): Active MuJoCo contact count (`0` in headless fallback mode).
 * **`mujocoNativeActive()`** (`boolean`): `true` when backed by the live MuJoCo 4.1.0 native bridge.
 * **`robotOriginHeightMeters()`** (`double`): Height of the robot pose above the carpet when the wheels touch it.
+* **`robotComponentPoses()`** (`List<TelemetryPose>`): Poses of a custom robot's components relative to the robot pose. Empty for the built-in chassis.
 
 ## `yaps.adapters.wpilib.YapsAdvantageScopeTelemetry`
 
@@ -107,9 +110,10 @@ Structured WPILib `Pose3d.struct` and `Pose3d[].struct` NT4 publisher for Advant
 * **`create(NetworkTable table)`** (`YapsAdvantageScopeTelemetry`): Creates publishers inside an existing `NetworkTable`.
 * **`withBlueOriginCompact(int gamePieceStride)`** (`YapsAdvantageScopeTelemetry`): Publishes Blue-origin topics only and decimates `GamePiecesBlueOrigin` to every `gamePieceStride` ticks (`7` = `140 ms`, keeping 160-second 504-ball `.wpilog` files `< 75 MiB`).
 * **`withCenterOriginCompact(int gamePieceStride)`** (`YapsAdvantageScopeTelemetry`): Publishes Center-origin topics only with game-piece striding.
-* **`publish(YapsWorldSnapshot snapshot)`** (`void`): Publishes single-robot pose, projectile poses, battery voltage, current, motor temperature, and contact count.
+* **`publish(YapsWorldSnapshot snapshot)`** (`void`): Publishes single-robot pose, `RobotComponentPoses`, projectile poses, battery voltage, current, motor temperature, and contact count.
 * **`publishArena(YapsWorld world, YapsWorldSnapshot snapshot)`** (`void`): Publishes primary robot pose, `NpcRobotPoses*`, `GamePieces*`, `FlexingFieldPanelsBlueOrigin`, `MaxPerimeterFlexMm`, `MaxFunnelFlexDeg`, and electrical metrics.
 * **`toBlueOriginPose3d(YapsWorldSnapshot)`** / **`toCenterOriginPose3d(YapsWorldSnapshot)`** (`Pose3d`): Static converters for the raw robot pose. On flat carpet its `z` is `robotOriginHeightMeters()`, which is `0.150 m` for the built-in chassis. They do not subtract that height. Only `publish(...)` and `publishArena(...)` do.
+* **`toRobotComponentPoses3d(YapsWorldSnapshot)`** (`Pose3d[]`): Static converter for the component poses, measured from the floor under the robot like the published robot pose.
 * **`toPose3d(TelemetryPose)`** / **`toPose3dArray(List<TelemetryPose>)`**: Static `TelemetryPose` to WPILib `Pose3d` converters.
 
 ## `yaps.adapters.wpilib.YapsMeasureAdapter`

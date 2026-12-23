@@ -28,6 +28,7 @@ import yaps.core.sensors.AdvantageScopePoseBridge;
 public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   private final StructPublisher<Pose3d> robotPoseCenterPub;
   private final StructPublisher<Pose3d> robotPoseBluePub;
+  private final StructArrayPublisher<Pose3d> robotComponentPosesPub;
   private final StructArrayPublisher<Pose3d> projectilesPub;
   private final StructArrayPublisher<Pose3d> projectilesBluePub;
   private final StructArrayPublisher<Pose3d> robotPosesCenterPub;
@@ -55,6 +56,8 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
     Objects.requireNonNull(table, "table must not be null");
     this.robotPoseCenterPub = table.getStructTopic("RobotPose", Pose3d.struct).publish();
     this.robotPoseBluePub = table.getStructTopic("RobotPoseBlueOrigin", Pose3d.struct).publish();
+    this.robotComponentPosesPub =
+        table.getStructArrayTopic("RobotComponentPoses", Pose3d.struct).publish();
     this.projectilesPub = table.getStructArrayTopic("Projectiles", Pose3d.struct).publish();
     this.projectilesBluePub =
         table.getStructArrayTopic("ProjectilesBlueOrigin", Pose3d.struct).publish();
@@ -141,8 +144,8 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   }
 
   /**
-   * Publishes all robot pose structs, projectile pose structs, and electrical/contact telemetry
-   * from a single simulation snapshot.
+   * Publishes all robot and component pose structs, projectile pose structs, and electrical/contact
+   * telemetry from a single simulation snapshot.
    *
    * @param snapshot immutable world snapshot
    */
@@ -160,6 +163,7 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
               snapshot.robotPoseBlueOrigin(), snapshot.robotOriginHeightMeters()));
       projectilesBluePub.set(toProjectilePoses3d(snapshot));
     }
+    robotComponentPosesPub.set(toRobotComponentPoses3d(snapshot));
     batteryVoltsPub.set(snapshot.batteryVoltageVolts());
     supplyCurrentPub.set(snapshot.totalSupplyCurrentAmps());
     peakMotorTempPub.set(snapshot.peakMotorWindingTempCelsius());
@@ -226,6 +230,23 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
       poses[i] = new Pose3d(new Translation3d(pos.x(), pos.y(), pos.z()), identity);
     }
     return poses;
+  }
+
+  /**
+   * Converts the component poses of a custom robot to the poses that AdvantageScope expects for the
+   * components of a robot model.
+   *
+   * <p>They are relative to the robot and measured from the floor, like the robot pose sent by
+   * {@link #publish}. The order is that of {@link YapsWorld#componentBodyNames()}.
+   *
+   * @param snapshot simulation snapshot
+   * @return one pose per component, none for the built-in chassis
+   */
+  public static Pose3d[] toRobotComponentPoses3d(final YapsWorldSnapshot snapshot) {
+    Objects.requireNonNull(snapshot, "snapshot must not be null");
+    // Raising the components by the height that the robot pose is lowered by keeps them in place.
+    return toFloorAlignedRobotPose3dArray(
+        snapshot.robotComponentPoses(), -snapshot.robotOriginHeightMeters());
   }
 
   /**
@@ -328,6 +349,7 @@ public final class YapsAdvantageScopeTelemetry implements AutoCloseable {
   public void close() {
     robotPoseCenterPub.close();
     robotPoseBluePub.close();
+    robotComponentPosesPub.close();
     projectilesPub.close();
     projectilesBluePub.close();
     robotPosesCenterPub.close();

@@ -12,6 +12,7 @@ Not released yet. Simulation results for the built-in chassis are the same as in
 * `WpilibSwerveSimBridge` accepts module angles through `withModuleAngles(...)` and `setModuleAngles(...)`.
 * Hardware adapters can read the stator current of their module.
 * Custom robots: `YapsWorld.create(config, nativeLibraryPath, robot)` loads a robot from its own MJCF file.
+* Moving parts of custom robots in AdvantageScope: `YapsAdvantageScopeTelemetry` publishes `RobotComponentPoses`.
 * Gradle wrapper for Gradle 9.4.1. Contributors can run `./gradlew` without installing Gradle.
 * A CI check for the docs and `YAPS.json`: `scripts/check-docs-and-vendordep.sh`.
 * Checkstyle rules for descriptive parameter names and for Javadoc that only repeats a parameter name.

@@ -113,6 +113,8 @@ public final class YapsWorld implements AutoCloseable {
   private final int[] robotBody;
   private final int[] gamePieceBody;
   private final int[] flexPanelBody;
+  private final int[] componentBody;
+  private final List<String> componentBodyNames;
   private final Map<String, Integer> jointIndexByName = new HashMap<>();
   private final Map<String, Integer> actuatorIndexByName = new HashMap<>();
   private final double[] motorCommands;
@@ -178,7 +180,15 @@ public final class YapsWorld implements AutoCloseable {
     for (int i = 0; i < gamePieceCount; i++) {
       this.gamePieceBody[i] = indexOrDefault(bodyIndexByName, "fuel_" + i, robotCount + i);
     }
-    this.flexPanelBody = findFlexPanelBodies(bodies, robotBody, gamePieceBody);
+    int[] mechanismBody =
+        robotModel != null ? findMechanismBodies(bodies, robotBody[0]) : new int[0];
+    this.flexPanelBody = findFlexPanelBodies(bodies, robotBody, gamePieceBody, mechanismBody);
+    this.componentBody =
+        robotModel != null
+            ? findComponentBodies(bodies, robotModel.componentBodyNames(), mechanismBody)
+            : mechanismBody;
+    this.componentBodyNames =
+        IntStream.of(componentBody).mapToObj(i -> withoutRobotPrefix(bodies.get(i))).toList();
     if (nativeBridge != null && robotModel != null) {
       indexRobotNames(nativeBridge.jointNames(), jointIndexByName);
       indexRobotNames(nativeBridge.actuatorNames(), actuatorIndexByName);
@@ -451,6 +461,17 @@ public final class YapsWorld implements AutoCloseable {
    */
   public Set<String> jointNames() {
     return Set.copyOf(jointIndexByName.keySet());
+  }
+
+  /**
+   * Returns the bodies whose poses are in {@link YapsWorldSnapshot#robotComponentPoses()}, in the
+   * same order.
+   *
+   * @return immutable list of names as written in the robot's MJCF, with an empty string for a body
+   *     without a name; empty for the built-in chassis
+   */
+  public List<String> componentBodyNames() {
+    return componentBodyNames;
   }
 
   /**
@@ -893,7 +914,30 @@ public final class YapsWorld implements AutoCloseable {
         projectiles,
         contacts,
         mujocoActive,
-        originHeightMeters);
+        originHeightMeters,
+        componentPoses(bluePose));
+  }
+
+  private List<AdvantageScopePoseBridge.TelemetryPose> componentPoses(
+      final AdvantageScopePoseBridge.TelemetryPose robotPose) {
+    if (nativeBridge == null || componentBody.length == 0) {
+      return List.of();
+    }
+    List<AdvantageScopePoseBridge.TelemetryPose> poses = new ArrayList<>(componentBody.length);
+    for (int index : componentBody) {
+      var body = nativeBridge.readBodySnapshot(index);
+      poses.add(
+          new AdvantageScopePoseBridge.TelemetryPose(
+                  body.positionXMeters(),
+                  body.positionYMeters(),
+                  body.positionZMeters(),
+                  body.quaternionW(),
+                  body.quaternionX(),
+                  body.quaternionY(),
+                  body.quaternionZ())
+              .relativeTo(robotPose));
+    }
+    return poses;
   }
 
   @Override
@@ -1075,20 +1119,51 @@ public final class YapsWorld implements AutoCloseable {
     return Objects.requireNonNullElse(indexByName.get(name), fallback);
   }
 
+  /**
+   * Finds the bodies below the root of the custom robot. MuJoCo numbers them right after the root,
+   * and attaching the robot adds the prefix to all names, but leaves unnamed bodies without one.
+   */
+  private static int[] findMechanismBodies(final List<String> bodies, final int rootBody) {
+    return IntStream.range(rootBody + 1, bodies.size())
+        .takeWhile(i -> bodies.get(i).isEmpty() || bodies.get(i).startsWith(ROBOT_MODEL_PREFIX))
+        .toArray();
+  }
+
+  private static int[] findComponentBodies(
+      final List<String> bodies, final List<String> requested, final int[] mechanismBodies) {
+    if (requested.isEmpty()) {
+      return mechanismBodies;
+    }
+    Map<String, Integer> indexByName = new HashMap<>();
+    for (int i : mechanismBodies) {
+      if (!bodies.get(i).isEmpty()) {
+        indexByName.put(withoutRobotPrefix(bodies.get(i)), i);
+      }
+    }
+    return requested.stream()
+        .mapToInt(name -> requireIndex(indexByName, name, "body below its root"))
+        .toArray();
+  }
+
+  private static String withoutRobotPrefix(final String name) {
+    return name.startsWith(ROBOT_MODEL_PREFIX) ? name.substring(ROBOT_MODEL_PREFIX.length()) : name;
+  }
+
   /** The panels are all bodies that belong neither to a robot nor to a game piece. */
   private static int[] findFlexPanelBodies(
-      final List<String> bodies, final int[] robots, final int[] gamePieces) {
+      final List<String> bodies,
+      final int[] robots,
+      final int[] gamePieces,
+      final int[] mechanisms) {
     boolean[] other = new boolean[bodies.size()];
-    for (int[] group : List.of(robots, gamePieces)) {
+    for (int[] group : List.of(robots, gamePieces, mechanisms)) {
       for (int index : group) {
         if (index < other.length) {
           other[index] = true;
         }
       }
     }
-    return IntStream.range(0, bodies.size())
-        .filter(i -> !other[i] && !bodies.get(i).startsWith(ROBOT_MODEL_PREFIX))
-        .toArray();
+    return IntStream.range(0, bodies.size()).filter(i -> !other[i]).toArray();
   }
 
   private static void indexRobotNames(
