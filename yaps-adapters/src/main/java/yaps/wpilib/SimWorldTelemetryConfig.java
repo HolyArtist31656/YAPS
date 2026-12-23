@@ -27,6 +27,7 @@ public final class SimWorldTelemetryConfig {
   private TelemetryVerbosity verbosity = TelemetryVerbosity.MID;
   private FieldOrigin fieldOrigin = FieldOrigin.BLUE;
   private Time gamePiecePeriod = Milliseconds.of(20.0);
+  private boolean liveTuning;
   private @Nullable NetworkTableInstance networkTableInstance;
 
   /** Creates a config for the table {@code "YAPS"} at {@link TelemetryVerbosity#MID}. */
@@ -90,6 +91,24 @@ public final class SimWorldTelemetryConfig {
   }
 
   /**
+   * Chooses whether a dashboard may change the physics while the world runs. It only works at
+   * {@link TelemetryVerbosity#HIGH}.
+   *
+   * <p>The values are under {@code /Tuning/}, followed by the table name: {@code
+   * BrownoutVoltageVolts} and {@code CarpetFrictionScale}. {@code TunedRun} next to them turns
+   * {@code true} with the first change and stays that way. A world with {@code
+   * SimWorldConfig.withDeterminismLock(true)} refuses live tuning.
+   *
+   * @param enabled {@code true} to publish the values and read them back; the default is {@code
+   *     false}
+   * @return this config
+   */
+  public SimWorldTelemetryConfig withLiveTuning(final boolean enabled) {
+    this.liveTuning = enabled;
+    return this;
+  }
+
+  /**
    * Publishes to another NetworkTables instance than the default one, for example in a test.
    *
    * @param instance NetworkTables instance
@@ -134,6 +153,15 @@ public final class SimWorldTelemetryConfig {
    */
   public Time getGamePiecePeriod() {
     return gamePiecePeriod;
+  }
+
+  /**
+   * Returns whether live tuning was asked for.
+   *
+   * @return {@code true} if a dashboard may change the physics at {@link TelemetryVerbosity#HIGH}
+   */
+  public boolean isLiveTuning() {
+    return liveTuning;
   }
 
   /**

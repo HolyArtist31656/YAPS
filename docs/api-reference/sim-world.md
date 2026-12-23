@@ -42,6 +42,14 @@ To drive with motor voltages, use [`SwerveDriveSim`](swerve-drive-sim.md).
 * **`getSimulationTime()`** (`Time`): Simulated time since the start.
 * **`isNativePhysicsActive()`**: `true` when MuJoCo runs.
 
+## Change the physics while it runs
+
+* **`setBrownoutVoltage(Voltage)`** and **`getBrownoutVoltage()`**: Battery voltage at which the drive motors are cut off.
+* **`setCarpetFrictionScale(double)`** and **`getCarpetFrictionScale()`**: Grip of the wheels of all robots, from `0` to `2`. `1` is the normal carpet.
+* **`isTunedRun()`**: `true` once one of them differed from the config.
+
+A dashboard can do the same with [live tuning](sim-world-telemetry.md#live-tuning). [`withDeterminismLock(true)`](sim-world-config.md#repeatable-runs) refuses both.
+
 ## Other robots and game pieces
 
 * **`getRobot(int)`** ([`SimRobot`](sim-robot.md)) and **`getRobotCount()`**: One robot, and how many there are.

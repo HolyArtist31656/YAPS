@@ -34,6 +34,10 @@ import yaps.core.verification.ElectricalDeterminismCheck.DutyCycleProfileResult;
 @SuppressWarnings("deprecation") // Compares with the older names.
 final class HonestVerificationNamesParityTest {
 
+  /** Hash of 30 s with the default robot, 80 A stator limit and 60 A supply limit. */
+  private static final String HASH_ON_EVERY_CPU =
+      "7a1c79b6437b87550e8f8079e670241dd73084df097a7cd2f14f813ec33e3e65";
+
   private static RobotSimConfig robot(final double statorAmps, final double supplyAmps) {
     return new RobotSimConfig()
         .withStatorCurrentLimit(Amps.of(statorAmps))
@@ -56,12 +60,15 @@ final class HonestVerificationNamesParityTest {
     assertEquals(older.stateStreamDigest(), result.digest());
   }
 
+  /** Fails on some CPUs if a model behind the hash uses Math.sin, cos, exp or log again. */
   @Test
-  void olderVerifierKeepsTheHashItHadBeforeTheRename() {
+  void bothChecksGiveTheSameHashOnEveryCpu() {
+    RobotSimulationConfig robot = RobotSimulationConfig.builder().build();
     assertEquals(
-        "195b694c8e77593d7fbb5944e3136240fcdfa9fea6ced4867d4bdcd455bb30e4",
-        MatchReplayVerifier.runDeterministicMatch(RobotSimulationConfig.builder().build(), 30.0)
-            .stateStreamDigest());
+        HASH_ON_EVERY_CPU,
+        MatchReplayVerifier.runDeterministicMatch(robot, 30.0).stateStreamDigest());
+    assertEquals(
+        HASH_ON_EVERY_CPU, ElectricalDeterminismCheck.run(robot, 80.0, 60.0, 30.0).digest());
   }
 
   @Test

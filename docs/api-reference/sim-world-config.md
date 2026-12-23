@@ -35,16 +35,33 @@ Everything around your robot.
 
 In a headless world, only robot `0` moves, on a flat carpet without end. Nothing collides, nothing tips, and game pieces stay where you put them.
 
+## Repeatable runs
+
+* **`withDeterminismLock(boolean)`**: `true` keeps the physics as configured while the world runs. Use it in tests and replays that have to give the same result every time. Default `false`.
+
+With the lock on:
+
+* Creating a world with [live tuning](sim-world-telemetry.md#live-tuning) throws a `RobotSimConfigurationException`.
+* `SimWorld.setBrownoutVoltage(...)` and `setCarpetFrictionScale(...)` throw an `IllegalStateException`.
+
+## Custom robots
+
+A [custom robot](robot-model.md) works with game pieces and `withObstacles(...)`. With these options, creating the world throws a `RobotSimConfigurationException`:
+
+* **`withRobotCount(...)` above `1`**: The custom robot has to be the only robot.
+* **`withField(...)`, or a season field with ramps, funnels, nets or bending walls**: The custom robot needs flat carpet and rigid walls. So `"rebuilt"` does not work.
+* **`withHeadless(true)`**: MuJoCo has to simulate the joints.
+
 ## Telemetry
 
 * **`withTelemetry(String tableName, TelemetryVerbosity)`**: Publishes to NetworkTables. Default: off. See [the topics](sim-world-telemetry.md#topics).
 * **`withFieldOrigin(FieldOrigin)`**: Origin of the published poses, `BLUE` or `CENTER`. Default `BLUE`. See [Field origins](../documentation/understanding/sensors-and-advantagescope.md#field-origins).
 * **`withGamePiecePeriod(Time)`**: Shortest time between two updates of the game piece poses. Default `20 ms`.
-* **`withTelemetrySink(SimWorldTelemetrySink)`**: Sends each update to your own code too.
+* **`withTelemetrySink(SimWorldTelemetrySink)`**: Sends each update to your own code too. Live tuning needs it, with a [`SimWorldTelemetry`](sim-world-telemetry.md#example).
 
 ## Getters
 
-`getRobotConfig()`, `getRobotCount()`, `getGamePieceCount()`, `getGamePieceRadius()`, `getGamePieceMass()`, `getSeasonField()`, `getFieldObstacles()`, `getFieldOrigin()`, `getGamePiecePeriod()`, `isHeadless()` and `isNativeRequired()` return the values.
+`getRobotConfig()`, `getRobotCount()`, `getGamePieceCount()`, `getGamePieceRadius()`, `getGamePieceMass()`, `getSeasonField()`, `getFieldObstacles()`, `getFieldOrigin()`, `getGamePiecePeriod()`, `isHeadless()`, `isNativeRequired()` and `isDeterminismLocked()` return the values.
 
 `getFieldConfig()`, `getTelemetryName()`, `getTelemetryVerbosity()` and `getTelemetrySink()` return an `Optional`.
 

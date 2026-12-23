@@ -21,6 +21,7 @@ import yaps.core.bus.DeterministicCanBus;
 import yaps.core.bus.SubstepSimulationScheduler;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.electrical.LeadAcidBatteryModel;
+import yaps.core.exceptions.RobotSimConfigurationException;
 import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.FieldOrigin;
 import yaps.core.field.SeasonFieldRegistry;
@@ -169,7 +170,13 @@ public final class YapsWorld implements AutoCloseable {
   private final int perimeterWalls;
   private double maxPerimFlexM, maxFunnelFlexDeg;
   private boolean closed;
+
+  /** Whether MuJoCo steps at 500 Hz, in every second substep. */
+  private final boolean halfRatePhysics;
+
   private int arenaSubstepTick;
+  private double brownoutVoltageVolts;
+  private double carpetFrictionScale = 1.0;
 
   private YapsWorld(
       final WorldSetup setup,
@@ -233,6 +240,9 @@ public final class YapsWorld implements AutoCloseable {
     this.gpVy = new double[gamePieceCount];
     this.gpVz = new double[gamePieceCount];
     this.nativeBridge = nativeBridge;
+    this.halfRatePhysics =
+        nativeBridge != null && physicsStepSeconds(setup, robotModel) > SUBSTEP_SECONDS;
+    this.brownoutVoltageVolts = config.brownoutVoltageVolts();
     this.scheduler = new SubstepSimulationScheduler();
     this.canBus = new DeterministicCanBus(setup.canBus(), config.deterministicSeed());
     this.battery = new LeadAcidBatteryModel(config.batteryPack(), AMBIENT_TEMP_CELSIUS);
@@ -320,7 +330,27 @@ public final class YapsWorld implements AutoCloseable {
    * @return {@code true} when browned out
    */
   public boolean isBrownedOut() {
-    return lastBusVoltageVolts <= config.brownoutVoltageVolts();
+    return lastBusVoltageVolts <= brownoutVoltageVolts;
+  }
+
+  double brownoutVoltageVolts() {
+    return brownoutVoltageVolts;
+  }
+
+  void setBrownoutVoltageVolts(final double volts) {
+    brownoutVoltageVolts = volts;
+  }
+
+  double carpetFrictionScale() {
+    return carpetFrictionScale;
+  }
+
+  /** Scales the grip between the wheels of all robots and the carpet. */
+  void setCarpetFrictionScale(final double scale) {
+    carpetFrictionScale = scale;
+    for (SwerveDriveModel drive : drives) {
+      drive.setGripScale(scale);
+    }
   }
 
   /**
@@ -363,9 +393,25 @@ public final class YapsWorld implements AutoCloseable {
     return openWithRobotModel(nativeLibraryPath, robotSetup(config, 1), robot);
   }
 
-  /** Creates a world with a custom robot. */
+  /**
+   * Returns the MuJoCo timestep of a world.
+   *
+   * <p>Many game pieces are only fast enough at 500 Hz. A custom robot keeps 1 kHz even then, so
+   * that game pieces do not change how its mechanisms move or make stiff actuators unstable.
+   */
+  private static double physicsStepSeconds(
+      final WorldSetup setup, final @Nullable RobotModel robotModel) {
+    return robotModel == null && setup.gamePieceCount() > 0 ? ARENA_STEP_SECONDS : SUBSTEP_SECONDS;
+  }
+
+  /** Creates a world with a custom robot, and with game pieces if the setup has some. */
   static YapsWorld openWithRobotModel(
       final Path nativeLibraryPath, final WorldSetup setup, final RobotModel robot) {
+    if (setup.robotCount() != 1) {
+      throw new RobotSimConfigurationException(
+          "RobotSimConfig.withRobotModel(RobotModel)",
+          "a custom robot has to be the only robot, but the world has " + setup.robotCount());
+    }
     if (setup.field() != null) {
       throw new IllegalArgumentException(
           "A custom robot does not work on a field with bending walls, ramps or funnels yet, and"
@@ -374,8 +420,9 @@ public final class YapsWorld implements AutoCloseable {
               + "' has them");
     }
     RobotSimulationConfig config = setup.robot();
+    double stepSeconds = physicsStepSeconds(setup, robot);
     NativePhysicsBridge bridge =
-        NativePhysicsBridge.open(nativeLibraryPath, kernelConfig(setup, SUBSTEP_SECONDS));
+        NativePhysicsBridge.open(nativeLibraryPath, kernelConfig(setup, stepSeconds));
     try {
       if (!bridge.isMujocoEnabled()) {
         throw new IllegalStateException("A custom robot needs a native library with MuJoCo");
@@ -389,7 +436,7 @@ public final class YapsWorld implements AutoCloseable {
               robot.originHeightMeters(),
               0.5 * config.trackWidthMeters(),
               config.wheelRadiusMeters());
-      String arena = setup.mjcf(SUBSTEP_SECONDS, 0);
+      String arena = setup.mjcf(stepSeconds, 0);
       loadField(setup, () -> bridge.loadMjcfWithRobot(arena, robot, placement));
       return new YapsWorld(setup, bridge, robot);
     } catch (RuntimeException ex) {
@@ -400,7 +447,7 @@ public final class YapsWorld implements AutoCloseable {
 
   /** Creates a world with the built-in chassis. */
   static YapsWorld open(final Path nativeLibraryPath, final WorldSetup setup) {
-    double stepSeconds = setup.gamePieceCount() > 0 ? ARENA_STEP_SECONDS : SUBSTEP_SECONDS;
+    double stepSeconds = physicsStepSeconds(setup, null);
     NativePhysicsBridge bridge =
         NativePhysicsBridge.open(nativeLibraryPath, kernelConfig(setup, stepSeconds));
     try {
@@ -1141,8 +1188,7 @@ public final class YapsWorld implements AutoCloseable {
     boolean live = nativeBridge != null && nativeBridge.isMujocoEnabled();
 
     // Drive output fades to zero over the last volt above the brownout cutoff.
-    double brownoutScale =
-        Math.clamp(lastBusVoltageVolts - config.brownoutVoltageVolts(), 0.0, 1.0);
+    double brownoutScale = Math.clamp(lastBusVoltageVolts - brownoutVoltageVolts, 0.0, 1.0);
     drive.step(chassis, lastBusVoltageVolts, brownoutScale, !live, SUBSTEP_SECONDS);
     // Braking returns energy, so the drive share of the bus current can be negative.
     lastTotalCurrentAmps = ELECTRONICS_CURRENT_AMPS + drive.supplyCurrentAmps();
@@ -1150,7 +1196,7 @@ public final class YapsWorld implements AutoCloseable {
     lastBusVoltageVolts = battery.step(lastTotalCurrentAmps, SUBSTEP_SECONDS);
 
     double physicsStepSeconds = SUBSTEP_SECONDS;
-    if (gamePieceCount > 0 && nativeBridge != null) {
+    if (halfRatePhysics) {
       physicsStepSeconds = (arenaSubstepTick++ & 1) == 0 ? ARENA_STEP_SECONDS : 0.0;
     }
     if (nativeBridge != null && physicsStepSeconds > 0.0) {

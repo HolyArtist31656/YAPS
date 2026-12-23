@@ -227,7 +227,8 @@ The new classes are in the package `yaps.wpilib`. The old ones are in `yaps.adap
 - **`setSimPose(Pose2d)` keeps the velocity**, like the 2D `setRobotPose(...)`. To stop the robot as well, use `setSimPose(Pose3d, true)`.
 - **`getSimPose3d()` starts at the carpet.** A robot at rest on flat carpet has the height `0`. `YapsWorld` reports `0.15 m` for the built-in chassis.
 - **`"rebuilt"` is `8.07 m` wide.** The default field is `8.21 m` wide. `FieldOrigin.CENTER` poses and the out-of-bounds limits follow the selected field.
-- **`ElectricalDeterminismCheck` uses the current limits of your robot.** `MatchReplayVerifier` always used `80 A` and `60 A`, and it still does, so its hashes stay the same. The two hashes are equal only for a robot with these limits.
+- **`ElectricalDeterminismCheck` uses the current limits of your robot.** `MatchReplayVerifier` always used `80 A` and `60 A`, and it still does. The two hashes are equal only for a robot with these limits.
+- **Record stored hashes again.** Both checks and the IMU noise now avoid `Math.sin`, `Math.cos` and `Math.log`, so that x86-64 and ARM64 compute the same digits. Hashes from earlier versions no longer match.
 - **`withCanBus(...)` does not delay your motors.** It only sets the timing of the bus that `SimWorld.getCanBus()` returns. The old vendor profiles did not delay them either.
 - **One preset has a new `name()`.** `BILLET_BLUE_NITRILE_SPECTRUM` is now the same object as `BILLET_BLUE_NITRILE_PULL_TESTED`, so `name()` returns `"billet_blue_nitrile_pull_tested"`. Its grip values did not change.
 - **The version stays `0.1.0-SNAPSHOT`.** Maven coordinates and `YAPS.json` did not change, so you do not install anything new.

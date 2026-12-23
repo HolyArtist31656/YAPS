@@ -101,9 +101,10 @@ public final class ElectricalDeterminismCheck {
     double voltage = battery.terminalVoltageVolts();
     double temperature = AMBIENT_TEMPERATURE_CELSIUS;
 
+    // StrictMath, because the last digit of Math.sin and Math.cos may differ between CPUs.
     for (int step = 0; step < steps; step++) {
       double t = step * STEP_SECONDS;
-      double dutyCycle = 0.55 + 0.35 * Math.sin(0.25 * t);
+      double dutyCycle = 0.55 + 0.35 * StrictMath.sin(0.25 * t);
       double rotorSpeed = 280.0 * dutyCycle;
       motor.stepVoltage(dutyCycle * voltage, voltage, rotorSpeed, STEP_SECONDS, motorState);
       double totalCurrent = 4.0 * Math.abs(motorState.supplyCurrentAmps()) + 8.0;
@@ -116,12 +117,12 @@ public final class ElectricalDeterminismCheck {
               0.0,
               0.0,
               0.0,
-              1.5 * Math.cos(0.3 * t),
-              0.4 * Math.sin(0.5 * t),
+              1.5 * StrictMath.cos(0.3 * t),
+              0.4 * StrictMath.sin(0.5 * t),
               0.0,
               0.0,
               0.0,
-              0.8 * Math.sin(0.2 * t),
+              0.8 * StrictMath.sin(0.2 * t),
               STEP_SECONDS,
               true);
 

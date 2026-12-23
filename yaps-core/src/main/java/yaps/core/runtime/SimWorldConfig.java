@@ -52,6 +52,7 @@ public final class SimWorldConfig {
   private final RobotSimConfig robotConfig;
   private boolean headless;
   private boolean nativeRequired;
+  private boolean determinismLocked;
   private int robotCount = 1;
   private int gamePieceCount;
   private @Nullable Distance gamePieceRadius;
@@ -100,6 +101,21 @@ public final class SimWorldConfig {
    */
   public SimWorldConfig withNativeRequired(final boolean required) {
     this.nativeRequired = required;
+    return this;
+  }
+
+  /**
+   * Locks the physics to this config, for runs that have to be repeatable, such as tests and
+   * replays.
+   *
+   * <p>Creating the world then fails if a telemetry sink has live tuning on, and {@link
+   * SimWorld#setBrownoutVoltage} and {@link SimWorld#setCarpetFrictionScale} throw an exception.
+   *
+   * @param locked {@code true} to refuse changes while the world runs; the default is {@code false}
+   * @return this config
+   */
+  public SimWorldConfig withDeterminismLock(final boolean locked) {
+    this.determinismLocked = locked;
     return this;
   }
 
@@ -362,6 +378,15 @@ public final class SimWorldConfig {
    */
   public boolean isNativeRequired() {
     return nativeRequired;
+  }
+
+  /**
+   * Returns whether the physics settings are locked while the world runs.
+   *
+   * @return {@code true} if live tuning is refused
+   */
+  public boolean isDeterminismLocked() {
+    return determinismLocked;
   }
 
   /**

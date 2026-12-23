@@ -179,11 +179,11 @@ final class SimWorldLifecycleAndNativeFallbackTest {
     SimWorldConfig custom = new SimWorldConfig(new RobotSimConfig().withRobotModel(ARM_ROBOT));
     String noMujoco = messageOf(IllegalStateException.class, () -> new SimWorld(custom, null));
     assertTrue(noMujoco.contains("withRobotModel"), noMujoco);
-    String pieces =
+    String robots =
         messageOf(
             RobotSimConfigurationException.class,
-            () -> new SimWorld(custom.withGamePieceCount(3), null));
-    assertTrue(pieces.contains("withGamePieceCount(3)"), pieces);
+            () -> new SimWorld(custom.withRobotCount(3), null));
+    assertTrue(robots.contains("withRobotCount(3)"), robots);
   }
 
   // Driving

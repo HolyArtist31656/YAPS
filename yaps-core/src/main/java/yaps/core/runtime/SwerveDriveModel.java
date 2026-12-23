@@ -92,6 +92,9 @@ final class SwerveDriveModel {
    */
   private boolean modulesSteered;
 
+  /** Scales the grip of all wheels, 1 for the carpet the wheel presets were measured on. */
+  private double gripScale = 1.0;
+
   private boolean velocityControl;
   private double targetVx;
   private double targetVy;
@@ -190,6 +193,11 @@ final class SwerveDriveModel {
     moduleCos[wheel] = Math.cos(radians);
     moduleSin[wheel] = Math.sin(radians);
     modulesSteered |= radians != 0.0;
+  }
+
+  /** Scales how much force the tires can carry. Contacts inside MuJoCo do not change. */
+  void setGripScale(final double scale) {
+    gripScale = scale;
   }
 
   /** Forgets the load transfer after a teleport to rest. */
@@ -291,8 +299,10 @@ final class SwerveDriveModel {
       double lossAlong = lossForward * hx + lossLeft * hy;
       double demandAcross = -lossForward * hy + lossLeft * hx;
       // The wheel hub sits one wheel radius above the contact point, along the robot's up axis.
+      // Grip is friction times load, so scaling the load scales the friction.
       double load =
-          normalForces[i]
+          gripScale
+              * normalForces[i]
               * upright
               * wheelContactFraction(
                   state.x + armX + r02 * wheelRadius,

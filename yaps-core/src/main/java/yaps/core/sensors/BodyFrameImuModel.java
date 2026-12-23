@@ -192,10 +192,41 @@ public final class BodyFrameImuModel {
         includeNoise);
   }
 
+  /** Avoids Math.log and Math.cos, because their last digit may differ between CPUs. */
   private double nextGaussian() {
     double u1 = Math.max(1.0e-12, random.nextDouble());
     double u2 = random.nextDouble();
-    return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+    return Math.sqrt(-2.0 * StrictMath.log(u1)) * cosineOfTurns(u2);
+  }
+
+  /**
+   * Returns the cosine of an angle given in full turns, from 0 to 1.
+   *
+   * <p>It has the same digits on every CPU, like {@link StrictMath#cos}, which would create an
+   * array on every call. The polynomials are those of fdlibm for angles up to an eighth of a turn.
+   */
+  static double cosineOfTurns(final double turns) {
+    int quarter = (int) (4.0 * turns + 0.5);
+    double x = (4.0 * turns - quarter) * (0.5 * Math.PI);
+    double z = x * x;
+    if ((quarter & 1) == 0) {
+      double tail = -1.1359647557788195e-11;
+      tail = 2.087572321298175e-09 + z * tail;
+      tail = -2.7557314351390663e-07 + z * tail;
+      tail = 2.480158728947673e-05 + z * tail;
+      tail = -0.001388888888887411 + z * tail;
+      tail = 0.0416666666666666 + z * tail;
+      double cosine = 1.0 - (0.5 * z - z * z * tail);
+      return (quarter & 2) == 0 ? cosine : -cosine;
+    }
+    double tail = 1.58969099521155e-10;
+    tail = -2.5050760253406863e-08 + z * tail;
+    tail = 2.7557313707070068e-06 + z * tail;
+    tail = -0.0001984126982985795 + z * tail;
+    tail = 0.00833333333332249 + z * tail;
+    tail = -0.16666666666666632 + z * tail;
+    double sine = x + x * z * tail;
+    return (quarter & 2) == 0 ? -sine : sine;
   }
 
   private static double rotateByConjugateX(

@@ -9,7 +9,7 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 
 ## Upcoming changes
 
-Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with two exceptions. Steering the modules in voltage mode is new, and [field packs of your own](#changed) are now solid.
+Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with three exceptions. Steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
 
 The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATION.md) shows how to move to the new classes.
 
@@ -42,6 +42,12 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 * Hardware adapters can read the stator current of their module.
 * Custom robots: `YapsWorld.create(config, nativeLibraryPath, robot)` loads a robot from its own MJCF file.
 * Moving parts of custom robots in AdvantageScope: `SimWorldTelemetry` and `YapsAdvantageScopeTelemetry` publish `RobotComponentPoses`. `SimRobot.getComponentBodyNames()` and `getComponentPoses()` return the same data.
+* Units in AdvantageScope: `SimWorldTelemetry` publishes the unit of each number as the topic property `unit`, with the same names as YAMS. See [Units](../api-reference/sim-world-telemetry.md#units).
+* The topic `SimulationTimeSeconds` at `TelemetryVerbosity.HIGH`.
+* Live tuning: `SimWorldTelemetryConfig.withLiveTuning(true)` lets a dashboard change the brownout voltage and the carpet grip under `NT:/Tuning/<tableName>/`. `TunedRun` shows that a run no longer matches its config. It is off by default. See [Live tuning](../api-reference/sim-world-telemetry.md#live-tuning).
+* `SimWorld.setBrownoutVoltage(...)`, `setCarpetFrictionScale(...)` and `isTunedRun()` do the same from code.
+* `SimWorldConfig.withDeterminismLock(true)` refuses such changes, for tests and replays.
+* Custom robots work with game pieces: `withRobotModel(...)` and `withGamePieceCount(...)` can be used together. Custom robots with other robots or on a field with ramps, funnels, nets or bending walls are still refused, and the exception now gives the reason.
 * Gradle wrapper for Gradle 9.4.1. Contributors can run `./gradlew` without installing Gradle.
 * A CI check for the docs and `YAPS.json`: `scripts/check-docs-and-vendordep.sh`.
 * Checkstyle rules for descriptive parameter names and for Javadoc that only repeats a parameter name.
@@ -49,7 +55,7 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 ### Changed
 
 * Worlds load the obstacles and the MJCF elements of a season field pack. Before, they used only its size and carpet friction. This also applies to `YapsWorld`, so check that your own pack leaves the starting places of the robots free. The default field is still open carpet.
-* `ElectricalDeterminismCheck` uses the current limits of your robot. `MatchReplayVerifier` keeps its fixed limits and its hashes.
+* `ElectricalDeterminismCheck` uses the current limits of your robot. `MatchReplayVerifier` keeps its fixed limits.
 * `SwerveWheelPreset.BILLET_BLUE_NITRILE_SPECTRUM.name()` returns `"billet_blue_nitrile_pull_tested"`. The grip is the same.
 * `yaps-core` now depends on the Java libraries `wpiunits`, `wpimath` and `wpiutil` of WPILib. Robot projects already have them. It does not need their native libraries. `yaps-spi` still depends on the JDK only.
 
@@ -70,6 +76,8 @@ These classes keep working and give the same results. There is no date for remov
 * `YAPS.json` uses the WPILib 2027 key `wpilibYear` with the value `2027_alpha7`. It used `frcYear` before.
 * The Phoenix 6 and REVLib tutorial code registers its motor adapters, so simulated encoders move. The REVLib code also calls `iterate(...)`, without which the applied output stays at zero.
 * The REV examples set the 3 in wheel radius of `ANDYMARK_HIGRIP`. They simulated a 2 in radius before.
+
+* `ElectricalDeterminismCheck` and `MatchReplayVerifier` are built to give the same hash on x86-64 and ARM64, such as Apple Silicon and SystemCore. The check and the IMU noise used `Math.sin`, `Math.cos` and `Math.log`, whose last digit may differ between CPUs. They now use `StrictMath` or plain arithmetic. Record stored hashes again.
 
 ### Corrected in the docs
 
