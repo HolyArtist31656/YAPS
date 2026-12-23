@@ -502,6 +502,9 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       }
       onModelLoaded();
       growBuffers(bodyNames.size(), actuatorNames.size());
+      // Makes the bodies readable before the first step.
+      refreshBodyStates();
+      lastBodyCount = bodyNames.size();
     } catch (final Throwable t) {
       if (t instanceof RuntimeException runtimeException) {
         throw runtimeException;
