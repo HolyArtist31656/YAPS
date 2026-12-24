@@ -10,6 +10,7 @@ Look up a class here. To learn YAPS from the start, begin with [Add YAPS to a ro
 ## Robot and world
 
 * [`RobotSimConfig`](robot-sim-config.md): Describes your robot.
+* [`SwerveRobotSimConfig`](swerve-robot-sim-config.md): The same, starting with the swerve drive of the YAMS docs.
 * [`SimWorldConfig`](sim-world-config.md): Describes the field, other robots and game pieces.
 * [`SimWorld`](sim-world.md): The running simulation.
 * [`SimRobot`](sim-robot.md): One robot in it.
@@ -21,6 +22,7 @@ Look up a class here. To learn YAPS from the start, begin with [Add YAPS to a ro
 
 * [`SwerveDriveSim`](swerve-drive-sim.md): Drives the robot with your motor voltages.
 * [`MotorSimAdapter`](motor-sim-adapter.md): Connects one TalonFX or SPARK.
+* [`SparkSimHooks`](spark-sim-hooks.md): Connects SPARKs with REVLib `2027.0.0-beta-1` or newer.
 * [`SimWorldTelemetry`](sim-world-telemetry.md): Topics for AdvantageScope.
 
 ## Fields

@@ -16,6 +16,20 @@ Your own robot in MJCF, the XML format of MuJoCo. [How do I load a custom CAD ro
 * **`RobotModel.fromMjcf(Path mjcfFile, String rootBodyName)`**: Reads a file. Mesh paths start from its folder.
 * **`RobotModel.fromMjcfString(String mjcfXml, Path assetDirectory, String rootBodyName)`**: The same from text. `assetDirectory` may be `null` if there are no meshes.
 
+## From the mechanism builder
+
+`ArticulatedMechanismMjcfBuilder` writes the MJCF for a box chassis with an elevator, a turret or an arm. Call `buildRobotModel()` to use it in a world:
+
+```java
+RobotModel model =
+    ArticulatedMechanismMjcfBuilder.create()
+        .withChassis(52.0, 0.60, 0.0508)
+        .withTurret(2.8, -2.0, 2.5, 0.025)
+        .buildRobotModel();
+```
+
+The origin of the chassis is `0.25 m` above the carpet, and the model already has that height. Wheels from `withEllipticSwerveModules(...)` touch nothing, because YAPS adds its own. Give `RobotSimConfig` the same track width and wheel radius as `withChassis(...)`.
+
 ## Options
 
 * **`withOriginHeightMeters(double)`**: Height of the origin of the root body above the carpet. Default `0.0`, as in AdvantageScope models.

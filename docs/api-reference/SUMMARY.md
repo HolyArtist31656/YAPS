@@ -5,6 +5,7 @@
 ## Robot and world
 
 * [RobotSimConfig](robot-sim-config.md)
+* [SwerveRobotSimConfig](swerve-robot-sim-config.md)
 * [SimWorldConfig](sim-world-config.md)
 * [SimWorld](sim-world.md)
 * [SimRobot](sim-robot.md)
@@ -16,6 +17,7 @@
 
 * [SwerveDriveSim](swerve-drive-sim.md)
 * [MotorSimAdapter](motor-sim-adapter.md)
+* [SparkSimHooks and SparkSimConfig](spark-sim-hooks.md)
 * [SimWorldTelemetry and SimWorldTelemetryConfig](sim-world-telemetry.md)
 
 ## Fields

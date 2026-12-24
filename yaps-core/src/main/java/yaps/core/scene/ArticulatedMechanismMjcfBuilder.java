@@ -12,6 +12,10 @@ import java.util.Locale;
  */
 public final class ArticulatedMechanismMjcfBuilder {
 
+  private static final String CHASSIS_BODY_NAME = "robot_chassis";
+  private static final double ORIGIN_HEIGHT_METERS = 0.25;
+  private static final double SWERVE_WHEEL_DROP_METERS = 0.12;
+
   private double chassisMassKg = 52.0;
   private double trackWidthMeters = 0.60;
   private double wheelRadiusMeters = 0.0508;
@@ -155,8 +159,47 @@ public final class ArticulatedMechanismMjcfBuilder {
    * @return valid MuJoCo 4.1.0 MJCF XML string
    */
   public String buildMjcf() {
+    return ellipticSwerveModules
+        ? writeMjcf(wheelRadiusMeters + SWERVE_WHEEL_DROP_METERS, -SWERVE_WHEEL_DROP_METERS, "")
+        : writeMjcf(ORIGIN_HEIGHT_METERS, 0.0, "");
+  }
+
+  /**
+   * Builds the same robot for {@code RobotSimConfig.withRobotModel(...)}.
+   *
+   * <p>Use this instead of passing {@link #buildMjcf()} to {@link RobotModel#fromMjcfString}. The
+   * origin of the chassis is 0.25 m above the carpet, with and without swerve modules, and the
+   * model says so. With the default height of 0 m, the chassis would start inside the carpet.
+   *
+   * <p>The simulation world adds its own wheels and computes their grip. The wheels from {@link
+   * #withEllipticSwerveModules} therefore keep their mass and stand on the carpet, but touch
+   * nothing, and their friction has no effect.
+   *
+   * <p>The world does not read the track width and the wheel radius of {@link #withChassis}. Give
+   * {@code RobotSimConfig} the same values.
+   *
+   * @return robot model with the root body {@code "robot_chassis"}
+   */
+  public RobotModel buildRobotModel() {
+    String mjcf =
+        writeMjcf(
+            ORIGIN_HEIGHT_METERS,
+            wheelRadiusMeters - ORIGIN_HEIGHT_METERS,
+            " contype=\"0\" conaffinity=\"0\"");
+    return RobotModel.fromMjcfString(mjcf, null, CHASSIS_BODY_NAME)
+        .withOriginHeightMeters(ORIGIN_HEIGHT_METERS);
+  }
+
+  /**
+   * Writes the MJCF document.
+   *
+   * @param chassisZ height of the chassis origin above the carpet in meters
+   * @param wheelZ height of the wheel centers above the chassis origin in meters
+   * @param wheelAttributes more attributes for the wheels, with a leading space, or nothing
+   */
+  private String writeMjcf(
+      final double chassisZ, final double wheelZ, final String wheelAttributes) {
     double halfTrack = 0.5 * trackWidthMeters;
-    double chassisZ = ellipticSwerveModules ? (wheelRadiusMeters + 0.12) : 0.25;
     StringBuilder xml = new StringBuilder(2048);
     xml.append("<mujoco model=\"yaps_articulated_robot\">");
     // Joint ranges below are in radians. MJCF reads them as degrees unless told otherwise.
@@ -178,13 +221,13 @@ public final class ArticulatedMechanismMjcfBuilder {
     xml.append(
         String.format(
             Locale.ROOT,
-            "<body name=\"robot_chassis\" pos=\"2.0 4.0 %.4f\"><freejoint/>"
+            "<body name=\"%s\" pos=\"2.0 4.0 %.4f\"><freejoint/>"
                 + "<geom name=\"chassis_frame\" type=\"box\" size=\"0.35 0.35 0.10\" mass=\"%.2f\""
                 + " friction=\"0.02 0.001 0.0001\"/>",
+            CHASSIS_BODY_NAME,
             chassisZ,
             chassisMassKg));
     if (ellipticSwerveModules) {
-      double wz = -0.12;
       double[][] corners = {
         {halfTrack, halfTrack},
         {halfTrack, -halfTrack},
@@ -197,13 +240,14 @@ public final class ArticulatedMechanismMjcfBuilder {
             String.format(
                 Locale.ROOT,
                 "<geom name=\"%s\" type=\"sphere\" pos=\"%.4f %.4f %.4f\" size=\"%.4f\""
-                    + " mass=\"0.45\" condim=\"4\" friction=\"%.2f 0.01 0.0005\" priority=\"1\"/>",
+                    + " mass=\"0.45\" condim=\"4\" friction=\"%.2f 0.01 0.0005\" priority=\"1\"%s/>",
                 names[i],
                 corners[i][0],
                 corners[i][1],
-                wz,
+                wheelZ,
                 wheelRadiusMeters,
-                carpetFriction));
+                carpetFriction,
+                wheelAttributes));
       }
     }
     if (hasElevator) {
