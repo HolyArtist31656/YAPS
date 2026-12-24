@@ -17,7 +17,7 @@ You can do this on the weekend of kickoff. Measure the field from the drawings, 
 
 Write down the length and width, and a box for each solid part. A box needs its center, half its length, half its width, and its height.
 
-Measure in meters from the corner at the right end of the blue alliance wall, seen from the drivers. X points to the red alliance, and Y points to the left.
+Measure in meters from the corner at the right end of the blue alliance wall, seen from the drivers. X points to the red alliance, and Y points to the left. This is not the origin that WPILib 2027 and `getSimPose()` use. Field packs always measure from the corner, and YAPS converts.
 
 Keep the places free where the robots start. They stand `2 m` from each alliance wall, in the middle of the field and `1.8 m` to the left and right of it.
 

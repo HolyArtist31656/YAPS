@@ -14,7 +14,7 @@ All robots can drive with chassis speeds. Only robot `0` has motors and mechanis
 ## All robots
 
 * **`getIndex()`**: Number of the robot. `0` is yours.
-* **`getSimPose()`** and **`getSimPose3d()`**: True pose from the blue origin.
+* **`getSimPose()`** and **`getSimPose3d()`**: True pose, from the origin of [`withFieldOrigin(...)`](field-origin.md).
 * **`setFieldRelativeChassisSpeeds(ChassisVelocities)`**: Asks for a speed. It holds until the next one.
 
 ## Motors of robot 0
@@ -43,7 +43,7 @@ Both lists are empty for the built-in robot.
 
 ```java
 SimRobot opponent = world.getRobot(1);
-opponent.setFieldRelativeChassisSpeeds(new ChassisVelocities(-2.0, 0.0, 0.0));
+opponent.setFieldRelativeChassisSpeeds(new ChassisVelocities(2.0, 0.0, 0.0));
 world.simIterate();
 Pose2d opponentPose = opponent.getSimPose();
 ```

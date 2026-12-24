@@ -55,7 +55,7 @@ A [custom robot](robot-model.md) works with game pieces and `withObstacles(...)`
 ## Telemetry
 
 * **`withTelemetry(String tableName, TelemetryVerbosity)`**: Publishes to NetworkTables. Default: off. See [the topics](sim-world-telemetry.md#topics).
-* **`withFieldOrigin(FieldOrigin)`**: Origin of the published poses: `BLUE`, `CENTER_RED` or `CENTER`. Default `BLUE`. See [`FieldOrigin`](field-origin.md).
+* **`withFieldOrigin(FieldOrigin)`**: Origin of the published poses, and of all poses and velocities that you exchange with the world: `CENTER_RED`, `BLUE` or `CENTER`. Default `CENTER_RED`, as in WPILib 2027. See [`FieldOrigin`](field-origin.md).
 * **`withGamePiecePeriod(Time)`**: Shortest time between two updates of the game piece poses. Default `20 ms`.
 * **`withTelemetrySink(SimWorldTelemetrySink)`**: Sends each update to your own code too. Live tuning needs it, with a [`SimWorldTelemetry`](sim-world-telemetry.md#example).
 

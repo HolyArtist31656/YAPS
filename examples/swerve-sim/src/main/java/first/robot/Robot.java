@@ -45,14 +45,21 @@ public final class Robot implements AutoCloseable {
   private static final Distance WHEEL_RADIUS = Inches.of(2.0);
   private static final double GEARING = 6.75;
 
-  /** Over one Bump, behind the Hub, back over the other Bump, and home. */
+  /**
+   * Over one Bump, behind the Hub, back over the other Bump, and home.
+   *
+   * <p>WPILib 2027 measures from the center of the field. X points to the blue wall.
+   */
   private static final List<Translation2d> LAP =
       List.of(
-          new Translation2d(2.4, 5.69),
-          new Translation2d(6.5, 5.69),
-          new Translation2d(6.5, 2.38),
-          new Translation2d(2.4, 2.38),
-          new Translation2d(2.0, 4.035));
+          new Translation2d(5.87, -1.655),
+          new Translation2d(1.77, -1.655),
+          new Translation2d(1.77, 1.655),
+          new Translation2d(5.87, 1.655),
+          new Translation2d(6.27, 0.0));
+
+  /** The robot always faces the red wall. */
+  private static final Rotation2d HEADING = Rotation2d.k180deg;
 
   private static final double MAX_SPEED = 3.0;
   private static final double SPEED_PER_METER = 3.0;
@@ -60,7 +67,7 @@ public final class Robot implements AutoCloseable {
   private static final double CLOSE_ENOUGH_METERS = 0.15;
 
   /** Leaves the shooter upwards and toward the Hub, in meters per second. */
-  private static final Translation3d SHOT = new Translation3d(2.8, 0.0, 6.0);
+  private static final Translation3d SHOT = new Translation3d(-2.8, 0.0, 6.0);
 
   private static final double SHOOTER_HEIGHT_METERS = 0.7;
 
@@ -160,7 +167,7 @@ public final class Robot implements AutoCloseable {
         new ChassisVelocities(
             toTarget.getX() * scale,
             toTarget.getY() * scale,
-            -TURN_PER_RADIAN * pose.getRotation().getRadians()));
+            -TURN_PER_RADIAN * pose.getRotation().minus(HEADING).getRadians()));
   }
 
   private void drive(final ChassisVelocities fieldRelative) {

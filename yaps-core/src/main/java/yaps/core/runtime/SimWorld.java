@@ -56,7 +56,9 @@ import yaps.spi.SeasonFieldManifest;
  * warning and runs without collisions. {@link SimWorldConfig#withNativeRequired} turns that into an
  * exception.
  *
- * <p>Poses are from the blue origin unless a method takes a {@link FieldOrigin}. Create and use a
+ * <p>Poses, velocities and spins on the field use the origin of {@link
+ * SimWorldConfig#withFieldOrigin} unless a method takes a {@link FieldOrigin}. By default, this is
+ * the origin of WPILib 2027: the center of the field, with X toward the blue wall. Create and use a
  * world on one thread.
  */
 @SuppressWarnings("deprecation") // YapsWorld is the engine behind this class.
@@ -80,6 +82,7 @@ public final class SimWorld implements AutoCloseable {
   private static final double MAX_CARPET_FRICTION_SCALE = 2.0;
 
   private final YapsWorld engine;
+  private final FieldFrame frame;
   private final boolean determinismLocked;
   private final double initialBrownoutVolts;
   private final List<SimRobot> robots;
@@ -111,13 +114,16 @@ public final class SimWorld implements AutoCloseable {
     requireSinkThatKeepsTheLock(config);
     this.determinismLocked = config.isDeterminismLocked();
     WorldSetup setup = config.toWorldSetup();
+    this.frame = setup.fieldFrame(config.getFieldOrigin());
     this.engine = openEngine(config, setup, nativeLibrary);
     this.initialBrownoutVolts = engine.brownoutVoltageVolts();
     try {
       this.robots =
-          IntStream.range(0, engine.robotCount()).mapToObj(i -> new SimRobot(engine, i)).toList();
-      this.gamePieces = new SimGamePieces(engine, setup.funnels());
-      this.fieldParts = new SimFieldParts(engine);
+          IntStream.range(0, engine.robotCount())
+              .mapToObj(i -> new SimRobot(engine, frame, i))
+              .toList();
+      this.gamePieces = new SimGamePieces(engine, frame, setup.funnels());
+      this.fieldParts = new SimFieldParts(engine, frame);
       openNamedTelemetry(config).ifPresent(telemetrySinks::add);
       config.getTelemetrySink().ifPresent(telemetrySinks::add);
     } catch (RuntimeException | Error ex) {
@@ -269,6 +275,9 @@ public final class SimWorld implements AutoCloseable {
   /**
    * Returns battery, motor, IMU and contact values in one immutable object.
    *
+   * <p>Its poses and projectiles do not follow {@link SimWorldConfig#withFieldOrigin}. Each says
+   * which origin it uses.
+   *
    * @return current state
    */
   public YapsWorldSnapshot getSnapshot() {
@@ -278,7 +287,7 @@ public final class SimWorld implements AutoCloseable {
   /**
    * Returns where your robot really is, seen from above. Compare it with your odometry.
    *
-   * @return pose of robot 0 from the blue origin
+   * @return pose of robot 0 from the origin of {@link SimWorldConfig#withFieldOrigin}
    */
   public Pose2d getSimPose() {
     return getRobot(0).getSimPose();
@@ -287,8 +296,8 @@ public final class SimWorld implements AutoCloseable {
   /**
    * Returns where your robot really is, with tilt and height.
    *
-   * @return pose of robot 0 from the blue origin; {@code z} is 0 when the wheels stand on the
-   *     carpet
+   * @return pose of robot 0 from the origin of {@link SimWorldConfig#withFieldOrigin}; {@code z} is
+   *     0 when the wheels stand on the carpet
    */
   public Pose3d getSimPose3d() {
     return getRobot(0).getSimPose3d();
@@ -298,7 +307,8 @@ public final class SimWorld implements AutoCloseable {
    * Drives your robot at a velocity, as far as its grip and its motors allow. It holds until the
    * next drive call.
    *
-   * @param fieldRelativeChassisSpeeds velocity along the axes of the field, from the blue origin
+   * @param fieldRelativeChassisSpeeds velocity along the axes of the field, which point as {@link
+   *     SimWorldConfig#withFieldOrigin} says
    */
   public void setFieldRelativeChassisSpeeds(final ChassisVelocities fieldRelativeChassisSpeeds) {
     getRobot(0).setFieldRelativeChassisSpeeds(fieldRelativeChassisSpeeds);
@@ -308,25 +318,29 @@ public final class SimWorld implements AutoCloseable {
    * Moves your robot and keeps its velocity and its height. The robot is set level. Call {@link
    * #stop()} as well to put it down at rest.
    *
-   * @param pose new pose from the blue origin
+   * @param pose new pose from the origin of {@link SimWorldConfig#withFieldOrigin}
    */
   public void setSimPose(final Pose2d pose) {
-    engine.setRobotPose(pose.getX(), pose.getY(), pose.getRotation().getRadians());
+    engine.setRobotPose(
+        frame.toBlueX(pose.getX()),
+        frame.toBlueY(pose.getY()),
+        frame.toBlueYaw(pose.getRotation().getRadians()));
   }
 
   /**
    * Moves your robot. The robot is set level, so only the yaw of the rotation is used.
    *
-   * @param pose new pose from the blue origin, with {@code z} 0 for wheels on the carpet
+   * @param pose new pose from the origin of {@link SimWorldConfig#withFieldOrigin}, with {@code z}
+   *     0 for wheels on the carpet
    * @param resetVelocity {@code true} to put the robot down at rest, {@code false} to keep its
    *     velocity
    */
   public void setSimPose(final Pose3d pose, final boolean resetVelocity) {
     engine.setRobotPose(
-        pose.getX(),
-        pose.getY(),
+        frame.toBlueX(pose.getX()),
+        frame.toBlueY(pose.getY()),
         pose.getZ() + engine.robotOriginHeightMeters(),
-        pose.getRotation().getZ(),
+        frame.toBlueYaw(pose.getRotation().getZ()),
         resetVelocity);
   }
 
@@ -391,11 +405,12 @@ public final class SimWorld implements AutoCloseable {
    * <p>Use {@link SimGamePieces#launch} for a real game piece. This one also works in a headless
    * world, and it does not use up a game piece.
    *
-   * @param initialState position, velocity and spin at launch, from the blue origin
+   * @param initialState position, velocity and spin at launch, from the origin and along the axes
+   *     of {@link SimWorldConfig#withFieldOrigin}
    */
   public void launchProjectile(
       final ProjectileAerodynamicsModel.ProjectileFlightState initialState) {
-    engine.launchProjectile(initialState);
+    engine.launchProjectile(frame.toBlue(initialState));
   }
 
   /**

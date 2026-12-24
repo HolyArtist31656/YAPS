@@ -21,11 +21,11 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 * The example [`swerve-sim`](https://github.com/HolyArtist31656/YAPS/tree/main/examples/swerve-sim) replaces four code templates. CI compiles it and drives a lap with it.
 * Four new diagrams as SVG. The older PNG plots are no longer used and were removed.
 * The docs check also finds broken links and images, tutorials that are too long, and unsafe SVG files.
-* **Corrected**: `FieldOrigin.CENTER` does not match the Center/Red origin of AdvantageScope. X and Y point the other way. Use the default `FieldOrigin.BLUE` with **Blue Wall**, or the new `FieldOrigin.CENTER_RED` with **Center/Red**. See [Field origins](../documentation/understanding/sensors-and-advantagescope.md#field-origins).
+* **Corrected**: `FieldOrigin.CENTER` does not match the Center/Red origin of AdvantageScope. X and Y point the other way. Use the new default `FieldOrigin.CENTER_RED` with **Center/Red**, or `FieldOrigin.BLUE` with **Blue Wall**. See [Field origins](../documentation/understanding/sensors-and-advantagescope.md#field-origins).
 
 ### Added
 
-* `FieldOrigin.CENTER_RED`, the field frame of WPILib 2027 and of **Center/Red** in AdvantageScope. The topics end in `CenterRed`. The default stays `FieldOrigin.BLUE`. See [`FieldOrigin`](../api-reference/field-origin.md).
+* `FieldOrigin.CENTER_RED`, the field frame of WPILib 2027 and of **Center/Red** in AdvantageScope. The topics end in `CenterRed`. It is the default. See [`FieldOrigin`](../api-reference/field-origin.md).
 * A new API in the style of YAMS: `RobotSimConfig`, `SimWorldConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`. It takes and returns WPILib units and geometry. See the [API Reference](../api-reference/README.md).
 * The package `yaps.wpilib` with `SimWorldTelemetry`, `SwerveDriveSim` and `MotorSimAdapter`.
 * `SimWorldConfig.withSeasonField(...)` selects a season field pack by name, or takes your own `SeasonFieldProvider`. See [How do I add a new season field?](../documentation/how-to/kickoff-field-pack.md)
@@ -55,6 +55,11 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 
 ### Changed
 
+* YAPS uses WPILib `2027.1-1.0-beta`.
+* **Field poses start at the center of the field, with X toward the blue wall**, as in WPILib `2027.1-1.0-beta`. This applies to all poses, field-relative velocities and spins of `SimWorld`, `SimRobot`, `SimGamePieces` and `SimFieldParts`. Before, they started at the blue corner, with X toward the red wall. The simulated physics is the same. Call `SimWorldConfig.withFieldOrigin(FieldOrigin.BLUE)` to keep the old numbers. See [how to convert](../api-reference/field-origin.md#convert-from-the-blue-corner).
+* `SimWorldConfig.withFieldOrigin(...)` now also applies to the methods of `SimWorld`, not only to telemetry.
+* The pose topics end in `CenterRed` by default. They ended in `BlueOrigin` before, so drag them into your AdvantageScope layout again and set **Coordinate System** to **Center/Red**.
+* Obstacles, `ArenaFieldConfig`, field packs, `getSnapshot()` and the deprecated `YapsWorld` classes still use the blue corner.
 * `FieldOrigin.CENTER` is now in the middle between the bending walls of `withField(...)`. Before, the 2026 walls on the wider default field gave poses that were `0.07 m` off in Y. Worlds with `withSeasonField("rebuilt")` are the same as before.
 * `YAPS.json` looks for downloads at `https://cdn.yassrobotics.com/`, like the other YASS libraries.
 * The swerve tutorial uses `CommandGamepad`. WPILib `2027.1-1.0-beta` no longer has `CommandNiDsXboxController`.
@@ -77,7 +82,7 @@ These classes keep working and give the same results. There is no date for remov
 
 * `flexingFieldPanelPosesBlueOrigin()` and the flex readings are right for a field without bending walls.
 * `WpilibSwerveSimBridge` sends rotor position, rotor velocity, bus voltage and simulation time to all four adapters. Before, encoders stayed at zero unless you also registered the adapters. It throws an exception if they are registered in a different module order.
-* `YAPS.json` uses the WPILib 2027 key `wpilibYear` with the value `2027_alpha7`. It used `frcYear` before.
+* `YAPS.json` uses the WPILib 2027 key `wpilibVersion` with the value `2027.1-1`. It used `frcYear` before.
 * The Phoenix 6 and REVLib tutorial code registers its motor adapters, so simulated encoders move. The REVLib code also calls `iterate(...)`, without which the applied output stays at zero.
 * The REV examples set the 3 in wheel radius of `ANDYMARK_HIGRIP`. They simulated a 2 in radius before.
 

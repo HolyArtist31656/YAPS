@@ -63,8 +63,10 @@ public class Drive implements Mechanism {
           while (true) {
             target =
                 new ChassisVelocities(
-                    -4.0 * controller.getLeftY(),
-                    -4.0 * controller.getLeftX(),
+                    // For a driver at the blue wall, which is toward +X.
+                    // On the red alliance, put a minus in front of both.
+                    4.0 * controller.getLeftY(),
+                    4.0 * controller.getLeftX(),
                     -6.0 * controller.getRightX());
             coroutine.yield();
           }
@@ -122,8 +124,10 @@ public class Drive extends SubsystemBase {
         () ->
             target =
                 new ChassisVelocities(
-                    -4.0 * controller.getLeftY(),
-                    -4.0 * controller.getLeftX(),
+                    // For a driver at the blue wall, which is toward +X.
+                    // On the red alliance, put a minus in front of both.
+                    4.0 * controller.getLeftY(),
+                    4.0 * controller.getLeftX(),
                     -6.0 * controller.getRightX()));
   }
 

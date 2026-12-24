@@ -69,18 +69,18 @@ Create the world in `simulationInit()`. WPILib calls that method only on your co
 A robot program repeats the same work every 20 ms. Your simulation does too:
 
 ```java
-world.setFieldRelativeChassisSpeeds(new ChassisVelocities(1.0, 0.0, 0.0));
+world.setFieldRelativeChassisSpeeds(new ChassisVelocities(-1.0, 0.0, 0.0));
 world.simIterate();
 world.updateTelemetry();
 ```
 
 <figure><img src="../.gitbook/assets/yaps-20ms-loop.svg" alt="A loop with three boxes. One, robot code sends chassis speeds or motor voltages. Two, simIterate runs motors, battery and tires at 1000 Hz and MuJoCo contact at 1000 Hz, or 500 Hz with game pieces and the built-in chassis. Three, results: poses, encoders and updateTelemetry. An arrow leads back to robot code for the next tick."><figcaption><p>One tick. YAPS divides your 20 ms into many small physics steps.</p></figcaption></figure>
 
-* **`setFieldRelativeChassisSpeeds(...)`**: Asks for a speed. X points away from the blue wall, and Y points to the left. The robot only gets as fast as its motors, tires and battery allow.
+* **`setFieldRelativeChassisSpeeds(...)`**: Asks for a speed. X points to the blue wall, as in WPILib 2027, so `-1.0` drives away from it. The robot only gets as fast as its motors, tires and battery allow.
 * **`simIterate()`**: Moves the world forward by 20 ms. Call it once per loop.
 * **`updateTelemetry()`**: Sends the result to AdvantageScope.
 
-**Check it:** After one second, `world.getSimPose().getX()` has grown by a little less than `1.0`. The robot needs time to speed up, as a real one does.
+**Check it:** After one second, `world.getSimPose().getX()` has dropped by a little less than `1.0`. The robot needs time to speed up, as a real one does.
 
 **If it does not work:**
 

@@ -26,6 +26,7 @@ import yaps.core.electrical.BrushlessMotorPreset;
 import yaps.core.electrical.LeadAcidBatteryPreset;
 import yaps.core.electrical.MotorThermalPreset;
 import yaps.core.exceptions.RobotSimConfigurationException;
+import yaps.core.field.FieldOrigin;
 import yaps.core.gamepiece.GamePieceVariationSpec;
 import yaps.core.runtime.SimWorld;
 import yaps.core.runtime.SimWorldConfig;
@@ -71,8 +72,10 @@ final class RobotSimConfigParityTest {
     return stream;
   }
 
+  /** Uses the blue origin, as the engine that it is compared with. */
   private static SimWorld headless(final RobotSimConfig config) {
-    return new SimWorld(new SimWorldConfig(config).withHeadless(true));
+    return new SimWorld(
+        new SimWorldConfig(config).withHeadless(true).withFieldOrigin(FieldOrigin.BLUE));
   }
 
   private static List<YapsWorldSnapshot> run(final RobotSimConfig config) {

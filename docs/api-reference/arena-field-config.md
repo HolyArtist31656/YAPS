@@ -11,7 +11,7 @@ The parts of a field that bend, score or can be driven on. Solid boxes are [`Fie
 
 **Used by:** [`SimWorldConfig.withField(...)`](sim-world-config.md#field) and [`ArenaFieldProvider`](season-field-provider.md#arenafieldprovider)
 
-All positions are in meters from the blue origin. A wrong value throws an `IllegalArgumentException` that names it.
+All positions are in meters from the blue origin, whatever `withFieldOrigin(...)` says. A wrong value throws an `IllegalArgumentException` that names it.
 
 ## RebuiltField
 

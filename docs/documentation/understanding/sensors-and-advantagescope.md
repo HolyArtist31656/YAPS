@@ -11,12 +11,12 @@ A pose is only useful if you know where zero is, and which way X points. This pa
 
 ## Field origins
 
-YAPS calculates everything from the blue corner. For telemetry, choose an origin with `withFieldOrigin(...)`. These two match a setting of AdvantageScope:
+YAPS calculates everything from the blue corner, and field packs are measured from there. Your robot code and the topics use the origin of `withFieldOrigin(...)`, and YAPS converts between the two. These two match a setting of AdvantageScope:
 
 <figure><img src="../.gitbook/assets/yaps-field-origins.svg" alt="Top view of the field with the blue wall on the left and the red wall on the right. FieldOrigin.BLUE is the lower left corner, with plus X to the right toward the red wall and plus Y up. FieldOrigin.CENTER_RED is the middle of the carpet, with plus X to the left toward the blue wall and plus Y down. A robot at 12.3, 6.0 from BLUE is at minus 4.0, minus 2.0 from CENTER_RED."><figcaption><p>The zero point moves, and X and Y point the other way.</p></figcaption></figure>
 
-* **`FieldOrigin.BLUE`**: The corner at the right end of the blue wall, seen from the drivers. X points to the red wall. This is the default. Topics end in `BlueOrigin`.
-* **`FieldOrigin.CENTER_RED`**: The middle of the carpet. X points to the blue wall. WPILib 2027 uses this origin. Topics end in `CenterRed`.
+* **`FieldOrigin.BLUE`**: The corner at the right end of the blue wall, seen from the drivers. X points to the red wall. WPILib used this origin up to 2026. Topics end in `BlueOrigin`.
+* **`FieldOrigin.CENTER_RED`**: The middle of the carpet. X points to the blue wall. WPILib 2027 uses this origin, and it is the default. Topics end in `CenterRed`.
 
 There is also a third one, which matches no setting of AdvantageScope:
 
@@ -26,12 +26,12 @@ Z always points up. If you look along X, Y points to your left. This order is al
 
 ## Match the setting in AdvantageScope
 
-AdvantageScope 27 picks an origin for each field. For the 2026 field REBUILT, this is the blue wall, and it matches the default of YAPS. From the 2027 season on, it is Center/Red.
+AdvantageScope 27 picks an origin for each field. For the 2026 field REBUILT, this is the blue wall, so you have to change it to match the default of YAPS. From the 2027 season on, it is Center/Red.
 
 If a robot appears in the wrong place, open the settings of AdvantageScope and set **Coordinate System**:
 
 * **Blue Wall** for `FieldOrigin.BLUE`.
-* **Center/Red** for `FieldOrigin.CENTER_RED`. On the 2026 field, you always have to choose it yourself.
+* **Center/Red** for `FieldOrigin.CENTER_RED`. This is the default of YAPS. On the 2026 field, you always have to choose it yourself.
 
 Do not use `FieldOrigin.CENTER` with Center/Red. A robot would appear turned by 180 degrees around the middle of the field.
 

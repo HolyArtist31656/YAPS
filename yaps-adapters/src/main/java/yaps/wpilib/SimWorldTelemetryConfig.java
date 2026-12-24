@@ -25,7 +25,7 @@ public final class SimWorldTelemetryConfig {
 
   private String tableName = "YAPS";
   private TelemetryVerbosity verbosity = TelemetryVerbosity.MID;
-  private FieldOrigin fieldOrigin = FieldOrigin.BLUE;
+  private FieldOrigin fieldOrigin = FieldOrigin.CENTER_RED;
   private Time gamePiecePeriod = Milliseconds.of(20.0);
   private boolean liveTuning;
   private @Nullable NetworkTableInstance networkTableInstance;
@@ -66,8 +66,11 @@ public final class SimWorldTelemetryConfig {
    * publishes {@code RobotPoseCenterRed}, and {@link FieldOrigin#CENTER} publishes {@code
    * RobotPose}.
    *
+   * <p>This does not follow {@code SimWorldConfig.withFieldOrigin(...)}. Set both to the same
+   * origin if you change one, or the topics and {@code SimWorld.getSimPose()} disagree.
+   *
    * @param origin origin that matches your AdvantageScope field; the default is {@link
-   *     FieldOrigin#BLUE}
+   *     FieldOrigin#CENTER_RED}
    * @return this config
    */
   public SimWorldTelemetryConfig withFieldOrigin(final FieldOrigin origin) {

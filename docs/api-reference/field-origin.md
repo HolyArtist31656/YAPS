@@ -5,7 +5,7 @@ icon: crosshairs
 
 # FieldOrigin
 
-The frame of a pose on the field.
+The frame in which your robot code and YAPS exchange poses, velocities and spins.
 
 **Package:** `yaps.core.field`
 
@@ -13,11 +13,37 @@ The frame of a pose on the field.
 
 ## Values
 
-* **`BLUE`**: The right-hand corner of the blue wall. X points to the red wall. The default for telemetry.
-* **`CENTER_RED`**: The middle of the field. X points to the blue wall. WPILib 2027 uses it.
+* **`BLUE`**: The right-hand corner of the blue wall. X points to the red wall. WPILib used it up to 2026.
+* **`CENTER_RED`**: The middle of the field. X points to the blue wall. WPILib 2027 uses it. **The default.**
 * **`CENTER`**: The middle of the field. X points to the red wall. It is not turned, so it does not match **Center/Red** in AdvantageScope.
 
 Z always points up. [Field origins](../documentation/understanding/sensors-and-advantagescope.md#field-origins) shows them in a picture.
+
+## What it changes
+
+[`SimWorldConfig.withFieldOrigin(...)`](sim-world-config.md#telemetry) sets the origin for everything your code exchanges with a world:
+
+* Poses from `getSimPose()` and `getSimPose3d()`, and poses you give to `setSimPose(...)`.
+* Velocities for `setFieldRelativeChassisSpeeds(...)`.
+* Positions, velocities and spins for `launch(...)`, `place(...)` and `launchProjectile(...)`.
+* Topics from `withTelemetry(...)`.
+
+These stay the same:
+
+* **Methods that take a `FieldOrigin`**: They use that one.
+* **The field itself**: Obstacles, [`ArenaFieldConfig`](arena-field-config.md) and field packs are always measured from the blue corner.
+* **Everything relative to the robot**: Module angles, the IMU and `getComponentPoses()`.
+* **`getSnapshot()`**: `robotPoseBlueOrigin()` and `activeProjectiles()` are always from the blue corner.
+
+## Convert from the blue corner
+
+For a field of length `L` and width `W`, `CENTER_RED` turns everything by 180 degrees around the middle. The same formulas convert in both directions:
+
+* **Position**: `x' = L/2 - x` and `y' = W/2 - y`. The height stays.
+* **Heading**: Add 180 degrees.
+* **Field-relative velocity and spin**: Change the sign of X and Y. Z and `omega` stay.
+
+If your code still measures from the blue corner, choose `BLUE` in the config instead.
 
 ## Setting in AdvantageScope
 
@@ -40,6 +66,6 @@ The middle is half of the field size, so the field matters:
 SimWorldConfig worldConfig =
     new SimWorldConfig(robotConfig)
         .withSeasonField(RebuiltField.FIELD_ID)
-        .withFieldOrigin(FieldOrigin.CENTER_RED)
+        .withFieldOrigin(FieldOrigin.BLUE) // Only for code that measures from the blue corner.
         .withTelemetry("YAPS", TelemetryVerbosity.MID);
 ```

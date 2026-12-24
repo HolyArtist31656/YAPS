@@ -112,7 +112,7 @@ public class Robot extends TimedRobot {
   /** WPILib calls this every 20 ms, and only in simulation. */
   @Override
   public void simulationPeriodic() {
-    // Two seconds to the left, two seconds to the right.
+    // Two seconds to one side, two seconds to the other.
     double seconds = world.getSimulationTime().in(Seconds);
     double speed = seconds % 4.0 < 2.0 ? 1.5 : -1.5;
 
@@ -157,14 +157,15 @@ Run **WPILib: Simulate Robot Code** and select the simulation GUI. Then open Adv
 
 1. Choose **File**, **Connect to Simulator**.
 2. Open a **3D Field** tab with **+**, and select the 2026 field at the bottom.
-3. In the list on the left, open `YAPS`. Drag `RobotPoseBlueOrigin` onto the field and choose **Robot**.
+3. In the list on the left, open `YAPS`. Drag `RobotPoseCenterRed` onto the field and choose **Robot**.
+4. Open the settings of AdvantageScope and set **Coordinate System** to **Center/Red**. This is the origin of WPILib 2027.
 
 **Check it:** The robot slides from side to side in front of the blue wall. It moves while it is disabled, because this test code does not ask whether it is enabled.
 
 **If it does not work:**
 
 * **There is no `YAPS` in the list**: Check that `updateTelemetry()` runs, and that AdvantageScope says it is connected.
-* **The robot is on the wrong half of the field**: Open the settings of AdvantageScope and set **Coordinate System** to **Blue Wall**.
+* **The robot is on the wrong half of the field**: Open the settings of AdvantageScope and check that **Coordinate System** is **Center/Red**.
 {% endstep %}
 
 {% step %}
@@ -173,10 +174,10 @@ Run **WPILib: Simulate Robot Code** and select the simulation GUI. Then open Adv
 Now test the physics. Replace the line with `setFieldRelativeChassisSpeeds` and start the simulation again:
 
 ```java
-world.setFieldRelativeChassisSpeeds(new ChassisVelocities(3.0, 0.0, 0.0));
+world.setFieldRelativeChassisSpeeds(new ChassisVelocities(-3.0, 0.0, 0.0));
 ```
 
-This asks for 3 m/s forward, forever. The blue Hub stands in the way.
+This asks for 3 m/s toward the red wall, forever. X points to the blue wall, so the value is negative. The blue Hub stands in the way.
 
 **Check it:** The robot hits the Hub and stops. Plot `BatteryVoltageVolts` in a **Line Graph** tab: it drops below 12 V and keeps falling, because the motors keep pushing. A real robot has the same problem in a pushing match.
 

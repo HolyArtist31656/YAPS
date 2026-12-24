@@ -65,7 +65,7 @@ public final class SimWorldConfig {
   private @Nullable String telemetryName;
   private @Nullable TelemetryVerbosity telemetryVerbosity;
   private @Nullable SimWorldTelemetrySink telemetrySink;
-  private FieldOrigin fieldOrigin = FieldOrigin.BLUE;
+  private FieldOrigin fieldOrigin = FieldOrigin.CENTER_RED;
   private Time gamePiecePeriod = Milliseconds.of(20.0);
 
   /**
@@ -223,7 +223,7 @@ public final class SimWorldConfig {
   /**
    * Sets bending walls, ramps, scoring funnels and nets. They replace those of the season field.
    *
-   * @param fieldConfig field structures
+   * @param fieldConfig field structures, always measured from the blue origin
    * @return this config
    */
   public SimWorldConfig withField(final ArenaFieldConfig fieldConfig) {
@@ -264,7 +264,8 @@ public final class SimWorldConfig {
    * Adds solid boxes to the field, in addition to those of the season field. A second call replaces
    * the boxes of the first one.
    *
-   * @param boxes boxes that robots and game pieces collide with
+   * @param boxes boxes that robots and game pieces collide with, always measured from the blue
+   *     origin
    * @return this config
    */
   public SimWorldConfig withObstacles(final FieldObstacle... boxes) {
@@ -327,11 +328,17 @@ public final class SimWorldConfig {
   }
 
   /**
-   * Selects the origin of the poses that {@link #withTelemetry} publishes. It does not change what
-   * the methods of {@link SimWorld} return.
+   * Selects the origin of all poses, velocities and spins that {@link SimWorld}, {@link SimRobot},
+   * {@link SimGamePieces} and {@link SimFieldParts} take and return, and of the poses that {@link
+   * #withTelemetry} publishes. A method that takes a {@link FieldOrigin} uses that one instead.
    *
-   * @param origin origin that matches your AdvantageScope field; the default is {@link
-   *     FieldOrigin#BLUE}
+   * <p>The field itself is always described from the blue origin: {@link #withObstacles}, {@link
+   * #withField} and field packs do not change with this setting. A sink from {@link
+   * #withTelemetrySink} has its own.
+   *
+   * @param origin origin that your robot code uses; the default is {@link FieldOrigin#CENTER_RED},
+   *     as in WPILib 2027. Use {@link FieldOrigin#BLUE} for code that still measures from the blue
+   *     corner
    * @return this config
    */
   public SimWorldConfig withFieldOrigin(final FieldOrigin origin) {
@@ -514,7 +521,7 @@ public final class SimWorldConfig {
   }
 
   /**
-   * Returns the origin of published poses.
+   * Returns the origin that the world uses for robot code and for {@link #withTelemetry}.
    *
    * @return field origin
    */

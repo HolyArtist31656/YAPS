@@ -13,7 +13,10 @@ package yaps.core.field;
  * #BLUE} for Blue Wall, {@link #CENTER_RED} for Center/Red. {@link #CENTER} matches neither.
  */
 public enum FieldOrigin {
-  /** The right-hand corner of the blue alliance wall, as in WPILib odometry up to 2026. */
+  /**
+   * The right-hand corner of the blue alliance wall, as in WPILib odometry up to 2026. Field packs
+   * and obstacles are always measured from here.
+   */
   BLUE,
 
   /**
@@ -25,6 +28,7 @@ public enum FieldOrigin {
 
   /**
    * The center of the field with X toward the blue wall: WPILib 2027 and AdvantageScope Center/Red.
+   * This is the default of a world.
    */
   CENTER_RED
 }

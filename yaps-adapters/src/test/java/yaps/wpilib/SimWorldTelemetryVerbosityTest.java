@@ -20,6 +20,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -48,23 +50,23 @@ import yaps.core.telemetry.TelemetryVerbosity;
 /** Verifies which topics each {@link TelemetryVerbosity} creates and what they contain. */
 final class SimWorldTelemetryVerbosityTest {
 
-  private static final Set<String> LOW = Set.of("RobotPoseBlueOrigin", "BatteryVoltageVolts");
+  private static final Set<String> LOW = Set.of("RobotPoseCenterRed", "BatteryVoltageVolts");
 
   private static final Set<String> MID =
       plus(
           LOW,
-          "RobotPosesBlueOrigin",
-          "NpcRobotPosesBlueOrigin",
+          "RobotPosesCenterRed",
+          "NpcRobotPosesCenterRed",
           "RobotComponentPoses",
-          "GamePiecesBlueOrigin",
-          "ProjectilesBlueOrigin",
+          "GamePiecesCenterRed",
+          "ProjectilesCenterRed",
           "SupplyCurrentAmps",
           "BrownedOut");
 
   private static final Set<String> HIGH =
       plus(
           MID,
-          "FlexingFieldPanelsBlueOrigin",
+          "FlexingFieldPanelsCenterRed",
           "MaxPerimeterFlexMm",
           "MaxFunnelFlexDeg",
           "ActiveContacts",
@@ -161,15 +163,15 @@ final class SimWorldTelemetryVerbosityTest {
   void centerOriginDropsTheSuffixAndMovesThePoses() {
     try (SimWorld world =
         headless(telemetry(TelemetryVerbosity.HIGH).withFieldOrigin(FieldOrigin.CENTER))) {
-      world.getGamePieces().place(0, new Translation3d(8.27, 4.0, 0.1));
+      world.getGamePieces().place(0, new Translation3d(0.0, 0.105, 0.1));
       world.updateTelemetry();
       assertEquals(
           HIGH.stream()
-              .map(name -> name.replace("BlueOrigin", ""))
+              .map(name -> name.replace("CenterRed", ""))
               .collect(Collectors.toCollection(TreeSet::new)),
           topicNames(networkTables, "YAPS"));
       assertEquals(world.getRobotPoses(FieldOrigin.CENTER).getFirst(), pose("RobotPose"));
-      assertEquals(world.getSimPose().getX() - 8.27, pose("RobotPose").getX(), 0.01);
+      assertEquals(-world.getSimPose().getX(), pose("RobotPose").getX(), 0.01);
       assertEquals(0.0, poses("GamePieces")[0].getX(), 0.01);
     }
   }
@@ -206,23 +208,19 @@ final class SimWorldTelemetryVerbosityTest {
         arena().withSeasonField("rebuilt").withTelemetrySink(new SimWorldTelemetry(telemetry));
     try (SimWorld world = new SimWorld(config)) {
       Assumptions.assumeTrue(world.isNativePhysicsActive(), "needs MuJoCo");
-      world.setSimPose(new Pose2d(3.0, 2.0, Rotation2d.fromDegrees(30.0)));
-      world.getGamePieces().place(0, new Translation3d(8.0, 1.0, 0.1));
+      world.setSimPose(new Pose2d(5.27, 2.035, Rotation2d.fromDegrees(-150.0)));
+      world.getGamePieces().place(0, new Translation3d(0.27, 3.035, 0.1));
       world.launchProjectile(
           new ProjectileAerodynamicsModel.ProjectileFlightState(
-              new AerodynamicVector(6.0, 3.0, 1.0),
-              new AerodynamicVector(1.0, 0.0, 4.0),
+              new AerodynamicVector(2.27, 1.035, 1.0),
+              new AerodynamicVector(-1.0, 0.0, 4.0),
               new AerodynamicVector(0.0, 0.0, 0.0)));
       for (int i = 0; i < 3; i++) {
         world.simIterate();
       }
       world.updateTelemetry();
 
-      assertEquals(
-          HIGH.stream()
-              .map(name -> name.replace("BlueOrigin", "CenterRed"))
-              .collect(Collectors.toCollection(TreeSet::new)),
-          topicNames(networkTables, "YAPS"));
+      assertEquals(HIGH, topicNames(networkTables, "YAPS"));
       List<Pose3d> robots = world.getRobotPoses(FieldOrigin.BLUE);
       assertTurned(robots.subList(0, 1), new Pose3d[] {pose("RobotPoseCenterRed")}, "RobotPose");
       assertTurned(robots, poses("RobotPosesCenterRed"), "RobotPoses");
@@ -279,7 +277,7 @@ final class SimWorldTelemetryVerbosityTest {
           world.getGamePieces().launch(new Translation3d(5.0, 2.0, 0.5), Translation3d.ZERO);
       world.updateTelemetry();
 
-      Pose3d robot = pose("RobotPoseBlueOrigin");
+      Pose3d robot = pose("RobotPoseCenterRed");
       assertEquals(world.getSimPose3d(), robot);
       assertTrue(robot.getX() > 3.3, "x = " + robot.getX());
       assertEquals(0.0, robot.getZ(), 1.0e-9);
@@ -287,13 +285,13 @@ final class SimWorldTelemetryVerbosityTest {
       assertEquals(world.getBatteryVoltage().in(Volts), volts);
       assertTrue(volts > 9.0 && volts < 13.5, "battery " + volts);
 
-      Pose3d[] robots = poses("RobotPosesBlueOrigin");
+      Pose3d[] robots = poses("RobotPosesCenterRed");
       assertEquals(3, robots.length);
       assertEquals(robot, robots[0]);
       assertArrayEquals(
-          Arrays.copyOfRange(robots, 1, robots.length), poses("NpcRobotPosesBlueOrigin"));
+          Arrays.copyOfRange(robots, 1, robots.length), poses("NpcRobotPosesCenterRed"));
       assertEquals(0, piece);
-      assertEquals(1, poses("GamePiecesBlueOrigin").length);
+      assertEquals(1, poses("GamePiecesCenterRed").length);
       assertEquals(world.getSnapshot().totalSupplyCurrentAmps(), number("SupplyCurrentAmps"));
       assertTrue(number("SupplyCurrentAmps") > 0.0);
       assertEquals(world.getSnapshot().imuSample().accelZMpsSq(), number("ImuAccelZMpsSq"));
@@ -309,7 +307,7 @@ final class SimWorldTelemetryVerbosityTest {
         StructArraySubscriber<Pose3d> pieces =
             networkTables
                 .getTable("YAPS")
-                .getStructArrayTopic("GamePiecesBlueOrigin", Pose3d.struct)
+                .getStructArrayTopic("GamePiecesCenterRed", Pose3d.struct)
                 .subscribe(
                     new Pose3d[0], PubSubOption.KEEP_DUPLICATES, PubSubOption.pollStorage(100))) {
       for (int i = 0; i < 50; i++) {
@@ -334,12 +332,67 @@ final class SimWorldTelemetryVerbosityTest {
       try (var robot =
           shared
               .getTable("AutoDiscovered")
-              .getStructTopic("RobotPoseBlueOrigin", Pose3d.struct)
+              .getStructTopic("RobotPoseCenterRed", Pose3d.struct)
               .subscribe(new Pose3d())) {
         assertEquals(world.getSimPose3d(), robot.get());
       }
     }
     assertEquals(Set.of(), topicNames(shared, "AutoDiscovered"));
+  }
+
+  @ParameterizedTest
+  @EnumSource(FieldOrigin.class)
+  void topicsHoldThePosesThatRobotCodeUses(final FieldOrigin origin) {
+    String table = "Follows" + origin;
+    String suffix =
+        switch (origin) {
+          case BLUE -> "BlueOrigin";
+          case CENTER -> "";
+          case CENTER_RED -> "CenterRed";
+        };
+    SimWorldConfig config =
+        arena()
+            .withHeadless(true)
+            .withFieldOrigin(origin)
+            .withTelemetry(table, TelemetryVerbosity.MID);
+    Pose3d robot = new Pose3d(3.0, 2.0, 0.0, new Rotation3d(0.0, 0.0, 0.5));
+    Translation3d piece = new Translation3d(1.0, 2.5, 0.1);
+    AerodynamicVector ball = new AerodynamicVector(0.5, 1.5, 1.0);
+    try (SimWorld world = new SimWorld(config)) {
+      world.setSimPose(robot, true);
+      world.getGamePieces().place(0, piece);
+      world.launchProjectile(
+          new ProjectileAerodynamicsModel.ProjectileFlightState(
+              ball, AerodynamicVector.ZERO, AerodynamicVector.ZERO));
+      world.updateTelemetry();
+
+      NetworkTable topics = NetworkTableInstance.getDefault().getTable(table);
+      Pose3d published =
+          topics.getStructTopic("RobotPose" + suffix, Pose3d.struct).subscribe(new Pose3d()).get();
+      assertEquals(world.getSimPose3d(), published);
+      assertArrayEquals(flatten(robot), flatten(published), 1.0e-9);
+      Pose3d[] pieces =
+          topics
+              .getStructArrayTopic("GamePieces" + suffix, Pose3d.struct)
+              .subscribe(new Pose3d[0])
+              .get();
+      assertEquals(1, pieces.length);
+      assertEquals(0.0, piece.getDistance(pieces[0].getTranslation()), 1.0e-9);
+      Pose3d[] balls =
+          topics
+              .getStructArrayTopic("Projectiles" + suffix, Pose3d.struct)
+              .subscribe(new Pose3d[0])
+              .get();
+      assertEquals(1, balls.length);
+      assertEquals(ball.x(), balls[0].getX(), 1.0e-9);
+      assertEquals(ball.y(), balls[0].getY(), 1.0e-9);
+    }
+  }
+
+  @Test
+  void bothConfigsUseTheOriginOfWpilibByDefault() {
+    assertEquals(FieldOrigin.CENTER_RED, new SimWorldTelemetryConfig().getFieldOrigin());
+    assertEquals(FieldOrigin.CENTER_RED, arena().getFieldOrigin());
   }
 
   private static double[] flatten(final Pose3d... poses) {
@@ -371,7 +424,10 @@ final class SimWorldTelemetryVerbosityTest {
           telemetry(TelemetryVerbosity.HIGH).withFieldOrigin(origin);
       try (SimWorld world =
               new SimWorld(
-                  arena().withField(field).withTelemetrySink(new SimWorldTelemetry(telemetry)));
+                  arena()
+                      .withField(field)
+                      .withFieldOrigin(FieldOrigin.BLUE) // The frame of the engine below.
+                      .withTelemetrySink(new SimWorldTelemetry(telemetry)));
           YapsAdvantageScopeTelemetry earlier = YapsAdvantageScopeTelemetry.create(before)) {
         Assumptions.assumeTrue(world.isNativePhysicsActive(), "needs MuJoCo");
         try (YapsWorld engine =

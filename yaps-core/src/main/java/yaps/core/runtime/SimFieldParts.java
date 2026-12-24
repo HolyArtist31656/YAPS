@@ -6,10 +6,8 @@ package yaps.core.runtime;
 import java.util.List;
 import java.util.Objects;
 import org.wpilib.math.geometry.Pose3d;
-import org.wpilib.math.geometry.Quaternion;
 import org.wpilib.math.geometry.Translation3d;
 import yaps.core.field.FieldOrigin;
-import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /**
  * The moving parts of a field pack. Get them with {@link SimWorld#getFieldParts}.
@@ -22,9 +20,11 @@ import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 @SuppressWarnings("deprecation") // Wraps the engine.
 public final class SimFieldParts {
   private final YapsWorld engine;
+  private final FieldFrame frame;
 
-  SimFieldParts(final YapsWorld engine) {
+  SimFieldParts(final YapsWorld engine, final FieldFrame frame) {
     this.engine = engine;
+    this.frame = frame;
   }
 
   /**
@@ -52,30 +52,20 @@ public final class SimFieldParts {
    * Moves a loose part and stops it.
    *
    * @param name body name in the MJCF
-   * @param pose new pose from the blue origin
+   * @param pose new pose from the origin of {@link SimWorldConfig#withFieldOrigin}
    * @throws IllegalArgumentException if there is no such part, or if it has no free joint
    */
   public void place(final String name, final Pose3d pose) {
     Objects.requireNonNull(pose, "pose must not be null");
     requireFinite(pose.getTranslation(), "pose");
-    Quaternion rotation = pose.getRotation().getQuaternion();
-    engine.setFieldPartPose(
-        name,
-        new TelemetryPose(
-            pose.getX(),
-            pose.getY(),
-            pose.getZ(),
-            rotation.getW(),
-            rotation.getX(),
-            rotation.getY(),
-            rotation.getZ()));
+    engine.setFieldPartPose(name, frame.toBlue(pose));
   }
 
   /**
    * Moves a loose part and gives it a velocity.
    *
    * @param name body name in the MJCF
-   * @param pose pose at launch from the blue origin
+   * @param pose pose at launch from the origin of {@link SimWorldConfig#withFieldOrigin}
    * @param velocityMps velocity in meters per second along the axes of the field
    * @param angularVelocityRadPerSec spin in radians per second about the axes of the field
    * @throws IllegalArgumentException if there is no such part, or if it has no free joint
@@ -90,11 +80,11 @@ public final class SimFieldParts {
     place(name, pose);
     engine.setFieldPartVelocity(
         name,
-        velocityMps.getX(),
-        velocityMps.getY(),
+        frame.toBlueDirection(velocityMps.getX()),
+        frame.toBlueDirection(velocityMps.getY()),
         velocityMps.getZ(),
-        angularVelocityRadPerSec.getX(),
-        angularVelocityRadPerSec.getY(),
+        frame.toBlueDirection(angularVelocityRadPerSec.getX()),
+        frame.toBlueDirection(angularVelocityRadPerSec.getY()),
         angularVelocityRadPerSec.getZ());
   }
 

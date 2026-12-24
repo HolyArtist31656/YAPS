@@ -15,7 +15,8 @@ import yaps.core.field.FieldOrigin;
  * The game pieces of a {@link SimWorld}. Get them with {@link SimWorld#getGamePieces}.
  *
  * <p>The world has a fixed number of pieces, numbered from 0. A piece is either in play or parked
- * on a shelf far outside the field. All pieces start parked. Positions are from the blue origin.
+ * on a shelf far outside the field. All pieces start parked. Positions, velocities and spins use
+ * the origin and the axes of {@link SimWorldConfig#withFieldOrigin}.
  *
  * <pre>{@code
  * int piece = world.getGamePieces().launch(shooterPosition, shotVelocity);
@@ -36,10 +37,15 @@ public final class SimGamePieces {
   public record ScoredGamePiece(int index, AllianceColor alliance) {}
 
   private final YapsWorld engine;
+  private final FieldFrame frame;
   private final List<ArenaFieldConfig.ScoringFunnel> funnels;
 
-  SimGamePieces(final YapsWorld engine, final List<ArenaFieldConfig.ScoringFunnel> funnels) {
+  SimGamePieces(
+      final YapsWorld engine,
+      final FieldFrame frame,
+      final List<ArenaFieldConfig.ScoringFunnel> funnels) {
     this.engine = engine;
+    this.frame = frame;
     this.funnels = List.copyOf(funnels);
   }
 
@@ -71,7 +77,11 @@ public final class SimGamePieces {
   public void place(final int index, final Translation3d position) {
     requireFinite(position, "position");
     engine.setGamePiecePose(
-        requireIndex(index), position.getX(), position.getY(), position.getZ(), true);
+        requireIndex(index),
+        frame.toBlueX(position.getX()),
+        frame.toBlueY(position.getY()),
+        position.getZ(),
+        true);
   }
 
   /**
@@ -110,14 +120,14 @@ public final class SimGamePieces {
     requireFinite(angularVelocityRadPerSec, "angularVelocityRadPerSec");
     engine.launchGamePiece(
         requireIndex(index),
-        position.getX(),
-        position.getY(),
+        frame.toBlueX(position.getX()),
+        frame.toBlueY(position.getY()),
         position.getZ(),
-        velocityMps.getX(),
-        velocityMps.getY(),
+        frame.toBlueDirection(velocityMps.getX()),
+        frame.toBlueDirection(velocityMps.getY()),
         velocityMps.getZ(),
-        angularVelocityRadPerSec.getX(),
-        angularVelocityRadPerSec.getY(),
+        frame.toBlueDirection(angularVelocityRadPerSec.getX()),
+        frame.toBlueDirection(angularVelocityRadPerSec.getY()),
         angularVelocityRadPerSec.getZ());
   }
 
@@ -131,7 +141,8 @@ public final class SimGamePieces {
   }
 
   /**
-   * Returns the poses of all pieces in play. Their rotation is always zero.
+   * Returns the poses of all pieces in play. The rolling of a piece is left out, so all have the
+   * same rotation: zero, or 180 degrees about Z from {@link FieldOrigin#CENTER_RED}.
    *
    * @param origin origin of the returned poses
    * @return poses in the order of the piece numbers

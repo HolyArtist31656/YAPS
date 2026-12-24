@@ -11,6 +11,7 @@ import yaps.core.bus.CanBusProfile;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.ArenaFieldProvider;
+import yaps.core.field.FieldOrigin;
 import yaps.core.field.StandardArenaFieldProvider;
 import yaps.core.sensors.AdvantageScopePoseBridge;
 import yaps.spi.SeasonFieldManifest;
@@ -132,9 +133,24 @@ record WorldSetup(
    * 2026 walls are 8.07 m apart, also on the 8.21 m wide default field.
    */
   AdvantageScopePoseBridge poseBridge() {
+    return new AdvantageScopePoseBridge(lengthBetweenWalls(), widthBetweenWalls());
+  }
+
+  /** Returns the converter for values that robot code measures from an origin. */
+  FieldFrame fieldFrame(final FieldOrigin origin) {
+    return FieldFrame.of(origin, lengthBetweenWalls(), widthBetweenWalls());
+  }
+
+  private double lengthBetweenWalls() {
     return field != null && field.perimeter() != null
-        ? new AdvantageScopePoseBridge(field.fieldLengthMeters(), field.fieldWidthMeters())
-        : new AdvantageScopePoseBridge(manifest.fieldLengthMeters(), manifest.fieldWidthMeters());
+        ? field.fieldLengthMeters()
+        : manifest.fieldLengthMeters();
+  }
+
+  private double widthBetweenWalls() {
+    return field != null && field.perimeter() != null
+        ? field.fieldWidthMeters()
+        : manifest.fieldWidthMeters();
   }
 
   /** Returns the number of walls that bend. */

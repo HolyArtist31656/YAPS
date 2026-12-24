@@ -196,6 +196,7 @@ final class SimWorldLifecycleAndNativeFallbackTest {
     SimWorldConfig arena =
         new SimWorldConfig(robot)
             .withNativeRequired(true)
+            .withFieldOrigin(FieldOrigin.BLUE) // The frame of the engine.
             .withRobotCount(3)
             .withGamePieceCount(6)
             .withField(ArenaTestScenes.rebuiltField());
@@ -262,7 +263,8 @@ final class SimWorldLifecycleAndNativeFallbackTest {
 
   @Test
   void onlyMujocoMovesTheOtherRobots() {
-    ChassisVelocities left = new ChassisVelocities(0.0, 1.0, 0.0);
+    // The robots face the red wall, so their left is -Y.
+    ChassisVelocities left = new ChassisVelocities(0.0, -1.0, 0.0);
     try (SimWorld live = openWithMujoco(config().withRobotCount(2));
         SimWorld headless = new SimWorld(config().withHeadless(true).withRobotCount(2))) {
       double start = live.getRobot(1).getSimPose().getY();
@@ -271,7 +273,7 @@ final class SimWorldLifecycleAndNativeFallbackTest {
       headless.getRobot(1).setFieldRelativeChassisSpeeds(left);
       iterate(live, 50);
       iterate(headless, 50);
-      double travel = live.getRobot(1).getSimPose().getY() - start;
+      double travel = start - live.getRobot(1).getSimPose().getY();
       assertTrue(travel > 0.7 && travel < 1.0, "travel " + travel);
       assertEquals(parked, headless.getRobot(1).getSimPose());
       assertThrows(IllegalStateException.class, () -> live.getRobot(1).getDriveStatorCurrent(0));
@@ -311,11 +313,11 @@ final class SimWorldLifecycleAndNativeFallbackTest {
       SimRobot robot = world.getRobot(0);
       double startX = world.getSimPose().getX();
       robot.setMotorCommand("lift", 0.6);
-      robot.setFieldRelativeChassisSpeeds(new ChassisVelocities(1.5, 0.0, 0.0));
+      robot.setFieldRelativeChassisSpeeds(new ChassisVelocities(-1.5, 0.0, 0.0));
       iterate(world, 75);
       assertEquals(0.6, robot.getJointPosition("j_lift"), 0.02);
       assertEquals(0.0, robot.getJointVelocity("j_lift"), 0.05);
-      assertTrue(world.getSimPose().getX() > startX + 1.0);
+      assertTrue(world.getSimPose().getX() < startX - 1.0);
       assertThrows(IllegalArgumentException.class, () -> robot.setMotorCommand("lfit", 0.0));
     }
   }
@@ -388,7 +390,11 @@ final class SimWorldLifecycleAndNativeFallbackTest {
   @Test
   void centerRedTurnsRobotsAndGamePiecesAroundTheMiddleOfTheField() {
     SimWorldConfig rebuilt =
-        config().withHeadless(true).withSeasonField("rebuilt").withGamePieceCount(1);
+        config()
+            .withHeadless(true)
+            .withSeasonField("rebuilt")
+            .withGamePieceCount(1)
+            .withFieldOrigin(FieldOrigin.BLUE);
     try (SimWorld world = new SimWorld(rebuilt)) {
       world.setSimPose(new Pose2d(12.27, 6.0, Rotation2d.fromDegrees(150.0)));
       Pose3d robot = world.getRobot(0).getSimPose3d(FieldOrigin.CENTER_RED);
@@ -431,7 +437,8 @@ final class SimWorldLifecycleAndNativeFallbackTest {
 
   @Test
   void everyScoreBelongsToTheAllianceOfItsFunnel() {
-    try (SimWorld world = openWithMujoco(rebuiltArena())) {
+    // The funnels of a field are measured from the blue origin.
+    try (SimWorld world = openWithMujoco(rebuiltArena().withFieldOrigin(FieldOrigin.BLUE))) {
       SimGamePieces pieces = world.getGamePieces();
       List<ArenaFieldSpec.HubFunnel> funnels = ArenaTestScenes.rebuiltField().funnels();
       Translation3d down = new Translation3d(0.0, 0.0, -1.0);

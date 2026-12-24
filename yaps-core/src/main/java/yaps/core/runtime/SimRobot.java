@@ -34,10 +34,12 @@ import yaps.spi.HardwareSimulationAdapter;
 public final class SimRobot {
 
   private final YapsWorld engine;
+  private final FieldFrame frame;
   private final int index;
 
-  SimRobot(final YapsWorld engine, final int index) {
+  SimRobot(final YapsWorld engine, final FieldFrame frame, final int index) {
     this.engine = engine;
+    this.frame = frame;
     this.index = index;
   }
 
@@ -53,7 +55,7 @@ public final class SimRobot {
   /**
    * Returns where the robot really is, seen from above.
    *
-   * @return pose from the blue origin
+   * @return pose from the origin of {@link SimWorldConfig#withFieldOrigin}
    */
   public Pose2d getSimPose() {
     return getSimPose3d().toPose2d();
@@ -62,10 +64,11 @@ public final class SimRobot {
   /**
    * Returns where the robot really is, with tilt and height.
    *
-   * @return pose from the blue origin; {@code z} is 0 when the wheels stand on the carpet
+   * @return pose from the origin of {@link SimWorldConfig#withFieldOrigin}; {@code z} is 0 when the
+   *     wheels stand on the carpet
    */
   public Pose3d getSimPose3d() {
-    return getSimPose3d(FieldOrigin.BLUE);
+    return getSimPose3d(frame.origin());
   }
 
   Pose3d getSimPose3d(final FieldOrigin origin) {
@@ -83,13 +86,14 @@ public final class SimRobot {
    *
    * <p>In a headless world only robot 0 moves.
    *
-   * @param fieldRelativeChassisSpeeds velocity along the axes of the field, from the blue origin
+   * @param fieldRelativeChassisSpeeds velocity along the axes of the field, which point as {@link
+   *     SimWorldConfig#withFieldOrigin} says
    */
   public void setFieldRelativeChassisSpeeds(final ChassisVelocities fieldRelativeChassisSpeeds) {
     engine.setRobotHolonomicDriveTarget(
         index,
-        fieldRelativeChassisSpeeds.vx,
-        fieldRelativeChassisSpeeds.vy,
+        frame.toBlueDirection(fieldRelativeChassisSpeeds.vx),
+        frame.toBlueDirection(fieldRelativeChassisSpeeds.vy),
         fieldRelativeChassisSpeeds.omega);
   }
 

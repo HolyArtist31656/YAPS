@@ -172,7 +172,8 @@ final class SwerveDriveSimTest {
         drive.simIterate();
       }
       Pose2d straight = world.getSimPose();
-      assertTrue(straight.getX() > start.getX() + 0.2, "x = " + straight.getX());
+      // The robot faces the red wall, which is toward -X.
+      assertTrue(straight.getX() < start.getX() - 0.2, "x = " + straight.getX());
 
       angle[0] = Rotation2d.fromDegrees(90.0);
       for (int i = 0; i < 50; i++) {

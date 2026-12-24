@@ -57,8 +57,10 @@ final class CustomRobotWithGamePiecesTest {
 
   private static final double BALL_RADIUS = ArenaTestScenes.RADIUS;
 
+  /** Uses the blue origin, from which obstacles are measured. */
   private static SimWorldConfig config() {
     return new SimWorldConfig(new RobotSimConfig().withRobotModel(TRAY_ROBOT))
+        .withFieldOrigin(FieldOrigin.BLUE)
         .withNativeRequired(true);
   }
 
@@ -130,6 +132,7 @@ final class CustomRobotWithGamePiecesTest {
                 new RobotSimConfig()
                     .withRobotModel(TRAY_ROBOT)
                     .withGamePieceVariation(GamePieceVariationSpec.foamBallProductionAndAging()))
+            .withFieldOrigin(FieldOrigin.BLUE)
             .withNativeRequired(true)
             .withGamePieceCount(120);
     try (SimWorld alone = open(config());
