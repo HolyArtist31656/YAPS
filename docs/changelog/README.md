@@ -27,6 +27,9 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 
 * `FieldOrigin.CENTER_RED`, the field frame of WPILib 2027 and of **Center/Red** in AdvantageScope. The topics end in `CenterRed`. The default stays `FieldOrigin.BLUE`. See [`FieldOrigin`](../api-reference/field-origin.md).
 * A new API in the style of YAMS: `RobotSimConfig`, `SimWorldConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`. It takes and returns WPILib units and geometry. See the [API Reference](../api-reference/README.md).
+* `SwerveRobotSimConfig`, a `RobotSimConfig` that starts with the swerve drive of the YAMS docs: NEO motors with a stator limit of 40 A. See [`SwerveRobotSimConfig`](../api-reference/swerve-robot-sim-config.md).
+* `SparkSimHooks` connects the simulated SPARKs of REVLib `2027.0.0-beta-1` or newer. By default, the CAN bus is instant and the noise has a fixed seed. See [`SparkSimHooks`](../api-reference/spark-sim-hooks.md).
+* `ArticulatedMechanismMjcfBuilder.buildRobotModel()` returns a `RobotModel` that stands on the carpet and drives. `buildMjcf()` is unchanged. See [`RobotModel`](../api-reference/robot-model.md#from-the-mechanism-builder).
 * The package `yaps.wpilib` with `SimWorldTelemetry`, `SwerveDriveSim` and `MotorSimAdapter`.
 * `SimWorldConfig.withSeasonField(...)` selects a season field pack by name, or takes your own `SeasonFieldProvider`. See [How do I add a new season field?](../documentation/how-to/kickoff-field-pack.md)
 * The 2026 field is a field pack. `withSeasonField("rebuilt")` sets the field size, Towers, ramps, Hubs, nets and FUEL at once. Its parts are in `yaps.fieldpack.rebuilt.RebuiltField`.

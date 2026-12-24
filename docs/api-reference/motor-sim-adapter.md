@@ -48,6 +48,10 @@ MotorSimAdapter adapter =
 {% endtab %}
 
 {% tab title="REVLib" %}
+{% hint style="info" %}
+**REVLib `2027.0.0-beta-1` or newer:** Use [`SparkSimHooks`](spark-sim-hooks.md) instead. There, this form of `iterate(...)` is deprecated and ignores the battery voltage.
+{% endhint %}
+
 ```java
 SparkFlexSim motor = new SparkFlexSim(spark, DCMotor.getNeoVortex(1));
 
