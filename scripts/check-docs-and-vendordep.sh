@@ -81,10 +81,10 @@ report "Old robot package (write first.robot):" <"$work/found"
 
 # c) Vendordep year key and version.
 if [ -f "$VENDORDEP" ]; then
-  grep -n '"frcYear"' "$VENDORDEP" /dev/null >"$work/found" || true
-  report "The WPILib 2027 vendordep key is wpilibYear, not frcYear:" <"$work/found"
-  if ! grep -Eq '"wpilibYear"[[:space:]]*:[[:space:]]*"[^"]+"' "$VENDORDEP"; then
-    echo "$VENDORDEP" | report "Missing wpilibYear value:"
+  grep -nE '"(frcYear|wpilibYear)"' "$VENDORDEP" /dev/null >"$work/found" || true
+  report "The WPILib 2027 vendordep key is wpilibVersion, not frcYear or wpilibYear:" <"$work/found"
+  if ! grep -Eq '"wpilibVersion"[[:space:]]*:[[:space:]]*"2027\.1-1"' "$VENDORDEP"; then
+    echo "$VENDORDEP" | report "wpilibVersion is not 2027.1-1:"
   fi
   if ! grep -q '"version"' "$VENDORDEP"; then
     echo "$VENDORDEP" | report "Missing version:"

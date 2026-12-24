@@ -10,7 +10,7 @@ errorprone = "2.50.0"
 nullaway = "0.13.8"
 spotless = "8.4.0"
 checkstyle = "10.21.4"
-wpilib = "2027.0.0-alpha-8"
+wpilib = "2027.1-1.0-beta"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }

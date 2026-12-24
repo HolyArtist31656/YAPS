@@ -151,7 +151,7 @@ final class RobotSimConfigParityTest {
       config
           .withMass(Kilograms.of(20.0))
           .withWheel(SwerveWheelPreset.ANDYMARK_HIGRIP)
-          .withDriveMotor(DCMotor.getNEO(1))
+          .withDriveMotor(DCMotor.getNeo(1))
           .withSeed(1L);
       assertEquals(expected, run(world));
     }
@@ -167,7 +167,7 @@ final class RobotSimConfigParityTest {
             DCMotor.getKrakenX44Foc(1), BrushlessMotorPreset.KRAKEN_X44_FOC,
             DCMotor.getKrakenX44(1), BrushlessMotorPreset.KRAKEN_X44_TRAPEZOIDAL,
             DCMotor.getNeoVortex(1), BrushlessMotorPreset.NEO_VORTEX,
-            DCMotor.getNEO(1), BrushlessMotorPreset.NEO,
+            DCMotor.getNeo(1), BrushlessMotorPreset.NEO,
             DCMotor.getFalcon500Foc(1), BrushlessMotorPreset.FALCON_500_FOC,
             DCMotor.getFalcon500(1), BrushlessMotorPreset.FALCON_500_TRAPEZOIDAL);
     presets.forEach(
