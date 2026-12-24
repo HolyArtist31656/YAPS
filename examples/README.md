@@ -18,7 +18,7 @@ You need Java 25, [AdvantageScope](https://docs.advantagescope.org), and a copy 
 
    On Windows, type `gradlew` instead of `./gradlew`. The console prints `Connect AdvantageScope to localhost`.
 3. **Connect AdvantageScope.** Choose **File**, **Connect to Simulator**.
-4. **Show the robot.** Open a **3D Field** tab and select the 2026 field. In the list on the left, open `YAPS`. Drag `RobotPoseBlueOrigin` onto the field and choose **Robot**. Then drag `GamePiecesBlueOrigin` there and choose **Game Piece**.
+4. **Show the robot.** Open a **3D Field** tab and select the 2026 field. In the list on the left, open `YAPS`. Drag `RobotPoseCenterRed` onto the field and choose **Robot**. Then drag `GamePiecesCenterRed` there and choose **Game Piece**. In the settings of AdvantageScope, set **Coordinate System** to **Center/Red**.
 
 **Check it:** The robot tilts when it climbs a Bump. At the end of each lap, it shoots a ball into the blue Hub.
 
@@ -38,7 +38,7 @@ This mode accelerates harder, so the battery is empty sooner.
 
 - **`YAPS runs WITHOUT MuJoCo`**: The physics library is not in `yaps-native/build`. If it is somewhere else, add `-Dyaps.native.library=<path to the library>`.
 - **AdvantageScope does not connect**: Another robot program is still running. Close it, and start the example again.
-- **The robot is in the wrong place on the field**: Set **Coordinate System** to **Blue Wall** in the settings of AdvantageScope.
+- **The robot is in the wrong place on the field**: Set **Coordinate System** to **Center/Red** in the settings of AdvantageScope.
 
 ## Read the code
 

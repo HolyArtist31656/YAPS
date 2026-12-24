@@ -42,7 +42,8 @@ import yaps.spi.SeasonFieldProvider;
  * behind a single {@link #stepRobotPeriod()} call.
  *
  * @deprecated Use {@link SimWorld}, which finds the native library itself and takes WPILib units.
- *     Both run the same physics.
+ *     Both run the same physics. This class always uses the blue origin, and {@code SimWorld} uses
+ *     {@link SimWorldConfig#withFieldOrigin}, which is another one by default.
  */
 @Deprecated
 public final class YapsWorld implements AutoCloseable {

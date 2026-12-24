@@ -30,6 +30,9 @@ import yaps.core.runtime.YapsWorldSnapshot;
  * instance only for a value that changed since the last call, so a moving robot allocates a few
  * small objects per call.
  *
+ * <p>All positions and velocities are Blue-origin, as in {@link YapsWorld}. They do not follow the
+ * WPILib 2027 field frame.
+ *
  * @deprecated {@link yaps.core.runtime.SimWorld} and {@link yaps.core.runtime.SimRobot} take and
  *     return WPILib units themselves.
  */

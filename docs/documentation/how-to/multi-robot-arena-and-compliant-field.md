@@ -48,7 +48,7 @@ All balls start parked, which means outside the field and out of play.
 
 Call both `poll` methods in every loop. Scored balls are parked again, so you can reuse them.
 
-**Check it:** Place a ball at `(4.62, 4.035, 2.0)`, above the blue Hub. Within two seconds, `pollScored()` returns it with `AllianceColor.BLUE`.
+**Check it:** Place a ball at `(3.65, 0.0, 2.0)`, above the blue Hub. Within two seconds, `pollScored()` returns it with `AllianceColor.BLUE`.
 
 **If it does not work:** If the ball hangs in the air, `simIterate()` does not run or MuJoCo is missing.
 {% endstep %}
@@ -58,7 +58,7 @@ Call both `poll` methods in every loop. Scored balls are parked again, so you ca
 
 The poses of 504 balls make large logs. `withGamePiecePeriod(Milliseconds.of(140))` publishes them 7 times per second instead of 50.
 
-**Check it:** Drag `YAPS/GamePiecesBlueOrigin` onto the 3D Field tab of AdvantageScope and choose **Game Piece**. All balls in play appear.
+**Check it:** Drag `YAPS/GamePiecesCenterRed` onto the 3D Field tab of AdvantageScope and choose **Game Piece**. All balls in play appear.
 
 **If it does not work:** If no ball appears, all of them are still parked. Launch or place some first.
 {% endstep %}
@@ -104,7 +104,7 @@ public final class MatchSimulation implements AutoCloseable {
   public void shoot() {
     world
         .getGamePieces()
-        .launch(new Translation3d(2.0, 4.035, 0.7), new Translation3d(2.8, 0.0, 6.0));
+        .launch(new Translation3d(6.27, 0.0, 0.7), new Translation3d(-2.8, 0.0, 6.0));
   }
 
   /** Call this every 20 ms. */

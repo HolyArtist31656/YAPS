@@ -26,13 +26,13 @@ final class RobotTest {
 
   /** What happened during the test. */
   private static final class Drive {
-    private double largestX;
+    private double smallestX = Double.POSITIVE_INFINITY;
     private double largestHeight;
     private double lowestVoltage = Double.POSITIVE_INFINITY;
 
     private void record(final Robot robot) {
       Pose3d pose = robot.world().getSimPose3d();
-      largestX = Math.max(largestX, pose.getX());
+      smallestX = Math.min(smallestX, pose.getX());
       largestHeight = Math.max(largestHeight, pose.getZ());
       lowestVoltage = Math.min(lowestVoltage, robot.world().getBatteryVoltage().in(Volts));
     }
@@ -51,7 +51,7 @@ final class RobotTest {
   private static void assertOneLap(final Robot robot, final Drive drive) {
     assertAll(
         () -> assertEquals(0.02 * LOOPS, robot.world().getSimulationTime().in(Seconds), 1e-6),
-        () -> assertTrue(drive.largestX > 6.3, "Robot did not pass the Hub"),
+        () -> assertTrue(drive.smallestX < 1.97, "Robot did not pass the Hub"),
         () -> assertTrue(drive.lowestVoltage < 12.0, "Driving did not load the battery"),
         () -> assertEquals(1, robot.shotCount()));
   }
@@ -85,7 +85,7 @@ final class RobotTest {
   void publishesTheRobotPose() {
     try (Robot robot = new Robot(DriveMode.CHASSIS_SPEEDS, true)) {
       runFor(5, robot);
-      assertTrue(NetworkTableInstance.getDefault().getTopic("/YAPS/RobotPoseBlueOrigin").exists());
+      assertTrue(NetworkTableInstance.getDefault().getTopic("/YAPS/RobotPoseCenterRed").exists());
     }
   }
 }

@@ -68,8 +68,9 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
     }
   }
 
+  /** Field packs are measured from the blue origin, so these tests are too. */
   private static SimWorldConfig config() {
-    return new SimWorldConfig(new RobotSimConfig());
+    return new SimWorldConfig(new RobotSimConfig()).withFieldOrigin(FieldOrigin.BLUE);
   }
 
   private static SimWorldConfig packConfig(final List<FieldObstacle> obstacles, final String mjcf) {
@@ -144,7 +145,9 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
             "robot");
     SeasonFieldProvider pack = new TeamFieldPack(List.of(WALL), "");
     SimWorldConfig custom =
-        new SimWorldConfig(new RobotSimConfig().withRobotModel(box)).withSeasonField(pack);
+        new SimWorldConfig(new RobotSimConfig().withRobotModel(box))
+            .withSeasonField(pack)
+            .withFieldOrigin(FieldOrigin.BLUE);
     try (SimWorld world = open(custom)) {
       assertEquals(WALL_FACE_X - 0.35, driveForward(world), 0.05);
     }
@@ -217,7 +220,8 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
             "robot");
     SimWorldConfig config =
         new SimWorldConfig(new RobotSimConfig().withRobotModel(box))
-            .withSeasonField(new TeamFieldPack(List.of(), parts));
+            .withSeasonField(new TeamFieldPack(List.of(), parts))
+            .withFieldOrigin(FieldOrigin.BLUE);
     try (SimWorld world = open(config)) {
       SimFieldParts field = world.getFieldParts();
       assertEquals(List.of("crate", "door"), field.getNames());

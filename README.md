@@ -61,7 +61,7 @@ public class Robot extends TimedRobot {
   private SimWorld world;
 
   @Override
-  public void simulationInit() {
+  public void simulationStart() {
     RobotSimConfig robotConfig =
         new RobotSimConfig()
             .withMass(Kilograms.of(56))
@@ -76,7 +76,7 @@ public class Robot extends TimedRobot {
 
   @Override
   public void simulationPeriodic() {
-    world.setFieldRelativeChassisSpeeds(new ChassisVelocities(1.0, 0.5, 0.0));
+    world.setFieldRelativeChassisSpeeds(new ChassisVelocities(-1.0, -0.5, 0.0));
     world.simIterate(); // 20 ms of motors, tires, battery and contact
     world.updateTelemetry(); // shows the robot in AdvantageScope
   }
@@ -88,8 +88,8 @@ public class Robot extends TimedRobot {
 ## If it did not work
 
 - **The robot drives through everything**: The console says `YAPS runs WITHOUT MuJoCo`. Start with **WPILib: Simulate Robot Code** or `./gradlew simulateJava`.
-- **AdvantageScope shows no robot**: Choose **File**, **Connect to Simulator**, and drag `YAPS/RobotPoseBlueOrigin` onto a 3D Field tab.
-- **The robot is in the wrong place**: Set **Coordinate System** to **Blue Wall** in the settings of AdvantageScope.
+- **AdvantageScope shows no robot**: Choose **File**, **Connect to Simulator**, and drag `YAPS/RobotPoseCenterRed` onto a 3D Field tab.
+- **The robot is in the wrong place**: Set **Coordinate System** to **Center/Red** in the settings of AdvantageScope.
 
 More answers are in [Troubleshooting](docs/documentation/tutorials/troubleshooting.md).
 

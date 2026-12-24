@@ -15,21 +15,21 @@ A level includes all topics of the levels above it in this list.
 
 **`LOW`**
 
-* **`RobotPoseBlueOrigin`** (`Pose3d`): Your robot.
+* **`RobotPoseCenterRed`** (`Pose3d`): Your robot.
 * **`BatteryVoltageVolts`** (`double`): Voltage of the battery.
 
 **`MID`**
 
-* **`RobotPosesBlueOrigin`** (`Pose3d[]`): All robots.
-* **`NpcRobotPosesBlueOrigin`** (`Pose3d[]`): All robots except yours.
-* **`GamePiecesBlueOrigin`** (`Pose3d[]`): Game pieces in play.
-* **`ProjectilesBlueOrigin`** (`Pose3d[]`): Balls from `launchProjectile(...)`.
+* **`RobotPosesCenterRed`** (`Pose3d[]`): All robots.
+* **`NpcRobotPosesCenterRed`** (`Pose3d[]`): All robots except yours.
+* **`GamePiecesCenterRed`** (`Pose3d[]`): Game pieces in play.
+* **`ProjectilesCenterRed`** (`Pose3d[]`): Balls from `launchProjectile(...)`.
 * **`RobotComponentPoses`** (`Pose3d[]`): Moving parts of a [custom robot](robot-model.md).
 * **`SupplyCurrentAmps`** (`double`) and **`BrownedOut`** (`boolean`): Load on the battery.
 
 **`HIGH`**
 
-* **`FlexingFieldPanelsBlueOrigin`** (`Pose3d[]`), **`MaxPerimeterFlexMm`** and **`MaxFunnelFlexDeg`**: Bending walls and funnels.
+* **`FlexingFieldPanelsCenterRed`** (`Pose3d[]`), **`MaxPerimeterFlexMm`** and **`MaxFunnelFlexDeg`**: Bending walls and funnels.
 * **`ActiveContacts`** and **`MujocoNativeActive`**: State of MuJoCo.
 * **`PeakMotorTempCelsius`**: Hottest drive motor.
 * **`SimulationTimeSeconds`**: Simulated time since the start.
@@ -37,8 +37,8 @@ A level includes all topics of the levels above it in this list.
 
 The ending of the pose topics depends on [`withFieldOrigin(...)`](field-origin.md):
 
-* **`FieldOrigin.BLUE`**: `RobotPoseBlueOrigin`, as in the list above. Set AdvantageScope to **Blue Wall**.
-* **`FieldOrigin.CENTER_RED`**: `RobotPoseCenterRed`, `GamePiecesCenterRed` and so on. Set AdvantageScope to **Center/Red**.
+* **`FieldOrigin.CENTER_RED`**: `RobotPoseCenterRed`, as in the list above. The default. Set AdvantageScope to **Center/Red**.
+* **`FieldOrigin.BLUE`**: `RobotPoseBlueOrigin`, `GamePiecesBlueOrigin` and so on. Set AdvantageScope to **Blue Wall**.
 * **`FieldOrigin.CENTER`**: `RobotPose`, without an ending.
 
 `RobotComponentPoses` never has an ending, because its poses are relative to the robot.
@@ -85,7 +85,7 @@ Use it for live tuning, to publish a world twice, or to use another NetworkTable
 * **`new SimWorldTelemetryConfig()`**: The defaults below.
 * **`withTableName(String)`**: Default `"YAPS"`.
 * **`withTelemetryVerbosity(TelemetryVerbosity)`**: Default `MID`.
-* **`withFieldOrigin(FieldOrigin)`**: `BLUE`, `CENTER_RED` or `CENTER`. Default `BLUE`. See [`FieldOrigin`](field-origin.md).
+* **`withFieldOrigin(FieldOrigin)`**: `CENTER_RED`, `BLUE` or `CENTER`. Default `CENTER_RED`. It does not follow `SimWorldConfig.withFieldOrigin(...)`, so change both together. See [`FieldOrigin`](field-origin.md).
 * **`withGamePiecePeriod(Time)`**: Shortest time between two updates of the game pieces. Default `20 ms`.
 * **`withLiveTuning(boolean)`**: Lets a dashboard change the physics. Default `false`. See [Live tuning](#live-tuning).
 * **`withNetworkTableInstance(NetworkTableInstance)`**: Default: the instance of your robot program.

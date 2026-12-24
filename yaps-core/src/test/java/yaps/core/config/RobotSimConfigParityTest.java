@@ -26,6 +26,7 @@ import yaps.core.electrical.BrushlessMotorPreset;
 import yaps.core.electrical.LeadAcidBatteryPreset;
 import yaps.core.electrical.MotorThermalPreset;
 import yaps.core.exceptions.RobotSimConfigurationException;
+import yaps.core.field.FieldOrigin;
 import yaps.core.gamepiece.GamePieceVariationSpec;
 import yaps.core.runtime.SimWorld;
 import yaps.core.runtime.SimWorldConfig;
@@ -71,8 +72,10 @@ final class RobotSimConfigParityTest {
     return stream;
   }
 
+  /** Uses the blue origin, as the engine that it is compared with. */
   private static SimWorld headless(final RobotSimConfig config) {
-    return new SimWorld(new SimWorldConfig(config).withHeadless(true));
+    return new SimWorld(
+        new SimWorldConfig(config).withHeadless(true).withFieldOrigin(FieldOrigin.BLUE));
   }
 
   private static List<YapsWorldSnapshot> run(final RobotSimConfig config) {
@@ -151,7 +154,7 @@ final class RobotSimConfigParityTest {
       config
           .withMass(Kilograms.of(20.0))
           .withWheel(SwerveWheelPreset.ANDYMARK_HIGRIP)
-          .withDriveMotor(DCMotor.getNEO(1))
+          .withDriveMotor(DCMotor.getNeo(1))
           .withSeed(1L);
       assertEquals(expected, run(world));
     }
@@ -167,7 +170,7 @@ final class RobotSimConfigParityTest {
             DCMotor.getKrakenX44Foc(1), BrushlessMotorPreset.KRAKEN_X44_FOC,
             DCMotor.getKrakenX44(1), BrushlessMotorPreset.KRAKEN_X44_TRAPEZOIDAL,
             DCMotor.getNeoVortex(1), BrushlessMotorPreset.NEO_VORTEX,
-            DCMotor.getNEO(1), BrushlessMotorPreset.NEO,
+            DCMotor.getNeo(1), BrushlessMotorPreset.NEO,
             DCMotor.getFalcon500Foc(1), BrushlessMotorPreset.FALCON_500_FOC,
             DCMotor.getFalcon500(1), BrushlessMotorPreset.FALCON_500_TRAPEZOIDAL);
     presets.forEach(

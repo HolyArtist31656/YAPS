@@ -80,7 +80,7 @@ class HubCollisionTest {
             .withNativeRequired(true);
     try (SimWorld world = new SimWorld(config)) {
       for (int loop = 0; loop < 150; loop++) {
-        world.setFieldRelativeChassisSpeeds(new ChassisVelocities(3.0, 0.0, 0.0));
+        world.setFieldRelativeChassisSpeeds(new ChassisVelocities(-3.0, 0.0, 0.0));
         world.simIterate();
       }
       return world.getSimPose().getX();
@@ -89,7 +89,7 @@ class HubCollisionTest {
 
   @Test
   void hubStopsTheRobot() {
-    assertTrue(driveIntoHub() < 4.62, "The robot drove through the Hub");
+    assertTrue(driveIntoHub() > 3.65, "The robot drove through the Hub");
   }
 
   @Test

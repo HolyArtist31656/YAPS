@@ -69,7 +69,7 @@ final class WpilibAdapterBridgeTest {
             BrushlessMotorPreset.KRAKEN_X44_TRAPEZOIDAL, DCMotor.getKrakenX44(1),
             BrushlessMotorPreset.KRAKEN_X44_FOC, DCMotor.getKrakenX44Foc(1),
             BrushlessMotorPreset.MINION, DCMotor.getMinion(1),
-            BrushlessMotorPreset.NEO, DCMotor.getNEO(1),
+            BrushlessMotorPreset.NEO, DCMotor.getNeo(1),
             BrushlessMotorPreset.NEO_VORTEX, DCMotor.getNeoVortex(1),
             BrushlessMotorPreset.FALCON_500_TRAPEZOIDAL, DCMotor.getFalcon500(1),
             BrushlessMotorPreset.FALCON_500_FOC, DCMotor.getFalcon500Foc(1));

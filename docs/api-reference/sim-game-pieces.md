@@ -13,6 +13,8 @@ A world has a fixed number of game pieces, numbered from `0`. Each one is in pla
 
 ## Put them in play
 
+Positions, velocities and spins use the origin of [`withFieldOrigin(...)`](field-origin.md). By default, X points to the blue wall.
+
 * **`launch(Translation3d position, Translation3d velocityMps)`** (`int`): Launches the first parked piece and returns its number. It returns `-1` if all pieces are in play.
 * **`launch(int, Translation3d position, Translation3d velocityMps, Translation3d angularVelocityRadPerSec)`**: Launches one piece with spin. For a shot toward `+X`, backspin is a negative Y value.
 * **`place(int, Translation3d)`**: Puts one piece on the field, at rest.
@@ -32,7 +34,7 @@ A world has a fixed number of game pieces, numbered from `0`. Each one is in pla
 
 ```java
 SimGamePieces fuel = world.getGamePieces();
-fuel.launch(new Translation3d(2.0, 4.035, 0.7), new Translation3d(2.8, 0.0, 6.0));
+fuel.launch(new Translation3d(6.27, 0.0, 0.7), new Translation3d(-2.8, 0.0, 6.0));
 
 // In every loop, after world.simIterate():
 for (ScoredGamePiece piece : fuel.pollScored()) {

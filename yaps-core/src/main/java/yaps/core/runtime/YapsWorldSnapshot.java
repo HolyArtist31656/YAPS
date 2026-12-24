@@ -20,7 +20,8 @@ import yaps.core.sensors.BodyFrameImuModel;
  * @param imuSample 3D body-frame IMU specific force and angular velocity reading
  * @param robotPoseBlueOrigin robot 3D pose in Blue-origin NWU field coordinates
  * @param robotPoseCenterOrigin robot 3D pose in AdvantageScope Center-origin coordinates
- * @param activeProjectiles immutable list of in-flight 3D projectile states
+ * @param activeProjectiles immutable list of in-flight 3D projectile states in Blue-origin NWU
+ *     field coordinates
  * @param activeContactCount number of active MuJoCo contacts (0 in headless JVM mode)
  * @param mujocoNativeActive whether the native MuJoCo 4.1.0 FFM bridge is active
  * @param robotOriginHeightMeters height of the robot pose above the carpet when its wheels touch it
@@ -61,7 +62,8 @@ public record YapsWorldSnapshot(
    * @param imuSample 3D body-frame IMU specific force and angular velocity reading
    * @param robotPoseBlueOrigin robot 3D pose in Blue-origin NWU field coordinates
    * @param robotPoseCenterOrigin robot 3D pose in AdvantageScope Center-origin coordinates
-   * @param activeProjectiles immutable list of in-flight 3D projectile states
+   * @param activeProjectiles immutable list of in-flight 3D projectile states in Blue-origin NWU
+   *     field coordinates
    * @param activeContactCount number of active MuJoCo contacts (0 in headless JVM mode)
    * @param mujocoNativeActive whether the native MuJoCo 4.1.0 FFM bridge is active
    */

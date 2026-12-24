@@ -315,19 +315,19 @@ final class SimWorldTelemetryUnitsAndTuningTest {
             .withGamePieceCount(2)
             .withTelemetrySink(new SimWorldTelemetry(telemetry(TelemetryVerbosity.MID)));
     try (SimWorld world = new SimWorld(config)) {
-      world.getGamePieces().place(1, new Translation3d(6.0, 2.0, 0.075));
+      world.getGamePieces().place(1, new Translation3d(2.27, 2.105, 0.075));
       world.getRobot(0).setMotorCommand("lift", 0.5);
       for (int i = 0; i < 75; i++) {
         world.simIterate();
       }
       world.updateTelemetry();
       Pose3d[] parts = poses("RobotComponentPoses");
-      Pose3d[] pieces = poses("GamePiecesBlueOrigin");
+      Pose3d[] pieces = poses("GamePiecesCenterRed");
       assertEquals(1, parts.length);
       assertEquals(0.3 + world.getRobot(0).getJointPosition("j_lift"), parts[0].getZ(), 1.0e-6);
       assertEquals(1, pieces.length);
-      assertEquals(6.0, pieces[0].getX(), 0.01);
-      assertEquals(2.0, pieces[0].getY(), 0.01);
+      assertEquals(2.27, pieces[0].getX(), 0.01);
+      assertEquals(2.105, pieces[0].getY(), 0.01);
     }
   }
 

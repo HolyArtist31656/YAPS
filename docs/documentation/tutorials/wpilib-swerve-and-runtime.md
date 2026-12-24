@@ -63,8 +63,10 @@ public class Drive implements Mechanism {
           while (true) {
             target =
                 new ChassisVelocities(
-                    -4.0 * controller.getLeftY(),
-                    -4.0 * controller.getLeftX(),
+                    // For a driver at the blue wall, which is toward +X.
+                    // On the red alliance, put a minus in front of both.
+                    4.0 * controller.getLeftY(),
+                    4.0 * controller.getLeftX(),
                     -6.0 * controller.getRightX());
             coroutine.yield();
           }
@@ -72,7 +74,7 @@ public class Drive implements Mechanism {
         .named("Drive with controller");
   }
 
-  public void simulationInit() {
+  public void simulationStart() {
     RobotSimConfig robotConfig =
         new RobotSimConfig()
             .withMass(Pounds.of(125))
@@ -122,12 +124,14 @@ public class Drive extends SubsystemBase {
         () ->
             target =
                 new ChassisVelocities(
-                    -4.0 * controller.getLeftY(),
-                    -4.0 * controller.getLeftX(),
+                    // For a driver at the blue wall, which is toward +X.
+                    // On the red alliance, put a minus in front of both.
+                    4.0 * controller.getLeftY(),
+                    4.0 * controller.getLeftX(),
                     -6.0 * controller.getRightX()));
   }
 
-  public void simulationInit() {
+  public void simulationStart() {
     RobotSimConfig robotConfig =
         new RobotSimConfig()
             .withMass(Pounds.of(125))
@@ -176,8 +180,8 @@ public class Robot extends TimedRobot {
   }
 
   @Override
-  public void simulationInit() {
-    drive.simulationInit();
+  public void simulationStart() {
+    drive.simulationStart();
   }
 
   @Override
@@ -209,8 +213,8 @@ public class Robot extends TimedRobot {
   }
 
   @Override
-  public void simulationInit() {
-    drive.simulationInit();
+  public void simulationStart() {
+    drive.simulationStart();
   }
 }
 ```

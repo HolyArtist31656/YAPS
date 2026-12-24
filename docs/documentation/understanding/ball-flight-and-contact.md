@@ -23,7 +23,7 @@ A spinning ball pulls air around with it. This pushes the ball to the side, and 
 * **No spin**: The ball lands shorter.
 * **Topspin**: The ball dives.
 
-Give a launch a spin in rad/s, around the axes of the field. For a shot toward `+X`, backspin is a negative Y value:
+Give a launch a spin in rad/s, around the axes of the field. For a shot toward `+X`, backspin is a negative Y value. This shot flies toward the red wall, which is `-X`, so its backspin is positive:
 
 ```java
 // Shoot ball 0 at 10 m/s and 45 degrees, with 40 rad/s of backspin.
@@ -31,9 +31,9 @@ world
     .getGamePieces()
     .launch(
         0,
-        new Translation3d(3.0, 2.0, 0.6),
-        new Translation3d(7.07, 0.0, 7.07),
-        new Translation3d(0.0, -40.0, 0.0));
+        new Translation3d(5.27, 2.035, 0.6),
+        new Translation3d(-7.07, 0.0, 7.07),
+        new Translation3d(0.0, 40.0, 0.0));
 ```
 
 In tests with real balls, the lift levels off at high spin. In MuJoCo, it keeps growing. Up to about `75 rad/s`, the difference in range stays within 2% at `10 m/s`. Above that, simulated balls fly too far.

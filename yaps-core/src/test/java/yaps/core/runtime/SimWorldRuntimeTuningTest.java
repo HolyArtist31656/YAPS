@@ -20,7 +20,8 @@ import yaps.core.telemetry.SimWorldTelemetrySink;
 /** Covers the settings of a {@link SimWorld} that can change while it runs, and their lock. */
 final class SimWorldRuntimeTuningTest {
 
-  private static final ChassisVelocities FORWARD = new ChassisVelocities(4.0, 0.0, 0.0);
+  /** Toward the red wall, which the robots face at the start. */
+  private static final ChassisVelocities FORWARD = new ChassisVelocities(-4.0, 0.0, 0.0);
 
   private static SimWorldConfig headless() {
     return new SimWorldConfig(new RobotSimConfig()).withHeadless(true);
@@ -32,7 +33,7 @@ final class SimWorldRuntimeTuningTest {
     for (int i = 0; i < periods; i++) {
       world.simIterate();
     }
-    return world.getSimPose().getX() - start;
+    return start - world.getSimPose().getX();
   }
 
   /** With the wheels at the edge of grip, distance from rest is proportional to friction. */
@@ -66,7 +67,7 @@ final class SimWorldRuntimeTuningTest {
         for (int i = 0; i < 10; i++) {
           world.simIterate();
         }
-        meters[k] = other.getSimPose().getX() - start;
+        meters[k] = start - other.getSimPose().getX();
       }
     }
     assertEquals(0.25, meters[1] / meters[0], 0.05);

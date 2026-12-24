@@ -15,13 +15,15 @@ A running simulation with a field, robots and game pieces.
 
 * **`new SimWorld(SimWorldConfig)`**: Finds MuJoCo and creates the world. If the library is missing, it logs `YAPS runs WITHOUT MuJoCo` and runs headless.
 
-Use a world from one thread only. In a robot project, that is `simulationInit()` and `simulationPeriodic()`.
+Use a world from one thread only. In a robot project, that is `simulationStart()` and `simulationPeriodic()`.
 
 ## Step it
 
 * **`simIterate()`**: Advances the world by 20 ms. Call it once per robot loop.
 * **`updateTelemetry()`**: Publishes the current state. Without it, nothing reaches NetworkTables.
 * **`close()`**: Frees the memory of MuJoCo. Call it at the end of a test.
+
+Poses and velocities use the origin of WPILib 2027: the center of the field, with X toward the blue wall. [`withFieldOrigin(...)`](field-origin.md) changes it.
 
 ## Drive your robot
 
@@ -36,7 +38,7 @@ To drive with motor voltages, use [`SwerveDriveSim`](swerve-drive-sim.md).
 
 ## Read your robot
 
-* **`getSimPose()`** and **`getSimPose3d()`**: True pose from the blue origin. On flat carpet, the height is `0`.
+* **`getSimPose()`** and **`getSimPose3d()`**: True pose on the field. On flat carpet, the height is `0`.
 * **`getBatteryVoltage()`** (`Voltage`) and **`isBrownedOut()`**: State of the battery.
 * **`getSnapshot()`** (`YapsWorldSnapshot`): Many values at once. See [below](#yapsworldsnapshot).
 * **`getSimulationTime()`** (`Time`): Simulated time since the start.
@@ -66,7 +68,7 @@ A dashboard can do the same with [live tuning](sim-world-telemetry.md#live-tunin
 
 ## YapsWorldSnapshot
 
-A record with the state after the latest step, in plain numbers:
+A record with the state after the latest step, in plain numbers. Its poses do not follow `withFieldOrigin(...)`: `robotPoseBlueOrigin()` and `activeProjectiles()` are always from the blue corner.
 
 * **`simulatedTimeSeconds()`**, **`batteryVoltageVolts()`**: As above.
 * **`totalSupplyCurrentAmps()`**: Current from the battery. It is negative when braking returns more than the robot uses.
@@ -79,7 +81,7 @@ A record with the state after the latest step, in plain numbers:
 
 ```java
 try (SimWorld world = new SimWorld(new SimWorldConfig(new RobotSimConfig()))) {
-  world.setFieldRelativeChassisSpeeds(new ChassisVelocities(2.0, 0.0, 0.0));
+  world.setFieldRelativeChassisSpeeds(new ChassisVelocities(-2.0, 0.0, 0.0)); // To the red wall.
   for (int loop = 0; loop < 50; loop++) {
     world.simIterate();
   }

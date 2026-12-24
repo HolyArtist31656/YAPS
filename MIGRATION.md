@@ -55,7 +55,7 @@ YapsWorldSnapshot snapshot = world.stepRobotPeriod();
 // After
 SimWorld world = new SimWorld(new SimWorldConfig(robot));
 
-world.setFieldRelativeChassisSpeeds(new ChassisVelocities(2.0, 0.0, 0.0));
+world.setFieldRelativeChassisSpeeds(new ChassisVelocities(-2.0, 0.0, 0.0)); // X is turned, see below
 world.simIterate();
 Pose2d pose = world.getSimPose();
 ```
@@ -101,7 +101,10 @@ SimWorld world =
     new SimWorld(
         new SimWorldConfig(robot).withSeasonField("rebuilt").withGamePieceCount(24));
 
-world.getGamePieces().launch(new Translation3d(3.0, 4.0, 0.6), new Translation3d(7.0, 0.0, 7.0));
+// The same shot, seen from the center of the field.
+world
+    .getGamePieces()
+    .launch(new Translation3d(5.27, 0.035, 0.6), new Translation3d(-7.0, 0.0, 7.0));
 world.simIterate();
 for (ScoredGamePiece piece : world.getGamePieces().pollScored()) {
   System.out.println(piece.alliance()); // AllianceColor.BLUE or AllianceColor.RED
@@ -221,6 +224,8 @@ The new classes are in the package `yaps.wpilib`. The old ones are in `yaps.adap
 
 ## Behavior to know about
 
+- **`SimWorld` uses the field origin of WPILib 2027.** Poses start at the center of the field, and X points to the blue wall. `YapsWorld` and the classes in `yaps.adapters.wpilib` still use the blue corner, with X toward the red wall. For a field of length `L` and width `W`, a pose `(x, y, heading)` becomes `(L/2 - x, W/2 - y, heading + 180 deg)`. Field-relative velocities and spins change the sign of X and Y. The same formulas convert back. To keep your old numbers, call `SimWorldConfig.withFieldOrigin(FieldOrigin.BLUE)`. If you create a `SimWorldTelemetryConfig` yourself, set it there too.
+- **Field descriptions stay on the blue corner.** `withObstacles(...)`, `withField(...)` and field packs do not change with the origin.
 - **Your own field pack is now solid.** Obstacles and MJCF elements of a pack are loaded into MuJoCo, also with the old `RobotSimulationConfig.builder().withSeasonField(...)`. Earlier versions ignored them. Check that they do not stand where your robots start.
 - **The default field stays open carpet.** `StandardArenaFieldProvider` lists two pillars in its manifest. They are the only obstacles that are not loaded, so that existing simulations keep their results.
 - **`withWheel(...)` also sets the wheel radius.** The old builder kept 4 in wheels until you called `withWheelRadiusMeters(...)`. If you relied on that, call `withWheelRadius(...)` after `withWheel(...)`.
