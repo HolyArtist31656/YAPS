@@ -46,6 +46,8 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 * Units in AdvantageScope: `SimWorldTelemetry` publishes the unit of each number as the topic property `unit`, with the same names as YAMS. See [Units](../api-reference/sim-world-telemetry.md#units).
 * The topic `SimulationTimeSeconds` at `TelemetryVerbosity.HIGH`.
 * Live tuning: `SimWorldTelemetryConfig.withLiveTuning(true)` lets a dashboard change the brownout voltage and the carpet grip under `NT:/Tuning/<tableName>/`. `TunedRun` shows that a run no longer matches its config. It is off by default. See [Live tuning](../api-reference/sim-world-telemetry.md#live-tuning).
+* A new world keeps its config even if AdvantageScope still sends a value from before the restart. A value that is not allowed gives one warning instead of about three per second. See [Live tuning](../api-reference/sim-world-telemetry.md#live-tuning).
+* AdvantageScope 27 shows an edit box only for the topics that can be tuned. All others have the topic property `mutable` set to `false`.
 * `SimWorld.setBrownoutVoltage(...)`, `setCarpetFrictionScale(...)` and `isTunedRun()` do the same from code.
 * `SimWorldConfig.withDeterminismLock(true)` refuses such changes, for tests and replays.
 * Custom robots work with game pieces: `withRobotModel(...)` and `withGamePieceCount(...)` can be used together. Custom robots with other robots or on a field with ramps, funnels, nets or bending walls are still refused, and the exception now gives the reason.
