@@ -55,11 +55,11 @@ final class ArticulatedMechanismRobotModelTest {
   private static double distanceIn(final RobotModel model, final double seconds) {
     try (SimWorld world = open(model)) {
       double start = world.getSimPose().getX();
-      world.setFieldRelativeChassisSpeeds(new ChassisVelocities(2.0, 0.0, 0.0));
+      world.setFieldRelativeChassisSpeeds(new ChassisVelocities(-2.0, 0.0, 0.0));
       for (int i = 0; i < Math.round(seconds / 0.02); i++) {
         world.simIterate();
       }
-      return world.getSimPose().getX() - start;
+      return start - world.getSimPose().getX();
     }
   }
 
