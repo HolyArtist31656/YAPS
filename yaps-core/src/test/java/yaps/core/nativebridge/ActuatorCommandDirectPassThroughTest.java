@@ -125,4 +125,20 @@ final class ActuatorCommandDirectPassThroughTest {
       assertEquals(2.0 * afterOne, bridge.jointVelocity(0), 1.0e-12);
     }
   }
+
+  /** An ID outside the model is dropped. It must not throw, and must not reach another actuator. */
+  @Test
+  void anIdOutsideTheModelIsIgnoredWithoutAnException() {
+    try (NativePhysicsBridge bridge = open(NativeLibraryTestSupport.requireMujoco())) {
+      for (int actuatorId : new int[] {GAINS.length, 99, -1, Integer.MIN_VALUE}) {
+        bridge.queueActuatorCommand(actuatorId, 0, 5.0, 12.0);
+      }
+      bridge.queueActuatorCommand(0, 0, 2.25, 12.0);
+      bridge.step(STEP_SECONDS);
+      assertControl(2.25, appliedControl(bridge, 0), "motor");
+      for (int actuator = 1; actuator < GAINS.length; actuator++) {
+        assertEquals(0.0, appliedControl(bridge, actuator), "actuator " + actuator);
+      }
+    }
+  }
 }
