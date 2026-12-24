@@ -1,0 +1,70 @@
+# Copyright (c) 2026 Yet Another Software Suite
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+# GitHub cancels a job after 15 minutes if no hosted runner picks it up. This happens to the macOS
+# jobs when macOS runners are scarce, and no timeout in a workflow changes it. This workflow runs
+# such jobs again. It leaves a run alone if any job of it started and then failed.
+
+name: Rerun Jobs That Never Started
+
+on:
+  workflow_run:
+    workflows: [YAPS Continuous Integration, Publish Maven to GitHub Pages]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  rerun:
+    # The loop below handles all later attempts. A pull request from a fork never gets here.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Rerun up to four times
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WAIT_SECONDS: "600"
+          POLL_SECONDS: "60"
+        run: |
+          set -euo pipefail
+          for try in 1 2 3 4; do
+            # Prints the number of failed jobs, and how many of them never ran a step.
+            counts=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
+              [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+              | "\(length) \(map(select((.steps | length) == 0)) | length)"')
+            read -r failed unstarted <<< "$counts"
+            if [ "$failed" -eq 0 ] || [ "$failed" -ne "$unstarted" ]; then
+              echo "$failed failed jobs, $unstarted of them never started. Not a runner shortage."
+              exit 0
+            fi
+            sleep "$WAIT_SECONDS"
+            # An old commit must not replace the Maven repository of a newer one.
+            if [ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$HEAD_SHA" ]; then
+              echo "main has moved on. Its own run publishes the newer commit."
+              exit 0
+            fi
+            echo "Try $try: rerunning $unstarted jobs that never started."
+            gh run rerun "$RUN_ID" --failed
+            sleep "$POLL_SECONDS"
+            until [ "$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .status)" = completed ]; do
+              sleep "$POLL_SECONDS"
+            done
+            conclusion=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .conclusion)
+            echo "Try $try ended with $conclusion."
+            if [ "$conclusion" = success ]; then
+              exit 0
+            fi
+          done
+          echo "::error::Still no runner after four more tries. Rerun the failed jobs by hand."
+          exit 1
