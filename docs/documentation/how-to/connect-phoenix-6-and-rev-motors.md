@@ -185,7 +185,7 @@ Create one `SparkMaxSim` or `SparkFlexSim` per motor, for example `new SparkFlex
 {% step %}
 ### Call it from the robot loop
 
-Create the class in `simulationInit()` and call `update()` in `simulationPeriodic()`. Delete the vendor's own physics from your code, such as a `DCMotorSim` for the drive motors. Two simulations would fight over the same encoder.
+Create the class in `simulationStart()` and call `update()` in `simulationPeriodic()`. Delete the vendor's own physics from your code, such as a `DCMotorSim` for the drive motors. Two simulations would fight over the same encoder.
 
 **Check it:** Drive forward. The drive encoder position in your dashboard counts up, and `YAPS/RobotPoseCenterRed` moves.
 

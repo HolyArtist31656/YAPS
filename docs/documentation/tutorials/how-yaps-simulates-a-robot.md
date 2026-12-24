@@ -56,7 +56,7 @@ SimWorld world =
 
 Without `withSeasonField(...)`, you get open carpet with four walls. `"rebuilt"` is the 2026 field.
 
-Create the world in `simulationInit()`. WPILib calls that method only on your computer. YAPS does not run on the SystemCore, the computer on a real robot.
+Create the world in `simulationStart()`. WPILib calls that method only on your computer. YAPS does not run on the SystemCore, the computer on a real robot.
 
 **Check it:** `world.isNativePhysicsActive()` returns `true`. This means that MuJoCo runs, the engine that lets things collide.
 

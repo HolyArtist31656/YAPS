@@ -15,7 +15,7 @@ A running simulation with a field, robots and game pieces.
 
 * **`new SimWorld(SimWorldConfig)`**: Finds MuJoCo and creates the world. If the library is missing, it logs `YAPS runs WITHOUT MuJoCo` and runs headless.
 
-Use a world from one thread only. In a robot project, that is `simulationInit()` and `simulationPeriodic()`.
+Use a world from one thread only. In a robot project, that is `simulationStart()` and `simulationPeriodic()`.
 
 ## Step it
 

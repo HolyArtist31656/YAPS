@@ -61,7 +61,7 @@ public class Robot extends TimedRobot {
   private SimWorld world;
 
   @Override
-  public void simulationInit() {
+  public void simulationStart() {
     RobotSimConfig robotConfig =
         new RobotSimConfig()
             .withMass(Kilograms.of(56))
