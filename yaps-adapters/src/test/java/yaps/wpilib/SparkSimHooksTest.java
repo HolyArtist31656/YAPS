@@ -112,7 +112,7 @@ final class SparkSimHooksTest {
         for (int i = 0; i < 50; i++) {
           drive.simIterate();
         }
-        assertTrue(world.getSimPose().getX() - start > 0.5, "at " + world.getSimPose());
+        assertTrue(start - world.getSimPose().getX() > 0.5, "at " + world.getSimPose());
         for (int module = 0; module < 4; module++) {
           SparkSim spark = sparks.get(module);
           assertEquals(
