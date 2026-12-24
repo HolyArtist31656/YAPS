@@ -27,6 +27,9 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 
 * `FieldOrigin.CENTER_RED`, the field frame of WPILib 2027 and of **Center/Red** in AdvantageScope. The topics end in `CenterRed`. It is the default. See [`FieldOrigin`](../api-reference/field-origin.md).
 * A new API in the style of YAMS: `RobotSimConfig`, `SimWorldConfig`, `SimWorld`, `SimRobot` and `SimGamePieces`. It takes and returns WPILib units and geometry. See the [API Reference](../api-reference/README.md).
+* `SwerveRobotSimConfig`, a `RobotSimConfig` that starts with the swerve drive of the YAMS docs: NEO motors with a stator limit of 40 A. See [`SwerveRobotSimConfig`](../api-reference/swerve-robot-sim-config.md).
+* `SparkSimHooks` connects the simulated SPARKs of REVLib `2027.0.0-beta-1` or newer. By default, the CAN bus is instant and the noise has a fixed seed. See [`SparkSimHooks`](../api-reference/spark-sim-hooks.md).
+* `ArticulatedMechanismMjcfBuilder.buildRobotModel()` returns a `RobotModel` that stands on the carpet and drives. `buildMjcf()` is unchanged. See [`RobotModel`](../api-reference/robot-model.md#from-the-mechanism-builder).
 * The package `yaps.wpilib` with `SimWorldTelemetry`, `SwerveDriveSim` and `MotorSimAdapter`.
 * `SimWorldConfig.withSeasonField(...)` selects a season field pack by name, or takes your own `SeasonFieldProvider`. See [How do I add a new season field?](../documentation/how-to/kickoff-field-pack.md)
 * The 2026 field is a field pack. `withSeasonField("rebuilt")` sets the field size, Towers, ramps, Hubs, nets and FUEL at once. Its parts are in `yaps.fieldpack.rebuilt.RebuiltField`.
@@ -46,6 +49,8 @@ The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATIO
 * Units in AdvantageScope: `SimWorldTelemetry` publishes the unit of each number as the topic property `unit`, with the same names as YAMS. See [Units](../api-reference/sim-world-telemetry.md#units).
 * The topic `SimulationTimeSeconds` at `TelemetryVerbosity.HIGH`.
 * Live tuning: `SimWorldTelemetryConfig.withLiveTuning(true)` lets a dashboard change the brownout voltage and the carpet grip under `NT:/Tuning/<tableName>/`. `TunedRun` shows that a run no longer matches its config. It is off by default. See [Live tuning](../api-reference/sim-world-telemetry.md#live-tuning).
+* A new world keeps its config even if AdvantageScope still sends a value from before the restart. A value that is not allowed gives one warning instead of about three per second. See [Live tuning](../api-reference/sim-world-telemetry.md#live-tuning).
+* AdvantageScope 27 shows an edit box only for the topics that can be tuned. All others have the topic property `mutable` set to `false`.
 * `SimWorld.setBrownoutVoltage(...)`, `setCarpetFrictionScale(...)` and `isTunedRun()` do the same from code.
 * `SimWorldConfig.withDeterminismLock(true)` refuses such changes, for tests and replays.
 * Custom robots work with game pieces: `withRobotModel(...)` and `withGamePieceCount(...)` can be used together. Custom robots with other robots or on a field with ramps, funnels, nets or bending walls are still refused, and the exception now gives the reason.

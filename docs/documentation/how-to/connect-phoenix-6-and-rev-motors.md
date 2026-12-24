@@ -98,6 +98,10 @@ public final class SwerveSimulation {
 {% endtab %}
 
 {% tab title="REVLib" %}
+{% hint style="info" %}
+**REVLib `2027.0.0-beta-1` or newer:** Use [`SparkSimHooks`](../../api-reference/spark-sim-hooks.md) instead. There, this form of `iterate(...)` is deprecated and ignores the battery voltage.
+{% endhint %}
+
 ```java
 package first.robot;
 

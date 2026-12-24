@@ -51,9 +51,11 @@ import yaps.spi.HardwareSimulationAdapter;
  *
  * <p>A value that cannot be simulated throws a {@link RobotSimConfigurationException} that names
  * the method to fix.
+ *
+ * <p>{@link SwerveRobotSimConfig} starts with the swerve drive of the YAMS docs instead.
  */
 @SuppressWarnings("deprecation") // RobotSimulationConfig is still the engine's own format.
-public final class RobotSimConfig {
+public class RobotSimConfig {
 
   private Mass mass = Kilograms.of(56.0);
   private Distance trackWidth = Meters.of(0.60);

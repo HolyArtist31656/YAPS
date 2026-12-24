@@ -87,7 +87,7 @@ double range = state.positionMeters().x();
 These write MJCF text for experiments outside of a `SimWorld`. Load it with `NativePhysicsBridge`.
 
 * **`yaps.core.gamepiece.DeformableGamePieceMjcfBuilder`**: A soft ball that deforms. Options: `withMaterialPreset(...)`, `withGeometry(...)` and `withGridResolution(...)`.
-* **`yaps.core.scene.ArticulatedMechanismMjcfBuilder`**: A chassis with an elevator, a turret or an arm. Options: `withChassis(...)`, `withTendonElevator(...)`, `withTurret(...)` and `withPivotingArm(...)`.
+* **`yaps.core.scene.ArticulatedMechanismMjcfBuilder`**: A chassis with an elevator, a turret or an arm. Options: `withChassis(...)`, `withTendonElevator(...)`, `withTurret(...)` and `withPivotingArm(...)`. `buildRobotModel()` returns a [`RobotModel`](robot-model.md#from-the-mechanism-builder) for a world, and `buildMjcf()` a complete scene.
 
 Both end with `buildMjcf()`.
 

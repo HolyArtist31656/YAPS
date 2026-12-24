@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -22,6 +20,7 @@ jobs:
   build-native-zips:
     name: Package Native Zip (${{ matrix.classifier }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +40,8 @@ jobs:
             zip_dir: osx/universal/shared
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Download MuJoCo 4.1.0 SDK (Linux)
         if: runner.os == 'Linux'
         shell: bash
@@ -123,11 +124,18 @@ jobs:
   publish-pages:
     needs: build-native-zips
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

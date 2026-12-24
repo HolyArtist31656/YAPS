@@ -68,11 +68,13 @@ The topics are under `NT:/Tuning/<tableName>/`, for example `NT:/Tuning/YAPS/`. 
 * **`CarpetFrictionScale`** (`double`): Grip of the wheels of all robots. `1.0` is the normal carpet, `0.5` is half the grip. From `0` to `2`. Game pieces roll as before.
 * **`TunedRun`** (`boolean`): Turns `true` with the first value that differs from your config. It stays `true` until you create a new world, because your config alone no longer repeats the run.
 
-Each `updateTelemetry()` reads the values, and the next `simIterate()` uses them. A value that is not allowed is replaced by the one in use, with a warning in the console.
+Each `updateTelemetry()` reads the values, and the next `simIterate()` uses them. A value that is not allowed is replaced by the one in use. The console shows one warning for it, even if the dashboard keeps sending it.
 
 A new world starts with the values of your config. Copy the ones you want to keep into your code.
 
-In AdvantageScope, turn on tuning mode first. Then edit the fields under `NT:/Tuning`.
+In AdvantageScope, turn on tuning mode first. Then edit the fields under `NT:/Tuning`. The other topics have the property `mutable` set to `false`, so AdvantageScope 27 shows no edit box for them.
+
+**After a restart**, AdvantageScope still sends the value in its box four times per second. YAPS ignores a value that arrives within 1 second of the connection or of a new world, and logs a warning. A different value works at once. To use the same value again, clear the box, wait a second and type it again.
 
 **It does not work with** [`withDeterminismLock(true)`](sim-world-config.md#repeatable-runs). Creating the world then throws a `RobotSimConfigurationException`.
 
