@@ -11,13 +11,17 @@ import static org.wpilib.units.Units.Volts;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.LongSupplier;
 import java.util.function.ObjDoubleConsumer;
 import java.util.function.ToDoubleFunction;
 import org.jspecify.annotations.Nullable;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.networktables.BooleanPublisher;
+import org.wpilib.networktables.ConnectionInfo;
 import org.wpilib.networktables.DoubleEntry;
 import org.wpilib.networktables.DoublePublisher;
 import org.wpilib.networktables.DoubleTopic;
@@ -58,7 +62,10 @@ import yaps.core.telemetry.TelemetryVerbosity;
  * <p>Numbers with a unit carry it in the topic property {@code "unit"}, which AdvantageScope reads.
  *
  * <p>{@link SimWorldTelemetryConfig#withLiveTuning} adds values that a dashboard can change, under
- * {@code /Tuning/} and the table name. They are read in every {@link SimWorld#updateTelemetry()}.
+ * {@code /Tuning/} and the table name. They are read in every {@link SimWorld#updateTelemetry()}. A
+ * value that a dashboard still repeats from an earlier run is ignored. All other topics have the
+ * property {@code "mutable"} set to {@code false}, so AdvantageScope 27 does not offer to edit
+ * them.
  */
 public final class SimWorldTelemetry implements SimWorldTelemetrySink {
 
@@ -69,6 +76,15 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
   /** Simulated times are multiples of 1 ms, so this absorbs rounding only. */
   private static final double TIME_TOLERANCE_SECONDS = 1.0e-6;
 
+  /**
+   * A dashboard in tuning mode sends each typed value again after this time at the latest.
+   * AdvantageScope does it every 0.25 s.
+   */
+  private static final double REPEAT_SECONDS = 1.0;
+
+  /** Longest time that one loop adds to the clock, so that a paused program is not a silence. */
+  private static final double MAX_LOOP_SECONDS = 0.1;
+
   private final FieldOrigin origin;
   private final String poseSuffix;
   private final NetworkTable table;
@@ -77,6 +93,8 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
   private final DoublePublisher batteryVoltage;
   private final @Nullable MidTopics midTopics;
   private final @Nullable HighTopics highTopics;
+  private final NetworkTableInstance networkTables;
+  private final LongSupplier nanoTime;
   private final @Nullable NetworkTable tuningTable;
   private @Nullable TuningTopics tuningTopics;
 
@@ -86,7 +104,13 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
    * @param config table, level and origin
    */
   public SimWorldTelemetry(final SimWorldTelemetryConfig config) {
+    this(config, System::nanoTime);
+  }
+
+  /** Creates the publishers with a clock that a test can move. */
+  SimWorldTelemetry(final SimWorldTelemetryConfig config, final LongSupplier nanoTime) {
     Objects.requireNonNull(config, "config must not be null");
+    this.nanoTime = nanoTime;
     origin = config.getFieldOrigin();
     poseSuffix =
         switch (origin) {
@@ -94,11 +118,10 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
           case CENTER -> "";
           case CENTER_RED -> "CenterRed";
         };
-    NetworkTableInstance networkTables =
-        config.getNetworkTableInstance().orElseGet(NetworkTableInstance::getDefault);
+    networkTables = config.getNetworkTableInstance().orElseGet(NetworkTableInstance::getDefault);
     table = networkTables.getTable(config.getTableName());
     TelemetryVerbosity verbosity = config.getTelemetryVerbosity();
-    robotPose = opened(table.getStructTopic("RobotPose" + poseSuffix, Pose3d.struct).publish());
+    robotPose = readOnly(table.getStructTopic("RobotPose" + poseSuffix, Pose3d.struct).publish());
     batteryVoltage = number("BatteryVoltageVolts", "volts");
     midTopics =
         verbosity.compareTo(TelemetryVerbosity.MID) >= 0
@@ -128,7 +151,7 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
     private final StructArrayPublisher<Pose3d> otherRobotPoses = poses("NpcRobotPoses");
     // Relative to the robot, so the name has no origin suffix.
     private final StructArrayPublisher<Pose3d> componentPoses =
-        opened(table.getStructArrayTopic("RobotComponentPoses", Pose3d.struct).publish());
+        readOnly(table.getStructArrayTopic("RobotComponentPoses", Pose3d.struct).publish());
     private final StructArrayPublisher<Pose3d> gamePieces = poses("GamePieces");
     private final StructArrayPublisher<Pose3d> projectiles = poses("Projectiles");
     private final DoublePublisher supplyCurrent = number("SupplyCurrentAmps", "amps");
@@ -162,7 +185,7 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
     private final DoublePublisher perimeterFlex = number("MaxPerimeterFlexMm", "millimeters");
     private final DoublePublisher funnelFlex = number("MaxFunnelFlexDeg", "degrees");
     private final IntegerPublisher contacts =
-        opened(table.getIntegerTopic("ActiveContacts").publish());
+        readOnly(table.getIntegerTopic("ActiveContacts").publish());
     private final BooleanPublisher nativeActive = flag("MujocoNativeActive");
     private final DoublePublisher motorTemperature = number("PeakMotorTempCelsius", "celsius");
     private final DoublePublisher simulationTime = number("SimulationTimeSeconds", "seconds");
@@ -195,6 +218,13 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
     private final List<Tunable> tunables;
     private final BooleanPublisher tunedRun;
 
+    /** Address and port of each connection in the previous loop. */
+    private Set<String> connections = Set.of();
+
+    private long lastNanos = nanoTime.getAsLong();
+    private double nowSeconds;
+    private double repeatsUntilSeconds = Double.NEGATIVE_INFINITY;
+
     private TuningTopics(final NetworkTable parent, final SimWorld world) {
       tunables =
           List.of(
@@ -210,14 +240,30 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
                   SimWorld::getCarpetFrictionScale,
                   SimWorld::setCarpetFrictionScale,
                   world));
-      tunedRun = opened(parent.getBooleanTopic("TunedRun").publish());
+      tunedRun = readOnly(parent.getBooleanTopic("TunedRun").publish());
     }
 
     private void exchange(final SimWorld world) {
+      advanceClock();
+      // To a new world, every connection is new.
+      Set<String> current = new HashSet<>();
+      for (ConnectionInfo connection : networkTables.getConnections()) {
+        current.add(connection.remoteIp + ":" + connection.remotePort);
+      }
+      if (!connections.containsAll(current)) {
+        repeatsUntilSeconds = nowSeconds + REPEAT_SECONDS;
+      }
+      connections = current;
       for (Tunable tunable : tunables) {
-        tunable.exchange(world);
+        tunable.exchange(world, nowSeconds, nowSeconds < repeatsUntilSeconds);
       }
       tunedRun.set(world.isTunedRun());
+    }
+
+    private void advanceClock() {
+      long nanos = nanoTime.getAsLong();
+      nowSeconds += Math.min((nanos - lastNanos) * 1.0e-9, MAX_LOOP_SECONDS);
+      lastNanos = nanos;
     }
   }
 
@@ -229,6 +275,17 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
 
     /** Value that this class last wrote to or read from the topic. */
     private double lastSeen;
+
+    /** Value from an earlier run that a dashboard still repeated when it met this world. */
+    private @Nullable Double leftover;
+
+    private double leftoverSeenSeconds;
+
+    /** Whether a dashboard has changed this world, which ends the search for a leftover. */
+    private boolean edited;
+
+    /** Value that the world refused last, so that its repeats are not logged. */
+    private @Nullable Double refused;
 
     private Tunable(
         final DoubleTopic topic,
@@ -247,21 +304,64 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
       }
     }
 
-    private void exchange(final SimWorld world) {
+    private void exchange(
+        final SimWorld world, final double nowSeconds, final boolean newConnection) {
       double requested = entry.get();
-      if (requested != lastSeen) {
-        try {
-          setter.accept(world, requested);
-        } catch (IllegalArgumentException ex) {
-          LOGGER.log(
-              Level.WARNING, "Ignored " + entry.getTopic().getName() + ": " + ex.getMessage());
-        }
+      if (requested != lastSeen && !isLeftover(requested, nowSeconds, newConnection)) {
+        apply(world, requested);
       }
       // Shows the value in use after a refused one, and after robot code called the setter.
       lastSeen = getter.applyAsDouble(world);
       if (requested != lastSeen) {
         entry.set(lastSeen);
       }
+    }
+
+    private void apply(final SimWorld world, final double requested) {
+      try {
+        setter.accept(world, requested);
+        edited = true;
+        refused = null;
+      } catch (IllegalArgumentException ex) {
+        if (!Double.valueOf(requested).equals(refused)) {
+          refused = requested;
+          LOGGER.log(
+              Level.WARNING, "Ignored " + entry.getTopic().getName() + ": " + ex.getMessage());
+        }
+      }
+    }
+
+    /**
+     * Returns whether a value is a repeat from an earlier run instead of an edit.
+     *
+     * <p>Nobody types a value within {@link #REPEAT_SECONDS} of connecting, so a value that arrives
+     * then is old. It stays old until its repeats stop, because the user cleared the box.
+     */
+    private boolean isLeftover(
+        final double requested, final double nowSeconds, final boolean newConnection) {
+      if (edited) {
+        return false;
+      }
+      if (leftover == null) {
+        if (!newConnection) {
+          return false;
+        }
+        leftover = requested;
+        LOGGER.log(
+            Level.WARNING,
+            "Ignored "
+                + entry.getTopic().getName()
+                + " = "
+                + requested
+                + " from an earlier run. To use it, clear the box in the dashboard for "
+                + REPEAT_SECONDS
+                + " s and type it again.");
+      } else if (!leftover.equals(requested)
+          || (!newConnection && nowSeconds - leftoverSeenSeconds > REPEAT_SECONDS)) {
+        return false;
+      }
+      leftoverSeenSeconds = nowSeconds;
+      return true;
     }
   }
 
@@ -298,12 +398,12 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
   }
 
   private StructArrayPublisher<Pose3d> poses(final String name) {
-    return opened(table.getStructArrayTopic(name + poseSuffix, Pose3d.struct).publish());
+    return readOnly(table.getStructArrayTopic(name + poseSuffix, Pose3d.struct).publish());
   }
 
   private DoublePublisher number(final String name, final String unit) {
     DoubleTopic topic = table.getDoubleTopic(name);
-    DoublePublisher publisher = opened(topic.publish());
+    DoublePublisher publisher = readOnly(topic.publish());
     setUnit(topic, unit);
     return publisher;
   }
@@ -319,7 +419,13 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
   }
 
   private BooleanPublisher flag(final String name) {
-    return opened(table.getBooleanTopic(name).publish());
+    return readOnly(table.getBooleanTopic(name).publish());
+  }
+
+  /** Tells a dashboard that a topic is a measurement. AdvantageScope 27 then has no edit box. */
+  private <P extends Publisher> P readOnly(final P publisher) {
+    publisher.getTopic().setProperty("mutable", "false");
+    return opened(publisher);
   }
 
   private <P extends Publisher> P opened(final P publisher) {
