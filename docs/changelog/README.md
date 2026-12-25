@@ -85,6 +85,8 @@ These classes keep working and give the same results. There is no date for remov
 
 ### Fixed
 
+* A step of more than 10 seconds is an error. A timestamp or a number of milliseconds given by mistake simulated for hours, and a very large value overflowed.
+* `NativePhysicsBridge.open(...)` freed no native world if it failed after creating one, for example with a native library that is older than the Java code.
 * `flexingFieldPanelPosesBlueOrigin()` and the flex readings are right for a field without bending walls.
 * `WpilibSwerveSimBridge` sends rotor position, rotor velocity, bus voltage and simulation time to all four adapters. Before, encoders stayed at zero unless you also registered the adapters. It throws an exception if they are registered in a different module order.
 * `YAPS.json` uses the WPILib 2027 key `wpilibVersion` with the value `2027.1-1`. It used `frcYear` before.

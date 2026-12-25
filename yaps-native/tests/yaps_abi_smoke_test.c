@@ -250,6 +250,13 @@ int main(void) {
       yaps_world_step(world, 0.02, &bad_cmd, 1U, states, 4U, &body_count, NULL, 0U, &stats) ==
       YAPS_STATUS_NON_FINITE_INPUT);
 
+  /* A timestamp or microseconds by mistake, up to a value whose substep count overflows. */
+  const double too_long[] = {10.001, 3600.0, 20000.0, 1e16, 1e300};
+  for (size_t i = 0; i < sizeof(too_long) / sizeof(too_long[0]); ++i) {
+    YAPS_REQUIRE(yaps_world_step(world, too_long[i], NULL, 0U, states, 4U, &body_count, NULL, 0U,
+                                 &stats) == YAPS_STATUS_INVALID_ARGUMENT);
+  }
+
   /* Verify nominal 20 ms WPILib loop advances exactly 20 x 1 ms substeps. */
   YapsActuatorCommand good_cmd = {
       .actuator_id = 0U,

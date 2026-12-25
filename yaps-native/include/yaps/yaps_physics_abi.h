@@ -314,7 +314,8 @@ YAPS_API YapsStatusCode yaps_world_set_body_velocity(
  * IMPORTANT FOR JAVA 25 FFM: Do NOT bind this function with Linker.Option.critical().
  *
  * @param world           Valid world handle.
- * @param step_seconds    Finite positive duration, rounded to a whole number of substeps (min 1).
+ * @param step_seconds    Finite positive duration of at most 10 seconds, rounded to a whole number of
+ *     substeps (min 1).
  * @param commands        Actuator commands, or NULL when command_count is 0.
  * @param command_count   Number of commands.
  * @param out_body_states Receives one state per dynamic body.
@@ -324,7 +325,8 @@ YAPS_API YapsStatusCode yaps_world_set_body_velocity(
  *     skip joints.
  * @param joint_capacity  Length of out_joint_states.
  * @param out_stats       Optional diagnostics; written only on YAPS_STATUS_OK.
- * @return YAPS_STATUS_OK on success. YAPS_STATUS_CAPACITY_EXCEEDED if the model has more dynamic
+ * @return YAPS_STATUS_OK on success. YAPS_STATUS_INVALID_ARGUMENT if step_seconds is over 10 seconds.
+ *     YAPS_STATUS_CAPACITY_EXCEEDED if the model has more dynamic
  *     bodies than body_capacity, or more slide and hinge joints than joint_capacity when
  *     out_joint_states is not NULL; the world is then not advanced. YAPS_STATUS_SOLVER_DIVERGED, with
  *     *out_body_count set to 0, if MuJoCo raised mjWARN_BADQPOS, mjWARN_BADQVEL or mjWARN_BADQACC;

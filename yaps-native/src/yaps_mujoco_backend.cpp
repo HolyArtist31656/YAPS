@@ -23,6 +23,9 @@ namespace {
 
 constexpr double MIN_SUBSTEP_SECONDS = 1e-5;
 constexpr double MAX_SUBSTEP_SECONDS = 0.02;
+// Longest yaps_world_step(). Keeps the substep count far inside a long long, and returns an error
+// for a timestamp or microseconds given by mistake instead of simulating for hours.
+constexpr double MAX_STEP_SECONDS = 10.0;
 
 // NativePhysicsBridge.java mirrors these layouts by byte offset.
 static_assert(sizeof(YapsWorldConfig) == 40U && offsetof(YapsWorldConfig, worker_threads) == 32U);
@@ -740,6 +743,10 @@ YAPS_API YapsStatusCode yaps_world_step(
   clear_error(*world);
   if (!std::isfinite(step_seconds) || step_seconds <= 0.0) {
     return YAPS_STATUS_NON_FINITE_INPUT;
+  }
+  if (step_seconds > MAX_STEP_SECONDS) {
+    set_error(*world, "step_seconds is longer than 10 seconds", "");
+    return YAPS_STATUS_INVALID_ARGUMENT;
   }
   if (command_count > 0 && commands == nullptr) {
     return YAPS_STATUS_INVALID_ARGUMENT;
