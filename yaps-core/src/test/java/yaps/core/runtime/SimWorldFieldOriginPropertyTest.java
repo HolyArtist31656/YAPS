@@ -41,6 +41,7 @@ final class SimWorldFieldOriginPropertyTest {
   void robotsAndGamePiecesUseTheRequestedOrigin() {
     SimWorldConfig config =
         new SimWorldConfig(new RobotSimConfig())
+            .withFieldOrigin(FieldOrigin.BLUE)
             .withHeadless(true)
             .withSeasonField("rebuilt")
             .withGamePieceCount(1);
