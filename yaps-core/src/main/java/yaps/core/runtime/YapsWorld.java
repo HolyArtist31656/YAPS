@@ -1174,10 +1174,11 @@ public final class YapsWorld implements AutoCloseable {
   @Override
   public void close() {
     if (!closed) {
-      closed = true;
+      // Throws on a wrong thread. The world then stays open for its own thread to close.
       if (nativeBridge != null) {
         nativeBridge.close();
       }
+      closed = true;
     }
   }
 

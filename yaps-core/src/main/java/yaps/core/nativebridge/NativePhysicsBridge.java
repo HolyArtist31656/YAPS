@@ -165,6 +165,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private int contactBufferFullWarnings;
   private int constraintBufferFullWarnings;
   private boolean bodyStatesStale;
+  private boolean diverged;
   private long totalSubstepsExecuted;
   private double simulatedTimeSeconds;
   private boolean closed;
@@ -937,6 +938,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       // The buffer still holds the last good step, which must not be mistaken for current state.
       lastBodyCount = 0;
       lastActiveContactCount = 0;
+      diverged = true;
       throw new IllegalStateException(
           "Native physics solver diverged (status " + status + ")" + nativeErrorDetail());
     }
@@ -964,10 +966,19 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     return totalSubstepsExecuted;
   }
 
+  /**
+   * Frees the native world, the library and all buffers.
+   *
+   * @throws WrongThreadException if another thread opened the bridge. It then stays open, so that
+   *     its own thread can still close it.
+   */
   @Override
   public void close() {
     if (closed) {
       return;
+    }
+    if (!bodyCountSegment.isAccessibleBy(Thread.currentThread())) {
+      throw new WrongThreadException("NativePhysicsBridge.close() needs the thread that opened it");
     }
     closed = true;
     try {
@@ -980,6 +991,9 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   }
 
   private long jointOffset(final int index) {
+    if (diverged) {
+      throw new IllegalStateException("No joint states, because the native solver diverged");
+    }
     return Objects.checkIndex(index, jointNames.size()) * JOINT_STATE_STRIDE;
   }
 
@@ -1051,6 +1065,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     contactBufferFullWarnings = 0;
     constraintBufferFullWarnings = 0;
     bodyStatesStale = false;
+    diverged = false;
   }
 
   private void refreshBodyStates() {
