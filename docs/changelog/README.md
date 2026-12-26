@@ -5,9 +5,11 @@ icon: clock-rotate-left
 
 # Changelog
 
-What changed in YAPS, newest first. Numbers like `v0.9.6` are development milestones. The download keeps the version `0.1.0-SNAPSHOT` until the first release.
+What changed in YAPS, newest first. Numbers like `v0.9.6` are development milestones. Before `0.11.0`, the download always had the version `0.1.0-SNAPSHOT`.
 
 ## Upcoming changes
+
+- Electrical model (#72): solve instantaneous DC-bus KCL equilibrium per 1 ms substep so multi-motor current draw and battery sag stay coupled.
 
 Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with three exceptions. Steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
 

@@ -27,7 +27,7 @@ YAPS is an open-source simulator for FRC teams that program in Java with WPILib 
 * [Changelog](../changelog/README.md): What is new.
 
 {% hint style="warning" %}
-YAPS is a pre-release. The only version is `0.1.0-SNAPSHOT`, and it can change on any day. Do not use it at an event.
+YAPS is a pre-release. The newest version is `0.11.0`, and the API can still change.
 {% endhint %}
 
 ## Get help or take part
