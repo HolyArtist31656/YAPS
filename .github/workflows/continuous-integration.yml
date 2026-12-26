@@ -37,7 +37,7 @@ jobs:
             cmake_args: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"'
             artifact_glob: yaps-native/build/lib*.dylib
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Download MuJoCo 4.1.0 SDK (Linux)
@@ -102,7 +102,7 @@ jobs:
           trap 'mv third_party.hidden third_party' EXIT
           python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1])' "$RUNNER_TEMP/flat/libyaps_native.dylib"
       - name: Upload Platform Native Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: yaps-native-${{ matrix.classifier }}
           path: ${{ matrix.artifact_glob }}
@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check Docs, Vendordep & ASCII Hygiene
@@ -125,11 +125,11 @@ jobs:
           tar -xzf mujoco.tar.gz -C third_party/mujoco --strip-components=1
           cmake -S yaps-native -B yaps-native/build             -DCMAKE_BUILD_TYPE=Release             -DYAPS_ENABLE_MUJOCO=ON             -DYAPS_MUJOCO_DIR="$PWD/third_party/mujoco"
           cmake --build yaps-native/build --config Release
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: 9.4.1
       - name: Run Spotless, Checkstyle, ArchUnit, Live MuJoCo FFM Tests & Javadoc
@@ -141,7 +141,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install clang-tidy, cppcheck & ninja
