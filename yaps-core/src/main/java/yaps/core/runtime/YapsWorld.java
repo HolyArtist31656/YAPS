@@ -62,6 +62,8 @@ public final class YapsWorld implements AutoCloseable {
   private static final double ELECTRONICS_CURRENT_AMPS = 6.0;
 
   private static final double NOMINAL_BUS_VOLTS = 12.0;
+  private static final int BUS_BRACKET_SLICES = 64;
+  private static final int BUS_BISECTION_STEPS = 46;
 
   /** Lowest height at which a game piece below a funnel still counts as scored. */
   private static final double THROAT_FLOOR_METERS = 0.45;
@@ -90,6 +92,7 @@ public final class YapsWorld implements AutoCloseable {
   private double chassisAccelYMpsSq;
   private double chassisAccelZMpsSq;
   private double lastBusVoltageVolts;
+  private double lastAppliedBusVoltageVolts;
   private double lastTotalCurrentAmps;
   private double lastPeakMotorTempCelsius = AMBIENT_TEMP_CELSIUS;
   private BodyFrameImuModel.ImuSample lastImuSample;
@@ -268,6 +271,7 @@ public final class YapsWorld implements AutoCloseable {
     this.adapters = config.adapters().toArray(HardwareSimulationAdapter[]::new);
     this.adapterCommands = new boolean[adapters.length];
     this.lastBusVoltageVolts = battery.terminalVoltageVolts();
+    this.lastAppliedBusVoltageVolts = this.lastBusVoltageVolts;
     this.lastImuSample =
         new BodyFrameImuModel.ImuSample(
             0.0, 0.0, BodyFrameImuModel.STANDARD_GRAVITY_MPS2, 0.0, 0.0, 0.0);
@@ -746,6 +750,10 @@ public final class YapsWorld implements AutoCloseable {
     return lastBusVoltageVolts;
   }
 
+  double lastAppliedBusVoltageVolts() {
+    return lastAppliedBusVoltageVolts;
+  }
+
   boolean isNativePhysicsActive() {
     return nativeBridge != null && nativeBridge.isMujocoEnabled();
   }
@@ -1183,14 +1191,67 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /** Advances motors, battery, wheel forces, MuJoCo and the IMU by one 1 kHz substep. */
+  private double solveEquilibriumBusVoltage(
+      final ChassisState chassis, final SwerveDriveModel drive, final boolean onCarpet) {
+    if (!drive.prepareElectricalPreview(chassis, onCarpet)) {
+      return battery.previewTerminalVoltageVolts(ELECTRONICS_CURRENT_AMPS, SUBSTEP_SECONDS);
+    }
+    if (busKirchhoffResidual(drive, 0.0) >= 0.0) {
+      return 0.0;
+    }
+    double high = Math.max(16.0, lastBusVoltageVolts + 4.0);
+    while (busKirchhoffResidual(drive, high) < 0.0) {
+      high *= 2.0;
+    }
+    // Scan downward from the unloaded/regenerative ceiling so constant-power buck loads select the
+    // physical high-voltage operating point above any low-voltage fold.
+    double sliceStep = high / BUS_BRACKET_SLICES;
+    double upper = high;
+    double upperResidual = busKirchhoffResidual(drive, upper);
+    double low = 0.0;
+    for (int slice = BUS_BRACKET_SLICES - 1; slice >= 0; slice--) {
+      double lower = slice * sliceStep;
+      double lowerResidual = busKirchhoffResidual(drive, lower);
+      if (lowerResidual <= 0.0 && upperResidual >= 0.0) {
+        low = lower;
+        high = upper;
+        break;
+      }
+      upper = lower;
+      upperResidual = lowerResidual;
+    }
+    for (int iter = 0; iter < BUS_BISECTION_STEPS; iter++) {
+      double mid = 0.5 * (low + high);
+      if (busKirchhoffResidual(drive, mid) <= 0.0) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    return 0.5 * (low + high);
+  }
+
+  private double busKirchhoffResidual(
+      final SwerveDriveModel drive, final double candidateBusVolts) {
+    double brownoutScale = Math.clamp(candidateBusVolts - brownoutVoltageVolts, 0.0, 1.0);
+    double totalCurrent =
+        ELECTRONICS_CURRENT_AMPS
+            + drive.previewPreparedSupplyCurrentAmps(candidateBusVolts, brownoutScale);
+    return candidateBusVolts - battery.previewTerminalVoltageVolts(totalCurrent, SUBSTEP_SECONDS);
+  }
+
   void stepInnerSubstep(final double simTimeSeconds) {
     ChassisState chassis = robots[0];
     SwerveDriveModel drive = drives[0];
     boolean live = nativeBridge != null && nativeBridge.isMujocoEnabled();
 
+    // Solve the coupled instantaneous DC-bus Kirchhoff Current Law equilibrium before stepping
+    // thermal, rotor and battery states so stiff high-current loads cannot flip the bus every 1 ms.
+    double equilibriumBusVolts = solveEquilibriumBusVoltage(chassis, drive, !live);
+    lastAppliedBusVoltageVolts = equilibriumBusVolts;
     // Drive output fades to zero over the last volt above the brownout cutoff.
-    double brownoutScale = Math.clamp(lastBusVoltageVolts - brownoutVoltageVolts, 0.0, 1.0);
-    drive.step(chassis, lastBusVoltageVolts, brownoutScale, !live, SUBSTEP_SECONDS);
+    double brownoutScale = Math.clamp(equilibriumBusVolts - brownoutVoltageVolts, 0.0, 1.0);
+    drive.step(chassis, equilibriumBusVolts, brownoutScale, !live, SUBSTEP_SECONDS);
     // Braking returns energy, so the drive share of the bus current can be negative.
     lastTotalCurrentAmps = ELECTRONICS_CURRENT_AMPS + drive.supplyCurrentAmps();
     lastPeakMotorTempCelsius = drive.peakWindingCelsius();

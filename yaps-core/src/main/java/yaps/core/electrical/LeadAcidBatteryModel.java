@@ -102,6 +102,46 @@ public final class LeadAcidBatteryModel {
   }
 
   /**
+   * Evaluates the loaded terminal voltage that {@link #step(double, double)} would produce after
+   * {@code dtSeconds} at {@code loadCurrentAmps} without mutating charge or polarization state.
+   *
+   * @param loadCurrentAmps total discharge current in amps (negative for regeneration)
+   * @param dtSeconds fixed substep duration in seconds
+   * @return predicted loaded terminal voltage in volts
+   */
+  public double previewTerminalVoltageVolts(final double loadCurrentAmps, final double dtSeconds) {
+    if (!Double.isFinite(loadCurrentAmps) || !Double.isFinite(dtSeconds) || dtSeconds <= 0.0) {
+      throw new IllegalArgumentException("Battery step inputs must be finite with dtSeconds > 0");
+    }
+    final double nextSoc = computeNextStateOfCharge(loadCurrentAmps, dtSeconds);
+    final double chargeResistanceScale = chargeResistanceScaleAt(nextSoc);
+    final double fastDecay = StrictMath.exp(-dtSeconds / pack.fastTimeConstantSeconds());
+    final double nextFastPolarization =
+        fastPolarizationVolts * fastDecay
+            + loadCurrentAmps
+                * pack.fastPolarizationOhms()
+                * chargeResistanceScale
+                * (1.0 - fastDecay);
+    final double slowDecay = StrictMath.exp(-dtSeconds / pack.slowTimeConstantSeconds());
+    final double nextSlowPolarization =
+        slowPolarizationVolts * slowDecay
+            + loadCurrentAmps
+                * pack.slowPolarizationOhms()
+                * chargeResistanceScale
+                * (1.0 - slowDecay);
+    final double tempResistanceScale =
+        StrictMath.max(0.5, 1.0 + RESISTANCE_COLD_COEFF_PER_C * (20.0 - ambientTemperatureCelsius));
+    final double effectiveR0 =
+        pack.baseInternalResistanceOhms() * tempResistanceScale * chargeResistanceScale;
+    return StrictMath.max(
+        0.0,
+        openCircuitVoltageAt(nextSoc)
+            - loadCurrentAmps * effectiveR0
+            - nextFastPolarization
+            - nextSlowPolarization);
+  }
+
+  /**
    * Advances the battery electrical state by {@code dtSeconds} under total bus load current.
    *
    * @param loadCurrentAmps total discharge current in amps (negative for regeneration)
@@ -113,21 +153,9 @@ public final class LeadAcidBatteryModel {
       throw new IllegalArgumentException("Battery step inputs must be finite with dtSeconds > 0");
     }
 
-    if (loadCurrentAmps > 0.0) {
-      // A power, written as exp and log because StrictMath.pow allocates on every call.
-      final double peukertFactor =
-          StrictMath.exp(
-              (PEUKERT_EXPONENT - 1.0)
-                  * StrictMath.log(StrictMath.max(loadCurrentAmps / REFERENCE_RATE_AMPS, 1.0)));
-      final double deltaSoc =
-          (loadCurrentAmps * peukertFactor * dtSeconds) / (3600.0 * NOMINAL_CAPACITY_AH);
-      stateOfCharge = StrictMath.max(0.0, stateOfCharge - deltaSoc);
-    } else if (loadCurrentAmps < 0.0) {
-      final double regenSoc = (-loadCurrentAmps * dtSeconds) / (3600.0 * NOMINAL_CAPACITY_AH);
-      stateOfCharge = StrictMath.min(1.0, stateOfCharge + regenSoc);
-    }
+    stateOfCharge = computeNextStateOfCharge(loadCurrentAmps, dtSeconds);
 
-    final double chargeResistanceScale = chargeResistanceScale();
+    final double chargeResistanceScale = chargeResistanceScaleAt(stateOfCharge);
     final double fastDecay = StrictMath.exp(-dtSeconds / pack.fastTimeConstantSeconds());
     fastPolarizationVolts =
         fastPolarizationVolts * fastDecay
@@ -152,15 +180,33 @@ public final class LeadAcidBatteryModel {
     terminalVoltageVolts =
         StrictMath.max(
             0.0,
-            openCircuitVoltageVolts()
+            openCircuitVoltageAt(stateOfCharge)
                 - loadCurrentAmps * effectiveR0
                 - fastPolarizationVolts
                 - slowPolarizationVolts);
     return terminalVoltageVolts;
   }
 
-  private double chargeResistanceScale() {
-    final double discharged = 1.0 - stateOfCharge;
+  private double computeNextStateOfCharge(final double loadCurrentAmps, final double dtSeconds) {
+    if (loadCurrentAmps > 0.0) {
+      // A power, written as exp and log because StrictMath.pow allocates on every call.
+      final double peukertFactor =
+          StrictMath.exp(
+              (PEUKERT_EXPONENT - 1.0)
+                  * StrictMath.log(StrictMath.max(loadCurrentAmps / REFERENCE_RATE_AMPS, 1.0)));
+      final double deltaSoc =
+          (loadCurrentAmps * peukertFactor * dtSeconds) / (3600.0 * NOMINAL_CAPACITY_AH);
+      return StrictMath.max(0.0, stateOfCharge - deltaSoc);
+    }
+    if (loadCurrentAmps < 0.0) {
+      final double regenSoc = (-loadCurrentAmps * dtSeconds) / (3600.0 * NOMINAL_CAPACITY_AH);
+      return StrictMath.min(1.0, stateOfCharge + regenSoc);
+    }
+    return stateOfCharge;
+  }
+
+  private double chargeResistanceScaleAt(final double soc) {
+    final double discharged = 1.0 - soc;
     return 1.0 + (pack.emptyResistanceMultiplier() - 1.0) * discharged * discharged * discharged;
   }
 
@@ -170,14 +216,18 @@ public final class LeadAcidBatteryModel {
    * @return open-circuit voltage in volts
    */
   public double openCircuitVoltageVolts() {
+    return openCircuitVoltageAt(stateOfCharge);
+  }
+
+  private double openCircuitVoltageAt(final double soc) {
     // Piecewise linear SLA OCV curve: 11.4 V @ 0%, 11.7 V @ 20%, 12.0 V @ 50%, 12.65 V @ 100%.
     final double baseOcv;
-    if (stateOfCharge >= 0.5) {
-      baseOcv = 12.0 + (stateOfCharge - 0.5) * (0.65 / 0.5);
-    } else if (stateOfCharge >= 0.2) {
-      baseOcv = 11.7 + (stateOfCharge - 0.2) * (0.30 / 0.3);
+    if (soc >= 0.5) {
+      baseOcv = 12.0 + (soc - 0.5) * (0.65 / 0.5);
+    } else if (soc >= 0.2) {
+      baseOcv = 11.7 + (soc - 0.2) * (0.30 / 0.3);
     } else {
-      baseOcv = 11.4 + stateOfCharge * (0.30 / 0.2);
+      baseOcv = 11.4 + soc * (0.30 / 0.2);
     }
     return baseOcv + PACK_OCV_TEMPCO_V_PER_C * (ambientTemperatureCelsius - 20.0);
   }

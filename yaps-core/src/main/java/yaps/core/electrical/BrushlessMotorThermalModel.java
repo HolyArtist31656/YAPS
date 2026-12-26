@@ -122,6 +122,81 @@ public final class BrushlessMotorThermalModel {
         output);
   }
 
+  /**
+   * Evaluates the instantaneous DC-bus supply current in Voltage control mode without integrating
+   * winding or housing temperatures.
+   *
+   * @param commandedVoltageVolts requested motor voltage in volts
+   * @param busVoltageVolts candidate ESC input bus voltage in volts
+   * @param rotorVelocityRadPerSec rotor angular velocity in rad/s
+   * @return signed DC-bus supply current in amps (negative when regenerating)
+   */
+  public double previewSupplyCurrentVoltage(
+      final double commandedVoltageVolts,
+      final double busVoltageVolts,
+      final double rotorVelocityRadPerSec) {
+    validateStepInputs(commandedVoltageVolts, busVoltageVolts, rotorVelocityRadPerSec, 1.0);
+    final double resistance = preset.windingResistanceOhms(windingTemperatureCelsius);
+    final double backEmf = rotorVelocityRadPerSec / preset.kvRadPerSecPerVolt();
+    final double clampedVoltage = clamp(commandedVoltageVolts, -busVoltageVolts, busVoltageVolts);
+    final double rawStatorCurrent = (clampedVoltage - backEmf) / resistance;
+    return previewLimitedSupplyCurrent(rawStatorCurrent, busVoltageVolts, resistance, backEmf);
+  }
+
+  /**
+   * Evaluates the instantaneous DC-bus supply current in FOC Torque-Current mode without
+   * integrating winding or housing temperatures.
+   *
+   * @param commandedStatorCurrentAmps requested quadrature current {@code I_q} in amps
+   * @param busVoltageVolts candidate ESC input bus voltage in volts
+   * @param rotorVelocityRadPerSec rotor angular velocity in rad/s
+   * @return signed DC-bus supply current in amps (negative when regenerating)
+   */
+  public double previewSupplyCurrentTorqueCurrentFoc(
+      final double commandedStatorCurrentAmps,
+      final double busVoltageVolts,
+      final double rotorVelocityRadPerSec) {
+    validateStepInputs(commandedStatorCurrentAmps, busVoltageVolts, rotorVelocityRadPerSec, 1.0);
+    final double resistance = preset.windingResistanceOhms(windingTemperatureCelsius);
+    final double backEmf = rotorVelocityRadPerSec / preset.kvRadPerSecPerVolt();
+    final double maxCurrentFromBus = (busVoltageVolts - backEmf) / resistance;
+    final double minCurrentFromBus = (-busVoltageVolts - backEmf) / resistance;
+    final double voltageFeasibleCurrent =
+        clamp(commandedStatorCurrentAmps, minCurrentFromBus, maxCurrentFromBus);
+    return previewLimitedSupplyCurrent(
+        voltageFeasibleCurrent, busVoltageVolts, resistance, backEmf);
+  }
+
+  private double previewLimitedSupplyCurrent(
+      final double unconstrainedStatorCurrent,
+      final double busVoltageVolts,
+      final double resistance,
+      final double backEmf) {
+    final double effectiveStatorLimit = statorCurrentLimitAmps * computeThermalScale();
+    double statorCurrent =
+        clamp(unconstrainedStatorCurrent, -effectiveStatorLimit, effectiveStatorLimit);
+    double appliedVoltage =
+        clamp(backEmf + statorCurrent * resistance, -busVoltageVolts, busVoltageVolts);
+    double supplyCurrent = computeSupplyCurrent(appliedVoltage, statorCurrent, busVoltageVolts);
+    if (supplyCurrent > supplyCurrentLimitAmps && busVoltageVolts > 1e-6) {
+      final double maxBusPowerWatts =
+          ESC_EFFICIENCY
+              * busVoltageVolts
+              * StrictMath.max(0.0, supplyCurrentLimitAmps - QUIESCENT_CURRENT_AMPS);
+      final double disc = backEmf * backEmf + 4.0 * resistance * maxBusPowerWatts;
+      final double sign = statorCurrent >= 0.0 ? 1.0 : -1.0;
+      final double cappedMagnitude =
+          StrictMath.max(
+              0.0,
+              (-sign * backEmf + StrictMath.sqrt(StrictMath.max(0.0, disc))) / (2.0 * resistance));
+      statorCurrent = sign * StrictMath.min(StrictMath.abs(statorCurrent), cappedMagnitude);
+      appliedVoltage =
+          clamp(backEmf + statorCurrent * resistance, -busVoltageVolts, busVoltageVolts);
+      supplyCurrent = computeSupplyCurrent(appliedVoltage, statorCurrent, busVoltageVolts);
+    }
+    return supplyCurrent;
+  }
+
   private void solveLimitsAndThermal(
       final double unconstrainedStatorCurrent,
       final double busVoltageVolts,
