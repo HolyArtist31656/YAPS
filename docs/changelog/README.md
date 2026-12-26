@@ -9,6 +9,8 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 
 ## Upcoming changes
 
+- Electrical model (#72): solve instantaneous DC-bus KCL equilibrium per 1 ms substep so multi-motor current draw and battery sag stay coupled.
+
 Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with three exceptions. Steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
 
 The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATION.md) shows how to move to the new classes.
