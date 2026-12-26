@@ -81,6 +81,8 @@ final class SwerveDriveModel {
   private final double[] rotorVelocities = new double[WHEELS];
   private final double[] statorCurrents = new double[WHEELS];
   private final double[] volts = new double[WHEELS];
+  private final double[] previewRotorVelocities = new double[WHEELS];
+  private final double[] previewCommands = new double[WHEELS];
 
   // Module directions for voltage control, in the robot frame.
   private final double[] moduleCos = new double[WHEELS];
@@ -206,6 +208,143 @@ final class SwerveDriveModel {
     previousLeft = 0.0;
     Arrays.fill(rotorVelocities, 0.0);
     Arrays.fill(statorCurrents, 0.0);
+  }
+
+  /**
+   * Caches each module's instantaneous rotor velocity and unscaled motor command for the upcoming
+   * substep without mutating headings, rotor angles, load transfer, or motor temperatures.
+   *
+   * @param state robot pose and velocity
+   * @param onCarpet true when wheel height checks are skipped
+   * @return {@code true} when this drive models motor electrical draw
+   */
+  boolean prepareElectricalPreview(final ChassisState state, final boolean onCarpet) {
+    if (motors.length == 0) {
+      return false;
+    }
+    double r00 = 1.0 - 2.0 * (state.qy * state.qy + state.qz * state.qz);
+    double r10 = 2.0 * (state.qx * state.qy + state.qw * state.qz);
+    double r20 = 2.0 * (state.qx * state.qz - state.qw * state.qy);
+    double r01 = 2.0 * (state.qx * state.qy - state.qw * state.qz);
+    double r11 = 1.0 - 2.0 * (state.qx * state.qx + state.qz * state.qz);
+    double r21 = 2.0 * (state.qy * state.qz + state.qw * state.qx);
+    double r02 = 2.0 * (state.qx * state.qz + state.qw * state.qy);
+    double r12 = 2.0 * (state.qy * state.qz - state.qw * state.qx);
+    double r22 = state.upZ();
+    double yaw = Math.atan2(r10, r00);
+    double cosYaw = Math.cos(yaw);
+    double sinYaw = Math.sin(yaw);
+
+    double upright = uprightFraction(state);
+    weightTransfer.computeNormalForces(
+        previousForward / chassis.massKilograms(),
+        previousLeft / chassis.massKilograms(),
+        normalForces);
+
+    double targetForward = cosYaw * targetVx + sinYaw * targetVy;
+    double targetLeft = -sinYaw * targetVx + cosYaw * targetVy;
+    double linearGain = VELOCITY_GAIN / WHEELS;
+    double spinGain = YAW_RATE_GAIN / yawLeverSquaredSum;
+    double linearLoss = ROLLING_LOSS / WHEELS;
+    double spinLoss = (velocityControl ? YAW_LOSS : OPEN_LOOP_YAW_LOSS) / yawLeverSquaredSum;
+    double bodyZ = -chassis.originHeightMeters();
+    double wheelRadius = chassis.wheelRadiusMeters();
+
+    for (int i = 0; i < WHEELS; i++) {
+      double armX = r00 * wheelX[i] + r01 * wheelY[i] + r02 * bodyZ;
+      double armY = r10 * wheelX[i] + r11 * wheelY[i] + r12 * bodyZ;
+      double armZ = r20 * wheelX[i] + r21 * wheelY[i] + r22 * bodyZ;
+      double armForward = cosYaw * armX + sinYaw * armY;
+      double armLeft = -sinYaw * armX + cosYaw * armY;
+
+      double linearX = state.vx + state.wy * armZ;
+      double linearY = state.vy - state.wx * armZ;
+      double linearForward = cosYaw * linearX + sinYaw * linearY;
+      double linearLeft = -sinYaw * linearX + cosYaw * linearY;
+      double spinForward = -state.wz * armLeft;
+      double spinLeft = state.wz * armForward;
+
+      double hx;
+      double hy;
+      if (velocityControl) {
+        double steerForward = targetForward - targetOmega * armLeft;
+        double steerLeft = targetLeft + targetOmega * armForward;
+        double speed = Math.hypot(steerForward, steerLeft);
+        if (speed < MIN_STEERING_SPEED_MPS) {
+          hx = headingX[i];
+          hy = headingY[i];
+        } else {
+          double sign = steerForward * headingX[i] + steerLeft * headingY[i] < 0.0 ? -1.0 : 1.0;
+          hx = sign * steerForward / speed;
+          hy = sign * steerLeft / speed;
+        }
+      } else {
+        hx = moduleCos[i];
+        hy = moduleSin[i];
+      }
+
+      double rollingSpeed = (linearForward + spinForward) * hx + (linearLeft + spinLeft) * hy;
+      double rotorVelocity = rollingSpeed / metersPerRotorRadian;
+      previewRotorVelocities[i] = rotorVelocity;
+
+      if (velocityControl) {
+        double lossForward = -linearLoss * linearForward - spinLoss * spinForward;
+        double lossLeft = -linearLoss * linearLeft - spinLoss * spinLeft;
+        double lossAlong = lossForward * hx + lossLeft * hy;
+        double demandAcross = -lossForward * hy + lossLeft * hx;
+        double load =
+            gripScale
+                * normalForces[i]
+                * upright
+                * wheelContactFraction(
+                    state.x + armX + r02 * wheelRadius,
+                    state.y + armY + r12 * wheelRadius,
+                    state.z + armZ + r22 * wheelRadius,
+                    onCarpet);
+        double errorSpin = targetOmega - state.wz;
+        double wantForward =
+            linearGain * (targetForward - linearForward) - spinGain * errorSpin * armLeft;
+        double wantLeft =
+            linearGain * (targetLeft - linearLeft) + spinGain * errorSpin * armForward;
+        demandAcross += -wantForward * hy + wantLeft * hx;
+        tire.limitToStaticGrip(
+            load, (wantForward * hx + wantLeft * hy) + lossAlong, demandAcross, tireForce);
+        double forceNewtons = tireForce.longitudinalForceNewtons() - lossAlong;
+        double lossAmps =
+            Math.abs(rotorVelocity) > 1.0e-6 ? Math.copySign(freeCurrentAmps, rotorVelocity) : 0.0;
+        previewCommands[i] = forceNewtons / forcePerNewtonMeter / torqueConstant + lossAmps;
+      } else {
+        previewCommands[i] = volts[i];
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Evaluates summed motor supply current at {@code busVolts} using inputs cached by {@link
+   * #prepareElectricalPreview}.
+   *
+   * @param busVolts candidate ESC input bus voltage in volts
+   * @param outputScale brownout throttle in {@code [0, 1]}
+   * @return summed signed DC-bus supply current in amps
+   */
+  double previewPreparedSupplyCurrentAmps(final double busVolts, final double outputScale) {
+    if (motors.length == 0) {
+      return 0.0;
+    }
+    double totalSupply = 0.0;
+    for (int i = 0; i < WHEELS; i++) {
+      if (velocityControl) {
+        totalSupply +=
+            motors[i].previewSupplyCurrentTorqueCurrentFoc(
+                previewCommands[i] * outputScale, busVolts, previewRotorVelocities[i]);
+      } else {
+        totalSupply +=
+            motors[i].previewSupplyCurrentVoltage(
+                previewCommands[i] * outputScale, busVolts, previewRotorVelocities[i]);
+      }
+    }
+    return totalSupply;
   }
 
   /**

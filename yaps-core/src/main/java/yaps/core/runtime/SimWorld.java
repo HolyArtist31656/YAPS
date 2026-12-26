@@ -82,6 +82,11 @@ public final class SimWorld implements AutoCloseable {
   private static final double MAX_CARPET_FRICTION_SCALE = 2.0;
 
   private final YapsWorld engine;
+
+  YapsWorld engine() {
+    return engine;
+  }
+
   private final FieldFrame frame;
   private final boolean determinismLocked;
   private final double initialBrownoutVolts;
