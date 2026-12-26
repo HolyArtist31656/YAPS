@@ -40,6 +40,10 @@ static int check_struct_layouts(void) {
   YAPS_REQUIRE(offsetof(YapsStepStats, solver_iterations_used) == 20U);
   YAPS_REQUIRE(offsetof(YapsStepStats, contact_buffer_full_warnings) == 24U);
   YAPS_REQUIRE(offsetof(YapsStepStats, constraint_buffer_full_warnings) == 28U);
+  YAPS_REQUIRE(sizeof(YapsMassProperties) == 56U);
+  YAPS_REQUIRE(offsetof(YapsMassProperties, own_center_m) == 32U);
+  YAPS_REQUIRE(sizeof(YapsStatusCode) == 4U);
+  YAPS_REQUIRE(sizeof(YapsObjectKind) == 4U);
   YAPS_REQUIRE(YAPS_STATUS_CAPACITY_EXCEEDED == 5);
   YAPS_REQUIRE(YAPS_STATUS_SOLVER_DIVERGED == 6);
   return 0;

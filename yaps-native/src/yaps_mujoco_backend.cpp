@@ -38,6 +38,69 @@ static_assert(sizeof(void*) != 8U || (sizeof(YapsRobotPlacement) == 88U &&
 static_assert(sizeof(YapsStepStats) == 32U &&
               offsetof(YapsStepStats, contact_buffer_full_warnings) == 24U);
 
+// Every other offset. Swapping two fields of the same type changes no size, so the checks above
+// would not notice it.
+static_assert(offsetof(YapsWorldConfig, gravity_z_meters_per_sec_sq) == 0U &&
+              offsetof(YapsWorldConfig, substep_seconds) == 8U &&
+              offsetof(YapsWorldConfig, deterministic_seed) == 16U &&
+              offsetof(YapsWorldConfig, max_bodies) == 24U &&
+              offsetof(YapsWorldConfig, max_actuators) == 28U &&
+              offsetof(YapsWorldConfig, reserved) == 36U);
+static_assert(offsetof(YapsActuatorCommand, actuator_id) == 0U &&
+              offsetof(YapsActuatorCommand, control_mode) == 4U &&
+              offsetof(YapsActuatorCommand, command_value) == 8U &&
+              offsetof(YapsActuatorCommand, bus_voltage_volts) == 16U);
+static_assert(offsetof(YapsBodyState, body_id) == 0U &&
+              offsetof(YapsBodyState, contact_flags) == 4U &&
+              offsetof(YapsBodyState, position_x_meters) == 8U &&
+              offsetof(YapsBodyState, position_y_meters) == 16U &&
+              offsetof(YapsBodyState, position_z_meters) == 24U &&
+              offsetof(YapsBodyState, quaternion_w) == 32U &&
+              offsetof(YapsBodyState, quaternion_x) == 40U &&
+              offsetof(YapsBodyState, quaternion_y) == 48U &&
+              offsetof(YapsBodyState, quaternion_z) == 56U);
+static_assert(offsetof(YapsBodyState, linear_velocity_x_mps) == 64U &&
+              offsetof(YapsBodyState, linear_velocity_y_mps) == 72U &&
+              offsetof(YapsBodyState, linear_velocity_z_mps) == 80U &&
+              offsetof(YapsBodyState, angular_velocity_x_rps) == 88U &&
+              offsetof(YapsBodyState, angular_velocity_y_rps) == 96U &&
+              offsetof(YapsBodyState, angular_velocity_z_rps) == 104U);
+static_assert(offsetof(YapsStepStats, total_substeps_executed) == 0U &&
+              offsetof(YapsStepStats, simulated_time_seconds) == 8U &&
+              offsetof(YapsStepStats, active_contact_count) == 16U &&
+              offsetof(YapsStepStats, solver_iterations_used) == 20U &&
+              offsetof(YapsStepStats, constraint_buffer_full_warnings) == 28U);
+static_assert(offsetof(YapsJointState, joint_id) == 0U &&
+              offsetof(YapsJointState, reserved) == 4U &&
+              offsetof(YapsJointState, position) == 8U &&
+              offsetof(YapsJointState, velocity) == 16U);
+static_assert(offsetof(YapsModelInfo, body_count) == 0U &&
+              offsetof(YapsModelInfo, joint_count) == 4U &&
+              offsetof(YapsModelInfo, scalar_joint_count) == 8U &&
+              offsetof(YapsModelInfo, actuator_count) == 12U);
+static_assert(sizeof(void*) != 8U || (offsetof(YapsRobotPlacement, mjcf_xml) == 0U &&
+                                      offsetof(YapsRobotPlacement, asset_directory) == 8U &&
+                                      offsetof(YapsRobotPlacement, root_body) == 16U &&
+                                      offsetof(YapsRobotPlacement, name_prefix) == 24U &&
+                                      offsetof(YapsRobotPlacement, origin_y_m) == 40U &&
+                                      offsetof(YapsRobotPlacement, origin_z_m) == 48U &&
+                                      offsetof(YapsRobotPlacement, wheel_offset_x_m) == 56U &&
+                                      offsetof(YapsRobotPlacement, wheel_offset_y_m) == 64U &&
+                                      offsetof(YapsRobotPlacement, wheel_center_z_m) == 72U &&
+                                      offsetof(YapsRobotPlacement, wheel_radius_m) == 80U));
+// Java reads this one as an array of seven doubles.
+static_assert(sizeof(YapsMassProperties) == 56U &&
+              offsetof(YapsMassProperties, total_mass_kg) == 0U &&
+              offsetof(YapsMassProperties, total_center_m) == 8U &&
+              offsetof(YapsMassProperties, own_center_m) == 32U);
+
+// Java passes and receives both enums as a 32-bit int, and repeats these values.
+static_assert(sizeof(YapsStatusCode) == 4U && sizeof(YapsObjectKind) == 4U);
+static_assert(YAPS_STATUS_OK == 0 && YAPS_STATUS_NON_FINITE_INPUT == 2 &&
+              YAPS_STATUS_CAPACITY_EXCEEDED == 5 && YAPS_STATUS_SOLVER_DIVERGED == 6);
+static_assert(YAPS_OBJECT_BODY == 0 && YAPS_OBJECT_JOINT == 1 && YAPS_OBJECT_ACTUATOR == 2);
+static_assert(YAPS_LAST_ERROR_CAPACITY == 1024U && YAPS_MAX_WORKER_THREADS == 64U);
+
 bool is_valid_config(const YapsWorldConfig& config) noexcept {
   return std::isfinite(config.gravity_z_meters_per_sec_sq) &&
          std::isfinite(config.substep_seconds) &&
