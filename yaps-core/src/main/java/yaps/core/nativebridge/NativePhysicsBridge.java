@@ -37,6 +37,11 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   /** Number of doubles written by {@link #copyBodyState}. */
   public static final int BODY_STATE_VALUES = 13;
 
+  /**
+   * Longest step the native kernel accepts, {@code MAX_STEP_SECONDS} in yaps_mujoco_backend.cpp.
+   */
+  private static final double MAX_STEP_SECONDS = 10.0;
+
   private static final int STATUS_OK = 0;
   private static final int STATUS_NON_FINITE_INPUT = 2;
   private static final int STATUS_CAPACITY_EXCEEDED = 5;
@@ -160,6 +165,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private int contactBufferFullWarnings;
   private int constraintBufferFullWarnings;
   private boolean bodyStatesStale;
+  private boolean diverged;
   private long totalSubstepsExecuted;
   private double simulatedTimeSeconds;
   private boolean closed;
@@ -240,6 +246,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     Objects.requireNonNull(config, "config");
 
     final Arena arena = Arena.ofConfined();
+    MethodHandle destroyOnFailure = null;
+    MemorySegment createdWorld = MemorySegment.NULL;
     try {
       final SymbolLookup lookup = SymbolLookup.libraryLookup(libraryPath, arena);
       final Linker linker = Linker.nativeLinker();
@@ -330,6 +338,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       }
 
       final MemorySegment worldHandle = outWorldPtr.get(ValueLayout.ADDRESS, 0L);
+      createdWorld = worldHandle;
+      destroyOnFailure = destroyHandle;
       final MethodHandle setBodyVelocityHandle =
           linker.downcallHandle(
               lookup.findOrThrow("yaps_world_set_body_velocity"),
@@ -418,6 +428,14 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           mujocoEnabled,
           config);
     } catch (final Throwable t) {
+      // The world is not in the arena, so closing the arena does not free it.
+      if (destroyOnFailure != null) {
+        try {
+          destroyOnFailure.invokeExact(createdWorld);
+        } catch (final Throwable suppressed) {
+          t.addSuppressed(suppressed);
+        }
+      }
       arena.close();
       if (t instanceof RuntimeException runtimeException) {
         throw runtimeException;
@@ -873,8 +891,9 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   /**
    * Advances the native world by {@code stepSeconds} and refreshes the body snapshots.
    *
-   * @param stepSeconds finite positive duration in seconds
-   * @throws IllegalArgumentException if the duration or a queued command is not finite
+   * @param stepSeconds positive duration in seconds, at most 10
+   * @throws IllegalArgumentException if the duration is out of range or a queued command is not
+   *     finite
    * @throws IllegalStateException if the bridge is closed, if the scene has more dynamic bodies
    *     than {@link PhysicsKernelConfig#maxBodies()}, or if the solver diverged. After a divergence
    *     every step fails until {@link #loadMjcf(String)} succeeds.
@@ -882,8 +901,12 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   @Override
   public void step(final double stepSeconds) {
     ensureOpen();
-    if (!Double.isFinite(stepSeconds) || stepSeconds <= 0.0) {
-      throw new IllegalArgumentException("stepSeconds must be finite and positive");
+    if (!Double.isFinite(stepSeconds) || stepSeconds <= 0.0 || stepSeconds > MAX_STEP_SECONDS) {
+      throw new IllegalArgumentException(
+          "stepSeconds must be positive and at most "
+              + MAX_STEP_SECONDS
+              + ", but was "
+              + stepSeconds);
     }
     final int commandCount = pendingCommandCount;
     pendingCommandCount = 0;
@@ -915,6 +938,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       // The buffer still holds the last good step, which must not be mistaken for current state.
       lastBodyCount = 0;
       lastActiveContactCount = 0;
+      diverged = true;
       throw new IllegalStateException(
           "Native physics solver diverged (status " + status + ")" + nativeErrorDetail());
     }
@@ -942,10 +966,19 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     return totalSubstepsExecuted;
   }
 
+  /**
+   * Frees the native world, the library and all buffers.
+   *
+   * @throws WrongThreadException if another thread opened the bridge. It then stays open, so that
+   *     its own thread can still close it.
+   */
   @Override
   public void close() {
     if (closed) {
       return;
+    }
+    if (!bodyCountSegment.isAccessibleBy(Thread.currentThread())) {
+      throw new WrongThreadException("NativePhysicsBridge.close() needs the thread that opened it");
     }
     closed = true;
     try {
@@ -958,6 +991,9 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   }
 
   private long jointOffset(final int index) {
+    if (diverged) {
+      throw new IllegalStateException("No joint states, because the native solver diverged");
+    }
     return Objects.checkIndex(index, jointNames.size()) * JOINT_STATE_STRIDE;
   }
 
@@ -1029,6 +1065,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     contactBufferFullWarnings = 0;
     constraintBufferFullWarnings = 0;
     bodyStatesStale = false;
+    diverged = false;
   }
 
   private void refreshBodyStates() {

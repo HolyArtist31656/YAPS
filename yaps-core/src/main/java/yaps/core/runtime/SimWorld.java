@@ -594,12 +594,9 @@ public final class SimWorld implements AutoCloseable {
     if (closed) {
       return;
     }
+    engine.close();
     closed = true;
-    try {
-      telemetrySinks.forEach(SimWorldTelemetrySink::close);
-    } finally {
-      engine.close();
-    }
+    telemetrySinks.forEach(SimWorldTelemetrySink::close);
   }
 
   private void requireUnlocked(final String method) {

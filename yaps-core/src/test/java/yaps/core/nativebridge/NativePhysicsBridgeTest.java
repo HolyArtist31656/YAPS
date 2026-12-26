@@ -100,4 +100,20 @@ public final class NativePhysicsBridgeTest {
     bridge.close();
     assertThrows(IllegalStateException.class, () -> bridge.step(0.02));
   }
+
+  @Test
+  void rejectsStepsLongerThanTenSecondsWithoutAdvancing() {
+    final Path libraryPath = requireNativeLibraryPath();
+    final SimulationWorldConfig config = SimulationWorldConfig.builder().build();
+
+    try (NativePhysicsBridge bridge = NativePhysicsBridge.open(libraryPath, config)) {
+      // A timestamp, 20 ms in microseconds, and a value whose substep count overflows.
+      for (final double tooLong : new double[] {10.001, 3600.0, 20_000.0, 1e16, 1e300}) {
+        assertThrows(IllegalArgumentException.class, () -> bridge.step(tooLong));
+      }
+      assertEquals(0L, bridge.totalSubstepsExecuted());
+      bridge.step(10.0);
+      assertEquals(10.0, bridge.simulatedTimeSeconds(), 1e-9);
+    }
+  }
 }

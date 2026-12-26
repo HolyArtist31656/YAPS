@@ -40,6 +40,10 @@ static int check_struct_layouts(void) {
   YAPS_REQUIRE(offsetof(YapsStepStats, solver_iterations_used) == 20U);
   YAPS_REQUIRE(offsetof(YapsStepStats, contact_buffer_full_warnings) == 24U);
   YAPS_REQUIRE(offsetof(YapsStepStats, constraint_buffer_full_warnings) == 28U);
+  YAPS_REQUIRE(sizeof(YapsMassProperties) == 56U);
+  YAPS_REQUIRE(offsetof(YapsMassProperties, own_center_m) == 32U);
+  YAPS_REQUIRE(sizeof(YapsStatusCode) == 4U);
+  YAPS_REQUIRE(sizeof(YapsObjectKind) == 4U);
   YAPS_REQUIRE(YAPS_STATUS_CAPACITY_EXCEEDED == 5);
   YAPS_REQUIRE(YAPS_STATUS_SOLVER_DIVERGED == 6);
   return 0;
@@ -249,6 +253,13 @@ int main(void) {
   YAPS_REQUIRE(
       yaps_world_step(world, 0.02, &bad_cmd, 1U, states, 4U, &body_count, NULL, 0U, &stats) ==
       YAPS_STATUS_NON_FINITE_INPUT);
+
+  /* A timestamp or microseconds by mistake, up to a value whose substep count overflows. */
+  const double too_long[] = {10.001, 3600.0, 20000.0, 1e16, 1e300};
+  for (size_t i = 0; i < sizeof(too_long) / sizeof(too_long[0]); ++i) {
+    YAPS_REQUIRE(yaps_world_step(world, too_long[i], NULL, 0U, states, 4U, &body_count, NULL, 0U,
+                                 &stats) == YAPS_STATUS_INVALID_ARGUMENT);
+  }
 
   /* Verify nominal 20 ms WPILib loop advances exactly 20 x 1 ms substeps. */
   YapsActuatorCommand good_cmd = {
