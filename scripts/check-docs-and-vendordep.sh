@@ -13,7 +13,7 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 
-EXPECTED_VERSION="0.1.0-SNAPSHOT"
+EXPECTED_VERSION="0.11.0"
 VENDORDEP="vendordep/YAPS.json"
 MAX_TUTORIAL_WORDS=1200
 

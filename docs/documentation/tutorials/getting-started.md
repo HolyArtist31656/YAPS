@@ -17,7 +17,7 @@ You write two short files. The second one describes your robot and moves it. YAP
 * Know how to open a project and edit a Java file. The rest is explained here.
 
 {% hint style="warning" %}
-YAPS is a pre-release. The only version is `0.1.0-SNAPSHOT`, and it can change overnight. Use it at home, not at an event.
+YAPS is a pre-release. The newest version is `0.11.0`, and the API can still change.
 {% endhint %}
 
 {% stepper %}

@@ -5,7 +5,7 @@ icon: clock-rotate-left
 
 # Changelog
 
-What changed in YAPS, newest first. Numbers like `v0.9.6` are development milestones. The download keeps the version `0.1.0-SNAPSHOT` until the first release.
+What changed in YAPS, newest first. Numbers like `v0.9.6` are development milestones. Before `0.11.0`, the download always had the version `0.1.0-SNAPSHOT`.
 
 ## Upcoming changes
 

@@ -236,4 +236,4 @@ The new classes are in the package `yaps.wpilib`. The old ones are in `yaps.adap
 - **Record stored hashes again.** Both checks and the IMU noise now avoid `Math.sin`, `Math.cos` and `Math.log`, so that x86-64 and ARM64 compute the same digits. Hashes from earlier versions no longer match.
 - **`withCanBus(...)` does not delay your motors.** It only sets the timing of the bus that `SimWorld.getCanBus()` returns. The old vendor profiles did not delay them either.
 - **One preset has a new `name()`.** `BILLET_BLUE_NITRILE_SPECTRUM` is now the same object as `BILLET_BLUE_NITRILE_PULL_TESTED`, so `name()` returns `"billet_blue_nitrile_pull_tested"`. Its grip values did not change.
-- **The version stays `0.1.0-SNAPSHOT`.** Maven coordinates and `YAPS.json` did not change, so you do not install anything new.
+- **The version is now `0.11.0`.** It was `0.1.0-SNAPSHOT`. Install the vendordep again from the same URL. The Maven group and artifact names did not change.
