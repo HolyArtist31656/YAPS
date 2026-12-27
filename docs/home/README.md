@@ -32,6 +32,6 @@ YAPS is a pre-release. The newest version is `0.11.0`, and the API can still cha
 
 ## Get help or take part
 
-Ask questions and report bugs on [GitHub](https://github.com/HolyArtist31656/YAPS/issues). To change YAPS itself, [build it from source](../documentation/contributing/build-from-source.md).
+Ask questions and report bugs on [GitHub](https://github.com/Yet-Another-Software-Suite/YAPS/issues). To change YAPS itself, [build it from source](../documentation/contributing/build-from-source.md).
 
 YAPS belongs to [Yet Another Software Suite](https://github.com/Yet-Another-Software-Suite), like the mechanism library YAMS. Its license is LGPL-3.0-or-later.
