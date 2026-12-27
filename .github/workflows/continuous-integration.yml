@@ -136,6 +136,47 @@ jobs:
         run: |
           gradle spotlessCheck checkstyleMain checkstyleTest test javadoc             -Dyaps.native.library="$PWD/yaps-native/build/libyaps_native.so"             --no-configuration-cache
 
+  getting-started-tutorial:
+    name: Getting Started Tutorial in a New WPILib Project
+    needs: native-physics-kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          gradle-version: 9.4.1
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: yaps-native-linuxx86-64
+          path: native-stage/linux/x86-64/shared
+      - name: Build This Commit's Maven Repository
+        run: |
+          gradle publishAllPublicationsToPagesRepository -x test
+          VERSION="$(python3 -c 'import json; print(json.load(open("vendordep/YAPS.json"))["version"])')"
+          NATIVE_DIR="build/pages-repo/maven/releases/yaps/yaps-native/$VERSION"
+          mkdir -p "$NATIVE_DIR"
+          (cd native-stage && zip -qr ../native.zip linux)
+          mv native.zip "$NATIVE_DIR/yaps-native-$VERSION-linuxx86-64.zip"
+          cat <<POM > "$NATIVE_DIR/yaps-native-$VERSION.pom"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>yaps</groupId>
+            <artifactId>yaps-native</artifactId>
+            <version>$VERSION</version>
+            <packaging>pom</packaging>
+          </project>
+          POM
+      - name: Follow the Tutorial
+        run: python3 scripts/check-getting-started.py build/pages-repo/maven/releases
+
   native-static-analysis:
     name: Native C/C++ Static Analysis (clang-tidy & cppcheck)
     runs-on: ubuntu-24.04
