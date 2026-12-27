@@ -22,7 +22,7 @@ Find what you see, then work down its list. The first check is the most likely c
 
 **A YAPS class or method is marked as deprecated**
 
-* You copied code for the older API. It still works. The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATION.md) shows the new form.
+* You copied code for the older API. It still works. The [migration guide](https://github.com/Yet-Another-Software-Suite/YAPS/blob/main/MIGRATION.md) shows the new form.
 
 ## It crashes when the simulation starts
 

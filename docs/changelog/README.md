@@ -13,14 +13,14 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 
 Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with three exceptions. Steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
 
-The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATION.md) shows how to move to the new classes.
+The [migration guide](https://github.com/Yet-Another-Software-Suite/YAPS/blob/main/MIGRATION.md) shows how to move to the new classes.
 
 ### New docs and example
 
 * The docs follow the structure of the YAMS docs: tutorials, how-to guides with a question as the title, explanations, and one reference page per class.
 * A first tutorial that starts with an empty WPILib 2027 project and ends with a robot in AdvantageScope. See [Add YAPS to a robot project](../documentation/tutorials/getting-started.md).
 * New guides for [Phoenix 6 and REV motors](../documentation/how-to/connect-phoenix-6-and-rev-motors.md) and for [custom CAD robots](../documentation/how-to/load-a-custom-cad-robot.md).
-* The example [`swerve-sim`](https://github.com/HolyArtist31656/YAPS/tree/main/examples/swerve-sim) replaces four code templates. CI compiles it and drives a lap with it.
+* The example [`swerve-sim`](https://github.com/Yet-Another-Software-Suite/YAPS/tree/main/examples/swerve-sim) replaces four code templates. CI compiles it and drives a lap with it.
 * Four new diagrams as SVG. The older PNG plots are no longer used and were removed.
 * The docs check also finds broken links and images, tutorials that are too long, and unsafe SVG files.
 * **Corrected**: `FieldOrigin.CENTER` does not match the Center/Red origin of AdvantageScope. X and Y point the other way. Use the new default `FieldOrigin.CENTER_RED` with **Center/Red**, or `FieldOrigin.BLUE` with **Blue Wall**. See [Field origins](../documentation/understanding/sensors-and-advantagescope.md#field-origins).
@@ -178,7 +178,7 @@ A physics accuracy release on MuJoCo 4.1.0, plus a macOS library that loads on a
 
 ## Post-Roadmap Runtime, Adapters & Docs
 
-* **PR #24 (`v0.2.0`)**: Added GitHub Pages Maven publishing (`https://holyartist31656.github.io/YAPS/maven/releases/`).
+* **PR #24 (`v0.2.0`)**: Added GitHub Pages Maven publishing (`https://yet-another-software-suite.github.io/YAPS/maven/releases/`).
 * **PR #23**: Added 4 FRC perimeter walls to `YapsWorld` and traction-limited `setHolonomicDriveTarget(vx, vy, omega)`.
 * **PR #22**: Added Gradle `maven-publish` plugin across `yaps-spi`, `yaps-core`, and `yaps-adapters`.
 * **PR #21 (`v0.1.1`)**: Added `yaps_world_set_body_wrench` (C99 ABI + MuJoCo `xfrc_applied`) and closed-loop swerve drive coupling verified at 134.9x realtime with bit-exact 150s SHA-256 determinism.

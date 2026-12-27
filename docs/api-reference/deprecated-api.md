@@ -7,7 +7,7 @@ icon: box-archive
 
 These classes are from `v0.9.x`. They still work and run the same physics. No date is set for removing them. Use the replacement in new code.
 
-The [migration guide](https://github.com/HolyArtist31656/YAPS/blob/main/MIGRATION.md) shows code before and after, and lists every renamed method.
+The [migration guide](https://github.com/Yet-Another-Software-Suite/YAPS/blob/main/MIGRATION.md) shows code before and after, and lists every renamed method.
 
 ## Robot and world
 

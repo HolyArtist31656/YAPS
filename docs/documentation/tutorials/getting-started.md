@@ -39,7 +39,7 @@ A vendordep is a small file that tells your project where to download a library.
 Run **WPILib: Manage Vendor Libraries**, choose **Install new libraries (online)**, and paste this address:
 
 ```text
-https://holyartist31656.github.io/YAPS/vendordeps/YAPS.json
+https://yet-another-software-suite.github.io/YAPS/vendordeps/YAPS.json
 ```
 
 This also downloads MuJoCo, the physics engine inside YAPS, for Windows, macOS and Linux.

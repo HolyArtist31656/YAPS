@@ -56,7 +56,7 @@ Every pull request passes five levels of tests. Each level covers more of the en
 4. **Repeatability**: The same seed gives the same hash.
 5. **Real data**: Simulated curves stay close to measured ones, within fixed limits.
 
-CI also builds the native code on Windows, macOS and Linux, compiles and runs the [example robot](https://github.com/HolyArtist31656/YAPS/tree/main/examples/swerve-sim), and checks these docs for broken links.
+CI also builds the native code on Windows, macOS and Linux, compiles and runs the [example robot](https://github.com/Yet-Another-Software-Suite/YAPS/tree/main/examples/swerve-sim), and checks these docs for broken links.
 
 ## Version numbers
 

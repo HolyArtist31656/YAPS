@@ -19,7 +19,7 @@ Install Git, Java 25, CMake, Ninja and a C++ compiler. A GitHub Codespace of the
 Clone the repository:
 
 ```sh
-git clone https://github.com/HolyArtist31656/YAPS.git
+git clone https://github.com/Yet-Another-Software-Suite/YAPS.git
 cd YAPS
 ```
 
@@ -72,7 +72,7 @@ This compiles everything, checks the format and the style, and runs all tests, a
 {% step %}
 ### See your change
 
-Run the [example robot](https://github.com/HolyArtist31656/YAPS/tree/main/examples/swerve-sim) with your build:
+Run the [example robot](https://github.com/Yet-Another-Software-Suite/YAPS/tree/main/examples/swerve-sim) with your build:
 
 ```sh
 ./gradlew :swerve-sim:run

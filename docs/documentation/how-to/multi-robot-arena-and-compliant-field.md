@@ -139,4 +139,4 @@ public final class MatchSimulation implements AutoCloseable {
 }
 ```
 
-The [example project](https://github.com/HolyArtist31656/YAPS/tree/main/examples/swerve-sim) drives laps on this field and shoots once per lap.
+The [example project](https://github.com/Yet-Another-Software-Suite/YAPS/tree/main/examples/swerve-sim) drives laps on this field and shoots once per lap.

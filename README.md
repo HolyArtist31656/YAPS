@@ -4,7 +4,7 @@
 Drive your robot on a simulated field before it is built.</p>
 
 <p align="center">
-  <a href="https://github.com/HolyArtist31656/YAPS/actions/workflows/continuous-integration.yml"><img src="https://github.com/HolyArtist31656/YAPS/actions/workflows/continuous-integration.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/Yet-Another-Software-Suite/YAPS/actions/workflows/continuous-integration.yml"><img src="https://github.com/Yet-Another-Software-Suite/YAPS/actions/workflows/continuous-integration.yml/badge.svg" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-LGPL--3.0--or--later-blue" alt="License: LGPL-3.0-or-later"></a>
 </p>
 
@@ -37,7 +37,7 @@ YAPS is an open-source physics simulator for FRC robots. It runs on your compute
 2. **Install the YAPS vendordep.** In VS Code, run **WPILib: Manage Vendor Libraries**, choose **Install new libraries (online)**, and paste:
 
    ```text
-   https://holyartist31656.github.io/YAPS/vendordeps/YAPS.json
+   https://yet-another-software-suite.github.io/YAPS/vendordeps/YAPS.json
    ```
 
 3. **Allow Java to load the physics engine.** Add this to the end of `build.gradle`:
