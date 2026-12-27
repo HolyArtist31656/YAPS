@@ -87,7 +87,7 @@ public class Robot extends TimedRobot {
 
 ## If it did not work
 
-- **The robot drives through everything**: The console says `YAPS runs WITHOUT MuJoCo`. Start with **WPILib: Simulate Robot Code** or `./gradlew simulateJava`.
+- **The robot drives through everything**: The console says `YAPS runs WITHOUT MuJoCo`. Start with **WPILib: Simulate Robot Code** or `./gradlew run`.
 - **AdvantageScope shows no robot**: Choose **File**, **Connect to Simulator**, and drag `YAPS/RobotPoseCenterRed` onto a 3D Field tab.
 - **The robot is in the wrong place**: Set **Coordinate System** to **Center/Red** in the settings of AdvantageScope.
 
