@@ -4,6 +4,7 @@
 package yaps.wpilib;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.wpilib.units.Units.Meters;
@@ -12,6 +13,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -156,6 +160,39 @@ final class MechanismSimTest {
       assertTrue(driven > 0.5, "the robot should have driven, but moved " + driven + " m");
       return driven;
     }
+  }
+
+  @Test
+  void realTimeDoesNotRunAheadOfTheClock() throws Exception {
+    AtomicReference<Double> simulatedSeconds = new AtomicReference<>(0.0);
+    CountDownLatch halfSecond = new CountDownLatch(1);
+    MechanismMotor elevator =
+        elevator("elevator_joint")
+            .withAdapter(
+                new MotorSimAdapter(
+                    "elevator",
+                    () -> 4.0,
+                    (position, velocity, battery, current, time) -> {
+                      simulatedSeconds.set(time);
+                      if (time >= 0.5) {
+                        halfSecond.countDown();
+                      }
+                    }));
+    MechanismSim mechanisms = new MechanismSim(elevator);
+    RobotSimConfig robot = mechanisms.configure(robot());
+
+    long start = System.nanoTime();
+    Thread thread = mechanisms.startRealTime(() -> world(robot), SimWorld::simIterate);
+    try {
+      assertTrue(halfSecond.await(20, TimeUnit.SECONDS), "stopped at " + simulatedSeconds.get());
+      double wallSeconds = (System.nanoTime() - start) * 1e-9;
+      assertTrue(wallSeconds > 0.45, "0.5 s of simulation took only " + wallSeconds + " s");
+      assertTrue(elevator.getState().rotorPositionRad() > 1.0);
+    } finally {
+      thread.interrupt();
+      thread.join(5000);
+    }
+    assertFalse(thread.isAlive(), "interrupting the thread should stop it");
   }
 
   @Test
