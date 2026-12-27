@@ -131,7 +131,7 @@ final class SimWorldLifecycleAndNativeFallbackTest {
       assertEquals(1, opened.warnings().size(), opened.warnings().toString());
       String warning = opened.warnings().getFirst();
       assertTrue(warning.contains("WITHOUT MuJoCo"), warning);
-      assertTrue(warning.contains("simulateJava"), warning);
+      assertTrue(warning.contains("gradlew run"), warning);
       assertTrue(warning.contains("withHeadless(true)"), warning);
       assertTrue(warning.contains("all robots except robot 0"), warning);
 

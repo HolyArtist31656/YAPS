@@ -67,7 +67,7 @@ public final class SimWorld implements AutoCloseable {
   private static final Logger LOGGER = System.getLogger(SimWorld.class.getName());
 
   private static final String SETUP_HELP =
-      "Start the simulation with 'WPILib: Simulate Robot Code' or './gradlew simulateJava', which"
+      "Start the simulation with 'WPILib: Simulate Robot Code' or './gradlew run', which"
           + " unpack the native library of the YAPS vendordep. Outside a robot project, set"
           + " -D"
           + NativeLibraryLoader.LIBRARY_PROPERTY

@@ -32,7 +32,7 @@ Find what you see, then work down its list. The first check is the most likely c
 
 **`Cannot open library`, on Windows**
 
-* The program did not start through WPILib. Use **WPILib: Simulate Robot Code** or `./gradlew simulateJava`. Both put `yaps_native.dll` and `mujoco.dll` where Windows finds them.
+* The program did not start through WPILib. Use **WPILib: Simulate Robot Code** or `./gradlew run`. Both put `yaps_native.dll` and `mujoco.dll` where Windows finds them.
 
 **`RobotSimConfigurationException`**
 
@@ -46,7 +46,7 @@ Find what you see, then work down its list. The first check is the most likely c
 
 The console shows `YAPS runs WITHOUT MuJoCo`. YAPS then uses a flat carpet without end. This is called **headless** mode. Nothing collides, nothing tips, and game pieces stay where they are.
 
-* Start with **WPILib: Simulate Robot Code** or `./gradlew simulateJava`. They unpack the library.
+* Start with **WPILib: Simulate Robot Code** or `./gradlew run`. They unpack the library.
 * Check that nothing in your code calls `withHeadless(true)`.
 * Outside a robot project, pass the path yourself: `-Dyaps.native.library=<path to the library>`.
 
