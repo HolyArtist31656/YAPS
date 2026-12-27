@@ -25,6 +25,7 @@ import yaps.core.electrical.LeadAcidBatteryPreset;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
 
 /** Verifies 1 kHz DC-bus Kirchhoff Current Law equilibrium under stiff motor loads. */
+@SuppressWarnings("deprecation") // Steps inner 1 kHz YapsWorld.
 final class BusVoltageEquilibriumTest {
 
   private static final long SEED = 0x59415053_0070L;
