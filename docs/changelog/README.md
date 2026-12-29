@@ -10,7 +10,7 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 ## Upcoming changes
 
 - Electrical model (#72): solve instantaneous DC-bus KCL equilibrium per 1 ms substep so multi-motor current draw and battery sag stay coupled.
-- `MechanismSim` and `MechanismMotor` move the mechanisms of a custom robot with the voltage of your motor controllers. See [`MechanismSim`](../api-reference/mechanism-sim.md).
+- `MechanismMotor` and `RobotSimConfig.withMechanisms(...)` move the mechanisms of a custom robot with the voltage of your motor controllers, and drain the battery. `RobotSimConfig.withStepListener(...)` runs your code after every 1 ms step. See [`MechanismSim`](../api-reference/mechanism-sim.md).
 
 Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with three exceptions. Steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
 

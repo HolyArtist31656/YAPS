@@ -92,7 +92,7 @@ The actuator type decides what the number means. For `<position>`, it is a targe
 
 Robots from `ArticulatedMechanismMjcfBuilder.buildRobotModel()` use `<motor>`. There, `0.8` is a force of 0.8 N and not a height. See their [motor names and units](../../api-reference/robot-model.md#motor-names).
 
-Mechanism motors do not draw current from the simulated battery yet.
+These commands do not draw current from the simulated battery. To run the mechanism with the voltage of your motor controllers, and to drain the battery with it, use [`MechanismMotor`](../../api-reference/mechanism-sim.md).
 
 **Check it:** After two seconds, `getJointPosition("elevator_joint")` is about `0.78`. The weight pulls it a little below the target.
 
