@@ -6,6 +6,7 @@
 
 * [RobotSimConfig](robot-sim-config.md)
 * [SwerveRobotSimConfig](swerve-robot-sim-config.md)
+* [TankRobotSimConfig](tank-robot-sim-config.md)
 * [SimWorldConfig](sim-world-config.md)
 * [SimWorld](sim-world.md)
 * [SimRobot](sim-robot.md)
@@ -16,6 +17,7 @@
 ## WPILib connections
 
 * [SwerveDriveSim](swerve-drive-sim.md)
+* [TankDriveSim](tank-drive-sim.md)
 * [MotorSimAdapter](motor-sim-adapter.md)
 * [MechanismSim and MechanismMotor](mechanism-sim.md)
 * [SparkSimHooks and SparkSimConfig](spark-sim-hooks.md)

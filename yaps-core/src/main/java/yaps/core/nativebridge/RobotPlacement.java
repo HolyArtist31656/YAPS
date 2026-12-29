@@ -10,7 +10,8 @@ package yaps.core.nativebridge;
  * @param xMeters world X position of the robot's origin in meters
  * @param yMeters world Y position of the robot's origin in meters
  * @param zMeters world Z position of the robot's origin in meters
- * @param wheelOffsetMeters distance of the wheel centers from the origin along both X and Y
+ * @param wheelOffsetXMeters distance of the wheel centers from the origin along X
+ * @param wheelOffsetYMeters distance of the wheel centers from the origin along Y
  * @param wheelRadiusMeters wheel radius in meters
  */
 public record RobotPlacement(
@@ -18,5 +19,6 @@ public record RobotPlacement(
     double xMeters,
     double yMeters,
     double zMeters,
-    double wheelOffsetMeters,
+    double wheelOffsetXMeters,
+    double wheelOffsetYMeters,
     double wheelRadiusMeters) {}

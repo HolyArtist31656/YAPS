@@ -90,6 +90,7 @@ public final class SimRobot {
    *     SimWorldConfig#withFieldOrigin} says
    */
   public void setFieldRelativeChassisSpeeds(final ChassisVelocities fieldRelativeChassisSpeeds) {
+    requireSwerve("setFieldRelativeChassisSpeeds(...)");
     engine.setRobotHolonomicDriveTarget(
         index,
         frame.toBlueDirection(fieldRelativeChassisSpeeds.vx),
@@ -124,6 +125,7 @@ public final class SimRobot {
       final Rotation2d backLeftAngle,
       final Rotation2d backRightAngle) {
     requireMotors();
+    requireSwerve("setModuleInputs(...)");
     engine.setDriveModuleInputs(
         frontLeftVoltage.in(Volts),
         frontRightVoltage.in(Volts),
@@ -151,6 +153,7 @@ public final class SimRobot {
       final Rotation2d backLeftAngle,
       final Rotation2d backRightAngle) {
     requireMotors();
+    requireSwerve("setModuleAngles(...)");
     engine.setDriveModuleAngles(
         frontLeftAngle.getRadians(),
         frontRightAngle.getRadians(),
@@ -159,9 +162,31 @@ public final class SimRobot {
   }
 
   /**
+   * Drives a robot from {@code TankRobotSimConfig} with a voltage for each side. They hold until
+   * the next call.
+   *
+   * <p>Motors from {@code TankRobotSimConfig.withDriveAdapters(...)} replace these voltages once
+   * they have sent one other than zero.
+   *
+   * @param leftVoltage voltage of the left motors, positive forward
+   * @param rightVoltage voltage of the right motors, positive forward
+   * @throws IllegalStateException if this is not robot 0 or it has no tank drive
+   */
+  public void setTankVoltages(final Voltage leftVoltage, final Voltage rightVoltage) {
+    requireMotors();
+    if (!engine.hasTankDrive()) {
+      throw new IllegalStateException(
+          "SimRobot.setTankVoltages(...) needs a robot from TankRobotSimConfig, but this one has"
+              + " swerve modules. Use setModuleInputs(...).");
+    }
+    engine.setTankVoltages(leftVoltage.in(Volts), rightVoltage.in(Volts));
+  }
+
+  /**
    * Returns the drive motors connected with {@code RobotSimConfig.withDriveAdapters(...)}.
    *
-   * @return front left, front right, back left and back right, or an empty list if there are none
+   * @return front left, front right, back left and back right, or left and right for a tank drive.
+   *     Empty if there are none
    */
   public List<HardwareSimulationAdapter> getDriveAdapters() {
     return index == 0 ? engine.hardwareAdapters() : List.of();
@@ -170,7 +195,8 @@ public final class SimRobot {
   /**
    * Returns how far a drive motor has turned.
    *
-   * @param module 0 front left, 1 front right, 2 back left, 3 back right
+   * @param module 0 front left, 1 front right, 2 back left, 3 back right. On a tank drive 0 left, 1
+   *     right
    * @return rotor position before the gearbox, not wrapped
    * @throws IllegalStateException if this is not robot 0
    */
@@ -182,7 +208,8 @@ public final class SimRobot {
   /**
    * Returns how fast a drive motor turns.
    *
-   * @param module 0 front left, 1 front right, 2 back left, 3 back right
+   * @param module 0 front left, 1 front right, 2 back left, 3 back right. On a tank drive 0 left, 1
+   *     right
    * @return rotor velocity before the gearbox
    * @throws IllegalStateException if this is not robot 0
    */
@@ -194,7 +221,8 @@ public final class SimRobot {
   /**
    * Returns the stator current of a drive motor.
    *
-   * @param module 0 front left, 1 front right, 2 back left, 3 back right
+   * @param module 0 front left, 1 front right, 2 back left, 3 back right. On a tank drive 0 left, 1
+   *     right
    * @return stator current, with the sign of the motor torque
    * @throws IllegalStateException if this is not robot 0
    */
@@ -280,6 +308,16 @@ public final class SimRobot {
                 new Pose3d(
                     pose.getX(), pose.getY(), pose.getZ() + originHeight, pose.getRotation()))
         .toList();
+  }
+
+  private void requireSwerve(final String method) {
+    if (index == 0 && engine.hasTankDrive()) {
+      throw new IllegalStateException(
+          "SimRobot."
+              + method
+              + " is for swerve, but this robot has the tank drive of TankRobotSimConfig. Use"
+              + " setTankVoltages(left, right).");
+    }
   }
 
   private void requireMotors() {

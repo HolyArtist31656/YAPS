@@ -17,6 +17,7 @@ import org.wpilib.units.measure.Mass;
 import org.wpilib.units.measure.Time;
 import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
 import yaps.core.config.RobotSimConfig;
+import yaps.core.config.TankRobotSimConfig;
 import yaps.core.exceptions.RobotSimConfigurationException;
 import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.ArenaFieldProvider;
@@ -552,6 +553,7 @@ public final class SimWorldConfig {
   WorldSetup toWorldSetup() {
     return WorldSetup.of(
         robotConfig.toImmutableConfig(),
+        robotConfig instanceof TankRobotSimConfig tank ? tank.toDriveLayout() : null,
         robotConfig.getCanBus(),
         seasonField,
         obstacles,

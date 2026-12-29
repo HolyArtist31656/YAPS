@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import yaps.core.bus.CanBusProfile;
 import yaps.core.config.RobotSimulationConfig;
+import yaps.core.drivetrain.TankDriveLayout;
 import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.ArenaFieldProvider;
 import yaps.core.field.FieldOrigin;
@@ -22,6 +23,7 @@ import yaps.spi.SeasonFieldProvider;
  * Everything a {@link YapsWorld} is built from, with the season field pack already read.
  *
  * @param robot robot configuration
+ * @param tank wheels and motors of a tank drive, or null for swerve
  * @param canBus timing of the CAN bus model
  * @param manifest size and carpet of the field
  * @param obstacles boxes of the field pack, then the extra ones
@@ -36,6 +38,7 @@ import yaps.spi.SeasonFieldProvider;
 @SuppressWarnings("deprecation") // The engine still uses RobotSimulationConfig.
 record WorldSetup(
     RobotSimulationConfig robot,
+    @Nullable TankDriveLayout tank,
     CanBusProfile canBus,
     SeasonFieldManifest manifest,
     List<FieldObstacle> obstacles,
@@ -56,11 +59,13 @@ record WorldSetup(
   /**
    * Reads a field pack.
    *
+   * @param tank wheels and motors of a tank drive, or null for swerve
    * @param extraObstacles boxes in addition to those of the pack
    * @param fieldOverride field structures that replace those of the pack, or null to keep them
    */
   static WorldSetup of(
       final RobotSimulationConfig robot,
+      final @Nullable TankDriveLayout tank,
       final CanBusProfile canBus,
       final SeasonFieldProvider provider,
       final List<FieldObstacle> extraObstacles,
@@ -86,6 +91,7 @@ record WorldSetup(
                 .strip();
     return new WorldSetup(
         robot,
+        tank,
         canBus,
         manifest,
         openCarpet

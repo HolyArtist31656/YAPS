@@ -20,6 +20,7 @@ import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
 import yaps.core.bus.DeterministicCanBus;
 import yaps.core.bus.SubstepSimulationScheduler;
 import yaps.core.config.RobotSimulationConfig;
+import yaps.core.drivetrain.TankDriveLayout;
 import yaps.core.electrical.LeadAcidBatteryModel;
 import yaps.core.exceptions.RobotSimConfigurationException;
 import yaps.core.field.ArenaFieldConfig;
@@ -103,7 +104,7 @@ public final class YapsWorld implements AutoCloseable {
   /** Pose and velocity per robot. Robot 0 is the one with motors, battery and IMU. */
   private final ChassisState[] robots;
 
-  private final SwerveDriveModel[] drives;
+  private final DriveModel[] drives;
   private final double headlessYawInertia;
 
   /** Adapters for drive modules FL, FR, BL, BR in registration order, then plain observers. */
@@ -273,7 +274,7 @@ public final class YapsWorld implements AutoCloseable {
     this.poseBridge = setup.poseBridge();
     this.headlessYawInertia = ArenaMjcf.robotInertia(config.chassisMassKilograms(), false)[1];
     this.robots = new ChassisState[robotCount];
-    this.drives = new SwerveDriveModel[robotCount];
+    this.drives = new DriveModel[robotCount];
     DriveChassis chassis =
         nativeBridge != null && robotModel != null
             ? DriveChassis.of(config, nativeBridge.massProperties(robotBody[0]), originHeightMeters)
@@ -283,7 +284,11 @@ public final class YapsWorld implements AutoCloseable {
     for (int i = 0; i < robotCount; i++) {
       this.robots[i] = new ChassisState();
       this.robots[i].setLevelPose(spawns[i][0], spawns[i][1], originHeightMeters, 0.0);
-      this.drives[i] = new SwerveDriveModel(config, chassis, ramps, i == 0, AMBIENT_TEMP_CELSIUS);
+      TankDriveLayout tank = setup.tank();
+      this.drives[i] =
+          i == 0 && tank != null
+              ? new TankDriveModel(config, tank, chassis, AMBIENT_TEMP_CELSIUS)
+              : new SwerveDriveModel(config, chassis, ramps, i == 0, AMBIENT_TEMP_CELSIUS);
     }
     this.adapters = config.adapters().toArray(HardwareSimulationAdapter[]::new);
     this.adapterCommands = new boolean[adapters.length];
@@ -370,7 +375,7 @@ public final class YapsWorld implements AutoCloseable {
   /** Scales the grip between the wheels of all robots and the carpet. */
   void setCarpetFrictionScale(final double scale) {
     carpetFrictionScale = scale;
-    for (SwerveDriveModel drive : drives) {
+    for (DriveModel drive : drives) {
       drive.setGripScale(scale);
     }
   }
@@ -443,12 +448,14 @@ public final class YapsWorld implements AutoCloseable {
         throw new IllegalStateException("A custom robot needs a native library with MuJoCo");
       }
       double[] spawn = ArenaMjcf.spawnPositions(setup.manifest())[0];
+      TankDriveLayout tank = setup.tank();
       RobotPlacement placement =
           new RobotPlacement(
               ROBOT_MODEL_PREFIX,
               spawn[0],
               spawn[1],
               robot.originHeightMeters(),
+              tank != null ? tank.axleSpacingMeters() : 0.5 * config.trackWidthMeters(),
               0.5 * config.trackWidthMeters(),
               config.wheelRadiusMeters());
       String arena = setup.mjcf(stepSeconds, 0);
@@ -534,6 +541,7 @@ public final class YapsWorld implements AutoCloseable {
     SeasonFieldManifest manifest = provider.manifest();
     return WorldSetup.of(
         config,
+        null,
         config.vendorProfile().defaultCanBus(),
         provider,
         toFieldObstacles(obstacles),
@@ -760,10 +768,11 @@ public final class YapsWorld implements AutoCloseable {
       final double vyWorldMps,
       final double omegaRadPerSec) {
     validateRobotIndex(robotIndex);
-    drives[robotIndex].setVelocityTarget(
-        requireFinite(vxWorldMps, "vxWorldMps"),
-        requireFinite(vyWorldMps, "vyWorldMps"),
-        requireFinite(omegaRadPerSec, "omegaRadPerSec"));
+    swerveDrive(robotIndex)
+        .setVelocityTarget(
+            requireFinite(vxWorldMps, "vxWorldMps"),
+            requireFinite(vyWorldMps, "vyWorldMps"),
+            requireFinite(omegaRadPerSec, "omegaRadPerSec"));
   }
 
   /**
@@ -930,7 +939,7 @@ public final class YapsWorld implements AutoCloseable {
     requireFinite(frontRightSteerRad, "frontRightSteerRad");
     requireFinite(backLeftSteerRad, "backLeftSteerRad");
     requireFinite(backRightSteerRad, "backRightSteerRad");
-    SwerveDriveModel drive = drives[0];
+    SwerveDriveModel drive = swerveDrive(0);
     drive.setModuleAngle(0, frontLeftSteerRad);
     drive.setModuleAngle(1, frontRightSteerRad);
     drive.setModuleAngle(2, backLeftSteerRad);
@@ -956,12 +965,33 @@ public final class YapsWorld implements AutoCloseable {
       final double backLeftVolts,
       final double backRightVolts) {
     requireFiniteVoltages(frontLeftVolts, frontRightVolts, backLeftVolts, backRightVolts);
-    SwerveDriveModel drive = drives[0];
+    SwerveDriveModel drive = swerveDrive(0);
     drive.useOpenLoopVoltage();
     drive.setVoltage(0, frontLeftVolts);
     drive.setVoltage(1, frontRightVolts);
     drive.setVoltage(2, backLeftVolts);
     drive.setVoltage(3, backRightVolts);
+  }
+
+  /** Returns whether robot 0 has a tank drive instead of swerve modules. */
+  boolean hasTankDrive() {
+    return drives[0] instanceof TankDriveModel;
+  }
+
+  /** Sets the voltage of the motors on each side of a tank drive. */
+  void setTankVoltages(final double leftVolts, final double rightVolts) {
+    requireFinite(leftVolts, "leftVolts");
+    requireFinite(rightVolts, "rightVolts");
+    drives[0].setVoltage(TankDriveModel.LEFT, leftVolts);
+    drives[0].setVoltage(TankDriveModel.RIGHT, rightVolts);
+  }
+
+  private SwerveDriveModel swerveDrive(final int robotIndex) {
+    if (drives[robotIndex] instanceof SwerveDriveModel swerve) {
+      return swerve;
+    }
+    throw new IllegalStateException(
+        "Robot " + robotIndex + " has a tank drive, not swerve modules");
   }
 
   private static void requireFiniteVoltages(
@@ -982,7 +1012,7 @@ public final class YapsWorld implements AutoCloseable {
    * @return continuous rotor position before the gearbox in radians
    */
   public double driveModuleRotorPositionRadians(final int moduleIndex) {
-    return drives[0].rotorPosition(requireModuleIndex(moduleIndex));
+    return drives[0].rotorPosition(requireDriveInput(moduleIndex));
   }
 
   /**
@@ -992,7 +1022,7 @@ public final class YapsWorld implements AutoCloseable {
    * @return rotor velocity before the gearbox in rad/s
    */
   public double driveModuleRotorVelocityRadPerSec(final int moduleIndex) {
-    return drives[0].rotorVelocity(requireModuleIndex(moduleIndex));
+    return drives[0].rotorVelocity(requireDriveInput(moduleIndex));
   }
 
   /**
@@ -1002,7 +1032,7 @@ public final class YapsWorld implements AutoCloseable {
    * @return stator current in amps, with the sign of the motor torque
    */
   public double driveModuleStatorCurrentAmps(final int moduleIndex) {
-    return drives[0].statorCurrentAmps(requireModuleIndex(moduleIndex));
+    return drives[0].statorCurrentAmps(requireDriveInput(moduleIndex));
   }
 
   /**
@@ -1280,7 +1310,7 @@ public final class YapsWorld implements AutoCloseable {
 
   /** Advances motors, battery, wheel forces, MuJoCo and the IMU by one 1 kHz substep. */
   private double solveEquilibriumBusVoltage(
-      final ChassisState chassis, final SwerveDriveModel drive, final boolean onCarpet) {
+      final ChassisState chassis, final DriveModel drive, final boolean onCarpet) {
     if (!drive.prepareElectricalPreview(chassis, onCarpet)) {
       return battery.previewTerminalVoltageVolts(ELECTRONICS_CURRENT_AMPS, SUBSTEP_SECONDS);
     }
@@ -1319,8 +1349,7 @@ public final class YapsWorld implements AutoCloseable {
     return 0.5 * (low + high);
   }
 
-  private double busKirchhoffResidual(
-      final SwerveDriveModel drive, final double candidateBusVolts) {
+  private double busKirchhoffResidual(final DriveModel drive, final double candidateBusVolts) {
     double brownoutScale = Math.clamp(candidateBusVolts - brownoutVoltageVolts, 0.0, 1.0);
     double totalCurrent =
         ELECTRONICS_CURRENT_AMPS
@@ -1350,7 +1379,7 @@ public final class YapsWorld implements AutoCloseable {
 
   void stepInnerSubstep(final double simTimeSeconds) {
     ChassisState chassis = robots[0];
-    SwerveDriveModel drive = drives[0];
+    DriveModel drive = drives[0];
     boolean live = nativeBridge != null && nativeBridge.isMujocoEnabled();
 
     for (int i = 0; i < mechanisms.length; i++) {
@@ -1451,7 +1480,7 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   private void applyWrench(final int robotIndex) {
-    SwerveDriveModel drive = drives[robotIndex];
+    DriveModel drive = drives[robotIndex];
     Objects.requireNonNull(nativeBridge)
         .setBodyWrench(
             robotBody[robotIndex],
@@ -1464,7 +1493,7 @@ public final class YapsWorld implements AutoCloseable {
   }
 
   /** Moves a robot without MuJoCo. It stays level and has nothing to collide with. */
-  private void moveOnFlatCarpet(final ChassisState chassis, final SwerveDriveModel drive) {
+  private void moveOnFlatCarpet(final ChassisState chassis, final DriveModel drive) {
     double mass = config.chassisMassKilograms();
     chassis.vx += drive.forceX() / mass * SUBSTEP_SECONDS;
     chassis.vy += drive.forceY() / mass * SUBSTEP_SECONDS;
@@ -1508,9 +1537,11 @@ public final class YapsWorld implements AutoCloseable {
     }
   }
 
-  private static int requireModuleIndex(final int moduleIndex) {
-    if (moduleIndex < 0 || moduleIndex >= DRIVE_MODULES) {
-      throw new IllegalArgumentException("moduleIndex must be in [0, 3]: " + moduleIndex);
+  private int requireDriveInput(final int moduleIndex) {
+    int last = drives[0].inputCount() - 1;
+    if (moduleIndex < 0 || moduleIndex > last) {
+      throw new IllegalArgumentException(
+          "moduleIndex must be in [0, " + last + "]: " + moduleIndex);
     }
     return moduleIndex;
   }

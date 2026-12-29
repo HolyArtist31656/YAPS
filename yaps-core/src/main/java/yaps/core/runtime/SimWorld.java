@@ -116,6 +116,7 @@ public final class SimWorld implements AutoCloseable {
     requireSinkThatKeepsTheLock(config);
     this.determinismLocked = config.isDeterminismLocked();
     WorldSetup setup = config.toWorldSetup();
+    requireFlatCarpetForTank(setup);
     this.frame = setup.fieldFrame(config.getFieldOrigin());
     this.engine = openEngine(config, setup, nativeLibrary);
     this.initialBrownoutVolts = engine.brownoutVoltageVolts();
@@ -143,6 +144,16 @@ public final class SimWorld implements AutoCloseable {
           "SimWorldConfig.withDeterminismLock(boolean)",
           "refuses live tuning, because a value changed on a dashboard makes the run impossible to"
               + " repeat. Remove SimWorldTelemetryConfig.withLiveTuning(true) or the lock");
+    }
+  }
+
+  private static void requireFlatCarpetForTank(final WorldSetup setup) {
+    if (setup.tank() != null && !setup.ramps().isEmpty()) {
+      throw new RobotSimConfigurationException(
+          "TankRobotSimConfig",
+          "a tank drive only works on flat carpet yet, but the field has the ramp '"
+              + setup.ramps().get(0).name()
+              + "'. Use a field without ramps, such as the default one");
     }
   }
 
