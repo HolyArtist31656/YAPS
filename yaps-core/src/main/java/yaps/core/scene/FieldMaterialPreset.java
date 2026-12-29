@@ -12,7 +12,7 @@ public enum FieldMaterialPreset {
   /** 1/4-inch polycarbonate sheets (alliance glass, side walls, Hub funnels). */
   POLYCARBONATE(SurfaceMaterial.POLYCARBONATE),
   /** Low-friction HDPE chutes and hoppers. */
-  HDPE(SurfaceMaterial.HDPE),
+  HDPE(SurfaceMaterial.HDPE, 0.42),
   /** Rigid aluminum framing and extrusions. */
   ALUMINUM(SurfaceMaterial.ALUMINUM),
   /** Carpeted plywood driveable ramps and Bumps. */
@@ -33,8 +33,15 @@ public enum FieldMaterialPreset {
   @SuppressWarnings("ImmutableEnumChecker")
   private final SurfaceMaterial surface;
 
+  private final double wheelGripFactor;
+
   FieldMaterialPreset(final SurfaceMaterial surface) {
+    this(surface, 1.0);
+  }
+
+  FieldMaterialPreset(final SurfaceMaterial surface, final double wheelGripFactor) {
     this.surface = surface;
+    this.wheelGripFactor = wheelGripFactor;
   }
 
   /**
@@ -44,6 +51,22 @@ public enum FieldMaterialPreset {
    */
   public SurfaceMaterial surface() {
     return surface;
+  }
+
+  /**
+   * Returns how much of its carpet grip a drive wheel keeps on a ramp of this material.
+   *
+   * <p>It is 1 for everything except {@link #HDPE}, which has 0.42. That number is an estimate from
+   * secondhand friction coefficients, about 0.3 to 0.5 for wheels on HDPE against 1.0 to 1.2 on
+   * carpet. It was not measured for YAPS. There is no number yet for the other hard surfaces, so
+   * wheels keep their full grip on them.
+   *
+   * <p>It is separate from {@link #friction()}, which applies to frames and game pieces.
+   *
+   * @return factor on the grip of the wheel preset, 1 for carpet
+   */
+  public double wheelGripFactor() {
+    return wheelGripFactor;
   }
 
   /**
