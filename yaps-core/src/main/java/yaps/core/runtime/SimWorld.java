@@ -75,9 +75,6 @@ public final class SimWorld implements AutoCloseable {
           + NativeLibraryLoader.LIBRARY_ENV
           + ".";
 
-  private static final String ONLY_FLAT_FIELDS =
-      "it needs flat carpet with rigid walls, without ramps, funnels, nets or bending walls";
-
   /** Twice the grip of the wheel presets is already more than any real carpet gives. */
   private static final double MAX_CARPET_FRICTION_SCALE = 2.0;
 
@@ -196,13 +193,6 @@ public final class SimWorld implements AutoCloseable {
     } else if (config.getRobotCount() > 1) {
       conflict = "SimWorldConfig.withRobotCount(" + config.getRobotCount() + ")";
       reason = "it has to be the only robot, because all robots of a world share one chassis model";
-    } else if (config.chosenField().isPresent()) {
-      conflict = "SimWorldConfig.withField(...)";
-      reason = ONLY_FLAT_FIELDS;
-    } else if (config.getFieldConfig().isPresent()) {
-      conflict =
-          "SimWorldConfig.withSeasonField(\"" + config.getSeasonField().seasonIdentifier() + "\")";
-      reason = ONLY_FLAT_FIELDS;
     }
     if (conflict != null) {
       throw new RobotSimConfigurationException(
@@ -211,7 +201,7 @@ public final class SimWorld implements AutoCloseable {
               + conflict
               + " yet: "
               + reason
-              + ". Remove one of them. Game pieces and obstacles are fine");
+              + ". Remove one of them");
     }
   }
 
@@ -324,6 +314,8 @@ public final class SimWorld implements AutoCloseable {
    * #stop()} as well to put it down at rest.
    *
    * @param pose new pose from the origin of {@link SimWorldConfig#withFieldOrigin}
+   * @throws RobotSimConfigurationException if a custom robot would overlap a part of the field. It
+   *     then stays where it is
    */
   public void setSimPose(final Pose2d pose) {
     engine.setRobotPose(
@@ -339,6 +331,8 @@ public final class SimWorld implements AutoCloseable {
    *     0 for wheels on the carpet
    * @param resetVelocity {@code true} to put the robot down at rest, {@code false} to keep its
    *     velocity
+   * @throws RobotSimConfigurationException if a custom robot would overlap a part of the field. It
+   *     then stays where it is
    */
   public void setSimPose(final Pose3d pose, final boolean resetVelocity) {
     engine.setRobotPose(

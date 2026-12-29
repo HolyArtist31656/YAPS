@@ -4,6 +4,7 @@
 #include "yaps/yaps_physics_abi.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -98,7 +99,10 @@ static_assert(sizeof(YapsMassProperties) == 56U &&
 static_assert(sizeof(YapsStatusCode) == 4U && sizeof(YapsObjectKind) == 4U);
 static_assert(YAPS_STATUS_OK == 0 && YAPS_STATUS_NON_FINITE_INPUT == 2 &&
               YAPS_STATUS_CAPACITY_EXCEEDED == 5 && YAPS_STATUS_SOLVER_DIVERGED == 6);
-static_assert(YAPS_OBJECT_BODY == 0 && YAPS_OBJECT_JOINT == 1 && YAPS_OBJECT_ACTUATOR == 2);
+static_assert(YAPS_OBJECT_BODY == 0 && YAPS_OBJECT_JOINT == 1 && YAPS_OBJECT_ACTUATOR == 2 &&
+              YAPS_OBJECT_GEOM == 3);
+static_assert(sizeof(YapsOverlap) == 16U && offsetof(YapsOverlap, geom_id) == 0U &&
+              offsetof(YapsOverlap, body_index) == 4U && offsetof(YapsOverlap, depth_m) == 8U);
 static_assert(YAPS_LAST_ERROR_CAPACITY == 1024U && YAPS_MAX_WORKER_THREADS == 64U);
 
 bool is_valid_config(const YapsWorldConfig& config) noexcept {
@@ -210,6 +214,38 @@ void refresh_kinematics(YapsWorld& world) noexcept {
   mj_comPos(world.model, world.data);
   mj_comVel(world.model, world.data);
   world.kinematics_dirty = false;
+}
+
+/** Returns the root of the tree a geom belongs to, 0 for the static world. */
+int root_body_of(const mjModel& model, int geom_id) noexcept {
+  return model.body_rootid[model.geom_bodyid[geom_id]];
+}
+
+/** Reads the deepest contact between a robot and the field from the last collision pass. */
+YapsOverlap deepest_field_contact(const mjModel& model, const mjData& data, int robot) noexcept {
+  YapsOverlap deepest{-1, -1, 0.0};
+  for (int i = 0; i < data.ncon; ++i) {
+    const mjContact& contact = data.contact[i];
+    if (contact.geom[0] < 0 || contact.geom[1] < 0) {
+      continue;  // A flex has no geom.
+    }
+    const bool robot_is_first = root_body_of(model, contact.geom[0]) == robot;
+    const int other = contact.geom[robot_is_first ? 1 : 0];
+    const int own = contact.geom[robot_is_first ? 0 : 1];
+    const int other_root = root_body_of(model, other);
+    if (root_body_of(model, own) != robot || other_root == robot ||
+        model.geom_type[other] == mjGEOM_PLANE) {
+      continue;
+    }
+    if (other_root > 0 &&
+        find_free_joint(model, static_cast<uint32_t>(other_root - 1)) >= 0) {
+      continue;  // A game piece or another loose object.
+    }
+    if (-contact.dist > deepest.depth_m) {
+      deepest = {other, model.geom_bodyid[other] - 1, -contact.dist};
+    }
+  }
+  return deepest;
 }
 
 /** Latches the world as diverged and records the cause if MuJoCo flagged a bad state. */
@@ -600,6 +636,9 @@ YAPS_API const char* yaps_world_object_name(
       case YAPS_OBJECT_ACTUATOR:
         name = mj_id2name(world->model, mjOBJ_ACTUATOR, id);
         break;
+      case YAPS_OBJECT_GEOM:
+        name = mj_id2name(world->model, mjOBJ_GEOM, id);
+        break;
     }
   }
 #else
@@ -627,6 +666,53 @@ YAPS_API YapsStatusCode yaps_world_mass_properties(
   mju_sub3(from_origin, world->data->subtree_com + base, world->data->xpos + base);
   mju_mulMatTVec3(out_properties->total_center_m, world->data->xmat + body * 9U, from_origin);
   mju_copy3(out_properties->own_center_m, world->model->body_ipos + base);
+#else
+  (void)body_index;
+#endif
+  return YAPS_STATUS_OK;
+}
+
+YAPS_API YapsStatusCode yaps_world_find_overlap(
+    YapsWorld* world,
+    uint32_t body_index,
+    double pos_x_m,
+    double pos_y_m,
+    double pos_z_m,
+    double quat_w,
+    double quat_x,
+    double quat_y,
+    double quat_z,
+    YapsOverlap* out_overlap) {
+  if (world == nullptr || out_overlap == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  *out_overlap = YapsOverlap{-1, -1, 0.0};
+  const std::array<double, 7> pose{pos_x_m, pos_y_m, pos_z_m, quat_w, quat_x, quat_y, quat_z};
+  if (!std::all_of(pose.begin(), pose.end(), [](double v) { return std::isfinite(v); })) {
+    return YAPS_STATUS_NON_FINITE_INPUT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model == nullptr || world->data == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const int joint_id = find_free_joint(*world->model, body_index);
+  if (joint_id < 0) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const yaps::native::DeterministicFpuGuard fpu_guard;
+  double* qpos = world->data->qpos + world->model->jnt_qposadr[joint_id];
+  std::array<double, 7> before{};
+  std::copy_n(qpos, before.size(), before.begin());
+
+  std::copy_n(pose.begin(), pose.size(), qpos);  // MuJoCo normalizes the quaternion itself.
+  refresh_kinematics(*world);
+  mj_collision(world->model, world->data);
+  *out_overlap =
+      deepest_field_contact(*world->model, *world->data, static_cast<int>(body_index) + 1);
+
+  std::copy_n(before.begin(), before.size(), qpos);
+  refresh_kinematics(*world);
+  mj_collision(world->model, world->data);
 #else
   (void)body_index;
 #endif

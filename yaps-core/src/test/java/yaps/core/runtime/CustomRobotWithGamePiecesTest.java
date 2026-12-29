@@ -22,7 +22,6 @@ import yaps.core.field.FieldOrigin;
 import yaps.core.gamepiece.GamePieceVariationSpec;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.scene.RobotModel;
-import yaps.fieldpack.rebuilt.RebuiltField;
 import yaps.spi.SeasonFieldManifest.FieldObstacle;
 
 /** Covers a robot from its own MJCF among game pieces, and the worlds it cannot be in. */
@@ -218,8 +217,6 @@ final class CustomRobotWithGamePiecesTest {
         config().withNativeRequired(false).withHeadless(true),
         "withHeadless(true)",
         "MuJoCo has to simulate");
-    assertRefused(config().withSeasonField("rebuilt"), "withSeasonField(\"rebuilt\")", "ramps");
-    assertRefused(config().withField(RebuiltField.createConfig()), "withField(...)", "flat carpet");
   }
 
   /** The engine checks this too, because SimWorld is not its only caller. */
