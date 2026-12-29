@@ -78,6 +78,34 @@ final class BatteryPackConfigurationTest {
   }
 
   @Test
+  void chargeDependsOnAmpereHoursAndNotOnTheCurrent() {
+    LeadAcidBatteryModel burst = new LeadAcidBatteryModel(LeadAcidBatteryPreset.COMPETITION, 20.0);
+    LeadAcidBatteryModel gentle = new LeadAcidBatteryModel(LeadAcidBatteryPreset.COMPETITION, 20.0);
+    for (int i = 0; i < 2_000; i++) {
+      burst.step(280.0, 0.001);
+    }
+    for (int i = 0; i < 20_000; i++) {
+      gentle.step(28.0, 0.001);
+    }
+    assertEquals(1.0 - 560.0 / (3600.0 * 18.0), burst.stateOfCharge(), 1e-9);
+    assertEquals(burst.stateOfCharge(), gentle.stateOfCharge(), 1e-9);
+  }
+
+  @Test
+  void restingVoltageAfterMatchStaysRealistic() {
+    LeadAcidBatteryModel battery =
+        new LeadAcidBatteryModel(LeadAcidBatteryPreset.COMPETITION, 20.0);
+    for (int i = 0; i < 120_000; i++) {
+      battery.step(i % 5_000 < 1_000 ? 285.0 : 10.0, 0.001);
+    }
+    for (int i = 0; i < 60_000; i++) {
+      battery.step(2.0, 0.001);
+    }
+    double volts = battery.terminalVoltageVolts();
+    assertTrue(volts > 12.1 && volts < 12.4, "Resting voltage was " + volts);
+  }
+
+  @Test
   void olderConstructorMatchesEquivalentPreset() {
     LeadAcidBatteryModel older =
         new LeadAcidBatteryModel(0.015, 0.008, 2.5, 0.012, 45.0, 1.0, 22.0);

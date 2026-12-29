@@ -10,8 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * Datasheet-anchored verification tests for MK ES17-12 2-RC Peukert battery sag, AWG wire drop, SAE
- * J553 thermal circuit breakers, and brushless FOC motor buck-converter thermal models.
+ * Datasheet-anchored verification tests for MK ES17-12 2-RC battery sag, AWG wire drop, SAE J553
+ * thermal circuit breakers, and brushless FOC motor buck-converter thermal models.
  */
 public final class ElectricalSystemPhysicsTest {
 

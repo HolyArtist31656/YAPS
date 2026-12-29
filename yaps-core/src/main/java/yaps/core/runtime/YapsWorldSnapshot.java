@@ -13,7 +13,7 @@ import yaps.core.sensors.BodyFrameImuModel;
  * Immutable per-tick telemetry snapshot of a world, as returned by {@link SimWorld#getSnapshot()}.
  *
  * @param simulatedTimeSeconds elapsed deterministic simulation time in seconds
- * @param batteryVoltageVolts terminal battery voltage after 2-RC Peukert sag
+ * @param batteryVoltageVolts terminal battery voltage after 2-RC sag
  * @param totalSupplyCurrentAmps battery current in amps, negative when braking returns more than
  *     the robot uses
  * @param peakMotorWindingTempCelsius hottest drive motor winding temperature in Celsius
@@ -56,7 +56,7 @@ public record YapsWorldSnapshot(
    * Backward-compatible constructor for the built-in chassis.
    *
    * @param simulatedTimeSeconds elapsed deterministic simulation time in seconds
-   * @param batteryVoltageVolts terminal battery voltage after 2-RC Peukert sag
+   * @param batteryVoltageVolts terminal battery voltage after 2-RC sag
    * @param totalSupplyCurrentAmps total DC supply current draw in amps
    * @param peakMotorWindingTempCelsius hottest drive motor winding temperature in Celsius
    * @param imuSample 3D body-frame IMU specific force and angular velocity reading

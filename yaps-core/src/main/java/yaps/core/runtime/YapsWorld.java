@@ -38,8 +38,8 @@ import yaps.spi.SeasonFieldProvider;
 
 /**
  * Unified YAPS simulation runtime wiring MuJoCo 4.1.0 FFM, multi-rate scheduling, 4-module swerve
- * electro-thermal motors, 2-RC Peukert battery sag, 3D projectiles, sensors, and vendor adapters
- * behind a single {@link #stepRobotPeriod()} call.
+ * electro-thermal motors, 2-RC battery sag, 3D projectiles, sensors, and vendor adapters behind a
+ * single {@link #stepRobotPeriod()} call.
  *
  * @deprecated Use {@link SimWorld}, which finds the native library itself and takes WPILib units.
  *     Both run the same physics. This class always uses the blue origin, and {@code SimWorld} uses
