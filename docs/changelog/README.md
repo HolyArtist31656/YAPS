@@ -10,7 +10,7 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 ## Upcoming changes
 
 - Electrical model (#72): solve instantaneous DC-bus KCL equilibrium per 1 ms substep so multi-motor current draw and battery sag stay coupled.
-- Battery charge: `LeadAcidBatteryModel` now counts the ampere-hours that were drawn. Before, hard acceleration at 285 A emptied the battery about 4.5 times too fast, so its voltage stayed too low for the rest of the match.
+- Battery charge: `LeadAcidBatteryModel` now counts the ampere-hours that were drawn. Before, hard acceleration at 285 A emptied the battery about 4.5 times too fast, so its voltage stayed too low for the rest of the match. The batteries also recover faster after a load, and `COMPETITION` is fitted to real match logs.
 
 Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with four exceptions. The battery empties more slowly, steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
 

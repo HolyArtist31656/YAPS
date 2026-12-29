@@ -9,8 +9,9 @@ import java.util.Objects;
  * Immutable description of an FRC 12 V 18 Ah sealed lead-acid pack, used to create {@link
  * LeadAcidBatteryModel} instances.
  *
- * <p>All values are engineering estimates. For comparison, WPILib's {@code BatterySim} assumes a
- * flat 20 mOhm and says most batteries are at or below that.
+ * <p>{@link #COMPETITION} is fitted to the logged voltage and motor currents of real matches of one
+ * FRC team. The other values are engineering estimates. For comparison, WPILib's {@code BatterySim}
+ * assumes a flat 20 mOhm and says most batteries are at or below that.
  *
  * @param name descriptive pack identifier
  * @param baseInternalResistanceOhms instantaneous ohmic resistance R0 (pack and SB50) at full
@@ -36,20 +37,20 @@ public record LeadAcidBatteryPreset(
   /** Default resistance of an empty pack relative to a full one. Engineering estimate. */
   public static final double DEFAULT_EMPTY_RESISTANCE_MULTIPLIER = 2.0;
 
-  /** Default competition pack: 15 mOhm R0, about 20 mOhm effective after a 2 s load. */
+  /** Default competition pack: 15 mOhm R0, about 18 mOhm effective after a 2 s load. */
   public static final LeadAcidBatteryPreset COMPETITION =
       new LeadAcidBatteryPreset(
-          "competition", 0.015, 0.008, 2.5, 0.012, 45.0, 1.0, DEFAULT_EMPTY_RESISTANCE_MULTIPLIER);
+          "competition", 0.015, 0.005, 2.5, 0.001, 45.0, 1.0, DEFAULT_EMPTY_RESISTANCE_MULTIPLIER);
 
   /** Fresh MK ES17-12 pack: 16 mOhm R0 with less polarization than {@link #COMPETITION}. */
   public static final LeadAcidBatteryPreset FRESH =
       new LeadAcidBatteryPreset(
-          "fresh", 0.016, 0.004, 1.0, 0.006, 60.0, 1.0, DEFAULT_EMPTY_RESISTANCE_MULTIPLIER);
+          "fresh", 0.016, 0.004, 1.0, 0.0005, 60.0, 1.0, DEFAULT_EMPTY_RESISTANCE_MULTIPLIER);
 
   /** Aged MK ES17-12 pack: 25 mOhm R0, starting at 95% charge. */
   public static final LeadAcidBatteryPreset AGED =
       new LeadAcidBatteryPreset(
-          "aged", 0.025, 0.006, 1.0, 0.009, 60.0, 0.95, DEFAULT_EMPTY_RESISTANCE_MULTIPLIER);
+          "aged", 0.025, 0.006, 1.0, 0.00075, 60.0, 0.95, DEFAULT_EMPTY_RESISTANCE_MULTIPLIER);
 
   /** Validates all pack parameters fail-closed. */
   public LeadAcidBatteryPreset {

@@ -35,7 +35,7 @@ For your own tread, measure the force at which the robot starts to slide, divide
 
 **Package:** `yaps.core.electrical`
 
-* **`COMPETITION`**: The default. A battery as teams use it at events.
+* **`COMPETITION`**: The default. A battery as teams use it at events, fitted to 49 match logs of one team.
 * **`FRESH`**: A new battery. Its voltage falls less during long loads.
 * **`AGED`**: An old battery with more resistance. It starts at `95%` charge.
 * **`withInitialStateOfCharge(double)`**: The same battery at another charge, from `0` to `1`.

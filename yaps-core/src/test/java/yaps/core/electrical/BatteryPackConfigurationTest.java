@@ -44,7 +44,7 @@ final class BatteryPackConfigurationTest {
     assertSame(
         LeadAcidBatteryPreset.COMPETITION, RobotSimulationConfig.builder().build().batteryPack());
     double ohms = effectiveResistance(LeadAcidBatteryPreset.COMPETITION, 2.0);
-    assertTrue(ohms >= 0.018 && ohms <= 0.024, "Effective resistance was " + ohms);
+    assertTrue(ohms >= 0.016 && ohms <= 0.020, "Effective resistance was " + ohms);
   }
 
   @Test
@@ -91,24 +91,25 @@ final class BatteryPackConfigurationTest {
     assertEquals(burst.stateOfCharge(), gentle.stateOfCharge(), 1e-9);
   }
 
+  /** Logged matches used about 5.2 Ah and ended at about 12.3 V after 30 s of rest. */
   @Test
   void restingVoltageAfterMatchStaysRealistic() {
     LeadAcidBatteryModel battery =
         new LeadAcidBatteryModel(LeadAcidBatteryPreset.COMPETITION, 20.0);
-    for (int i = 0; i < 120_000; i++) {
-      battery.step(i % 5_000 < 1_000 ? 285.0 : 10.0, 0.001);
+    for (int i = 0; i < 160_000; i++) {
+      battery.step(i % 5_000 < 2_000 ? 280.0 : 10.0, 0.001);
     }
-    for (int i = 0; i < 60_000; i++) {
+    for (int i = 0; i < 30_000; i++) {
       battery.step(2.0, 0.001);
     }
     double volts = battery.terminalVoltageVolts();
-    assertTrue(volts > 12.1 && volts < 12.4, "Resting voltage was " + volts);
+    assertTrue(volts > 12.1 && volts < 12.5, "Resting voltage was " + volts);
   }
 
   @Test
   void olderConstructorMatchesEquivalentPreset() {
     LeadAcidBatteryModel older =
-        new LeadAcidBatteryModel(0.015, 0.008, 2.5, 0.012, 45.0, 1.0, 22.0);
+        new LeadAcidBatteryModel(0.015, 0.005, 2.5, 0.001, 45.0, 1.0, 22.0);
     LeadAcidBatteryModel preset = new LeadAcidBatteryModel(LeadAcidBatteryPreset.COMPETITION, 22.0);
     for (int i = 0; i < 500; i++) {
       assertEquals(older.step(200.0, 0.01), preset.step(200.0, 0.01), 0.0);
