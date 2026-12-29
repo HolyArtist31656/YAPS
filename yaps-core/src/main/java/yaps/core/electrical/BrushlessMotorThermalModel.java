@@ -282,7 +282,15 @@ public final class BrushlessMotorThermalModel {
         / (THERMAL_CUTOFF_TEMP_C - DERATE_START_TEMP_C);
   }
 
-  private static double computeSupplyCurrent(
+  /**
+   * Converts the current in a motor to the current its controller takes from the battery.
+   *
+   * @param appliedVoltageVolts voltage at the motor in volts
+   * @param statorCurrentAmps current in the motor in amps
+   * @param busVoltageVolts battery voltage at the controller in volts
+   * @return supply current in amps, negative while braking returns energy
+   */
+  public static double computeSupplyCurrent(
       final double appliedVoltageVolts,
       final double statorCurrentAmps,
       final double busVoltageVolts) {

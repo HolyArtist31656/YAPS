@@ -25,6 +25,7 @@ import yaps.core.exceptions.RobotSimConfigurationException;
 import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.FieldOrigin;
 import yaps.core.field.SeasonFieldRegistry;
+import yaps.core.nativebridge.ActuatorProperties;
 import yaps.core.nativebridge.NativePhysicsBridge;
 import yaps.core.nativebridge.PhysicsKernelConfig;
 import yaps.core.nativebridge.RobotPlacement;
@@ -33,6 +34,7 @@ import yaps.core.scene.RobotModel;
 import yaps.core.sensors.AdvantageScopePoseBridge;
 import yaps.core.sensors.BodyFrameImuModel;
 import yaps.spi.HardwareSimulationAdapter;
+import yaps.spi.MechanismActuator;
 import yaps.spi.SeasonFieldManifest;
 import yaps.spi.SeasonFieldProvider;
 
@@ -109,6 +111,13 @@ public final class YapsWorld implements AutoCloseable {
 
   /** Whether an adapter has ever sent a command, so that its later zeros count as commands. */
   private final boolean[] adapterCommands;
+
+  /** Motors of the custom robot's joints, with their indices in MuJoCo. */
+  private MechanismActuator[] mechanisms = new MechanismActuator[0];
+
+  private int[] mechanismActuator = new int[0];
+  private int[] mechanismJoint = new int[0];
+  private DoubleConsumer stepListener = time -> {};
 
   private final double[] bodyState = new double[NativePhysicsBridge.BODY_STATE_VALUES];
   private final DoubleConsumer physicsSubstep = this::stepInnerSubstep;
@@ -616,7 +625,8 @@ public final class YapsWorld implements AutoCloseable {
    *
    * <p>The value goes to MuJoCo unchanged, so the actuator in the MJCF decides what it means: a
    * {@code <position>} actuator takes a target position, a {@code <motor>} a force or torque.
-   * Commands start at zero. These actuators do not draw battery current.
+   * Commands start at zero. These commands do not draw battery current, unlike the motors of {@code
+   * RobotSimConfig.withMechanisms(...)}.
    *
    * @param actuatorName actuator name in the robot's MJCF
    * @param value finite command
@@ -626,6 +636,71 @@ public final class YapsWorld implements AutoCloseable {
     int index = requireIndex(actuatorIndexByName, actuatorName, "actuator");
     motorCommands[index] = requireFinite(value, "value");
     motorCommandChanged[index] = true;
+  }
+
+  /**
+   * Connects the motors of the custom robot's joints and sends them their starting positions.
+   *
+   * @throws IllegalArgumentException if an actuator or joint does not exist, or if the actuator
+   *     would not apply the force of the motor unchanged to that joint
+   */
+  void setMechanisms(final List<MechanismActuator> motors) {
+    int[] actuators = new int[motors.size()];
+    int[] joints = new int[motors.size()];
+    for (int i = 0; i < actuators.length; i++) {
+      String actuator = motors.get(i).actuatorName();
+      String joint = motors.get(i).jointName();
+      actuators[i] = requireIndex(actuatorIndexByName, actuator, "actuator");
+      joints[i] = requireIndex(jointIndexByName, joint, "slide or hinge joint");
+      requirePlainMotor(actuators[i], actuator, joint);
+      for (int other = 0; other < i; other++) {
+        if (actuators[other] == actuators[i]) {
+          throw new IllegalArgumentException(
+              "Two mechanisms use the actuator '"
+                  + actuator
+                  + "'. Motors on one gearbox are one mechanism with a higher motor count");
+        }
+      }
+    }
+    mechanisms = motors.toArray(MechanismActuator[]::new);
+    mechanismActuator = actuators;
+    mechanismJoint = joints;
+    publishMechanisms(0.0);
+  }
+
+  private void requirePlainMotor(final int index, final String actuator, final String joint) {
+    ActuatorProperties properties = Objects.requireNonNull(nativeBridge).actuatorProperties(index);
+    String problem = null;
+    if (!properties.motor()) {
+      problem =
+          "is not a <motor>, so it would not take the force of the motor as a force. Change it to"
+              + " <motor name=\""
+              + actuator
+              + "\" joint=\""
+              + joint
+              + "\"/>";
+    } else if (!properties.jointName().equals(ROBOT_MODEL_PREFIX + joint)) {
+      problem =
+          "does not drive the joint '"
+              + joint
+              + "', but '"
+              + withoutRobotPrefix(properties.jointName())
+              + "'";
+    } else if (properties.gear() != 1.0) {
+      problem =
+          "has gear=\""
+              + properties.gear()
+              + "\", which would count the reduction twice. Remove the gear from the MJCF, and give"
+              + " the reduction only to the mechanism";
+    }
+    if (problem != null) {
+      throw new IllegalArgumentException("The actuator '" + actuator + "' " + problem);
+    }
+  }
+
+  /** Runs after every 1 ms step, with the simulated time in seconds. */
+  void setStepListener(final DoubleConsumer listener) {
+    stepListener = listener;
   }
 
   /**
@@ -1236,8 +1311,28 @@ public final class YapsWorld implements AutoCloseable {
     double brownoutScale = Math.clamp(candidateBusVolts - brownoutVoltageVolts, 0.0, 1.0);
     double totalCurrent =
         ELECTRONICS_CURRENT_AMPS
-            + drive.previewPreparedSupplyCurrentAmps(candidateBusVolts, brownoutScale);
+            + drive.previewPreparedSupplyCurrentAmps(candidateBusVolts, brownoutScale)
+            + mechanismSupplyCurrentAmps(candidateBusVolts, brownoutScale);
     return candidateBusVolts - battery.previewTerminalVoltageVolts(totalCurrent, SUBSTEP_SECONDS);
+  }
+
+  private double mechanismSupplyCurrentAmps(final double busVolts, final double outputScale) {
+    double total = 0.0;
+    for (MechanismActuator mechanism : mechanisms) {
+      total += mechanism.supplyCurrentAmps(busVolts, outputScale);
+    }
+    return total;
+  }
+
+  private void publishMechanisms(final double simTimeSeconds) {
+    for (int i = 0; i < mechanisms.length; i++) {
+      NativePhysicsBridge bridge = Objects.requireNonNull(nativeBridge);
+      mechanisms[i].publishState(
+          bridge.jointPosition(mechanismJoint[i]),
+          bridge.jointVelocity(mechanismJoint[i]),
+          lastBusVoltageVolts,
+          simTimeSeconds);
+    }
   }
 
   void stepInnerSubstep(final double simTimeSeconds) {
@@ -1245,6 +1340,10 @@ public final class YapsWorld implements AutoCloseable {
     SwerveDriveModel drive = drives[0];
     boolean live = nativeBridge != null && nativeBridge.isMujocoEnabled();
 
+    for (int i = 0; i < mechanisms.length; i++) {
+      mechanisms[i].readCommand(
+          Objects.requireNonNull(nativeBridge).jointVelocity(mechanismJoint[i]), simTimeSeconds);
+    }
     // Solve the coupled instantaneous DC-bus Kirchhoff Current Law equilibrium before stepping
     // thermal, rotor and battery states so stiff high-current loads cannot flip the bus every 1 ms.
     double equilibriumBusVolts = solveEquilibriumBusVoltage(chassis, drive, !live);
@@ -1252,8 +1351,15 @@ public final class YapsWorld implements AutoCloseable {
     // Drive output fades to zero over the last volt above the brownout cutoff.
     double brownoutScale = Math.clamp(equilibriumBusVolts - brownoutVoltageVolts, 0.0, 1.0);
     drive.step(chassis, equilibriumBusVolts, brownoutScale, !live, SUBSTEP_SECONDS);
-    // Braking returns energy, so the drive share of the bus current can be negative.
-    lastTotalCurrentAmps = ELECTRONICS_CURRENT_AMPS + drive.supplyCurrentAmps();
+    for (int i = 0; i < mechanisms.length; i++) {
+      motorCommands[mechanismActuator[i]] = mechanisms[i].step(equilibriumBusVolts, brownoutScale);
+      motorCommandChanged[mechanismActuator[i]] = true;
+    }
+    // Braking returns energy, so the motors' share of the bus current can be negative.
+    lastTotalCurrentAmps =
+        ELECTRONICS_CURRENT_AMPS
+            + drive.supplyCurrentAmps()
+            + mechanismSupplyCurrentAmps(equilibriumBusVolts, brownoutScale);
     lastPeakMotorTempCelsius = drive.peakWindingCelsius();
     lastBusVoltageVolts = battery.step(lastTotalCurrentAmps, SUBSTEP_SECONDS);
 
@@ -1277,6 +1383,7 @@ public final class YapsWorld implements AutoCloseable {
         robots[r].load(bodyState);
       }
     }
+    publishMechanisms(simTimeSeconds);
     if (!live) {
       physicsStepSeconds = SUBSTEP_SECONDS;
       moveOnFlatCarpet(chassis, drive);
@@ -1327,6 +1434,7 @@ public final class YapsWorld implements AutoCloseable {
         drive.setVoltage(i, command);
       }
     }
+    stepListener.accept(simTimeSeconds);
   }
 
   private void applyWrench(final int robotIndex) {
