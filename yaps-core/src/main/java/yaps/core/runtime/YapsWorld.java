@@ -112,7 +112,6 @@ public final class YapsWorld implements AutoCloseable {
   /** Whether an adapter has ever sent a command, so that its later zeros count as commands. */
   private final boolean[] adapterCommands;
 
-  /** Motors of the custom robot's joints, with their indices in MuJoCo. */
   private MechanismActuator[] mechanisms = new MechanismActuator[0];
 
   private int[] mechanismActuator = new int[0];
@@ -698,7 +697,6 @@ public final class YapsWorld implements AutoCloseable {
     }
   }
 
-  /** Runs after every 1 ms step, with the simulated time in seconds. */
   void setStepListener(final DoubleConsumer listener) {
     stepListener = listener;
   }

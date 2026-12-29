@@ -204,7 +204,6 @@ static int check_robot_attachment(const YapsWorldConfig* config) {
   YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_ACTUATOR, 0U), "r/lift") == 0);
   YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_ACTUATOR, 2U), "") == 0);
 
-  /* Only the <motor> passes its command on as a force. */
   YAPS_REQUIRE(yaps_world_actuator_info(world, 0U, &actuator) == YAPS_STATUS_OK);
   YAPS_REQUIRE(actuator.joint_id == 1U);
   YAPS_REQUIRE(actuator.is_motor == 0U);

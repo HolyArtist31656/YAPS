@@ -241,7 +241,6 @@ public final class MechanismMotor implements MechanismActuator {
     }
   }
 
-  /** Returns the voltage that the battery and the current limit leave of the command. */
   private double limitedVolts(final double busVolts, final double outputScale) {
     double volts = Math.clamp(commandVolts * outputScale, -busVolts, busVolts);
     double amps = motor.getCurrent(commandVelocity, volts);

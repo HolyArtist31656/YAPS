@@ -60,7 +60,6 @@ public final class MechanismSim {
     }
   }
 
-  /** Waits after each step until the clock has caught up with the simulated time. */
   private static final class RealTimePacer implements DoubleConsumer {
     /** Later than this, it gives up on catching up, for example after a breakpoint. */
     private static final long MAX_LAG_NANOS = 100_000_000L;
