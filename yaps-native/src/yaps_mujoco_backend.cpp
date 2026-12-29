@@ -78,6 +78,8 @@ static_assert(offsetof(YapsModelInfo, body_count) == 0U &&
               offsetof(YapsModelInfo, joint_count) == 4U &&
               offsetof(YapsModelInfo, scalar_joint_count) == 8U &&
               offsetof(YapsModelInfo, actuator_count) == 12U);
+static_assert(sizeof(YapsActuatorInfo) == 16U && offsetof(YapsActuatorInfo, joint_id) == 0U &&
+              offsetof(YapsActuatorInfo, is_motor) == 4U && offsetof(YapsActuatorInfo, gear) == 8U);
 static_assert(sizeof(void*) != 8U || (offsetof(YapsRobotPlacement, mjcf_xml) == 0U &&
                                       offsetof(YapsRobotPlacement, asset_directory) == 8U &&
                                       offsetof(YapsRobotPlacement, root_body) == 16U &&
@@ -608,6 +610,35 @@ YAPS_API const char* yaps_world_object_name(
   (void)index;
 #endif
   return name != nullptr ? name : "";
+}
+
+YAPS_API YapsStatusCode yaps_world_actuator_info(
+    const YapsWorld* world, uint32_t actuator_id, YapsActuatorInfo* out_info) {
+  if (world == nullptr || out_info == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  *out_info = YapsActuatorInfo{};
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model == nullptr || actuator_id >= static_cast<uint32_t>(world->model->nactuator)) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const mjModel& model = *world->model;
+  const std::size_t id = actuator_id;
+  const int transmission = model.actuator_trntype[id];
+  const bool on_joint = transmission == mjTRN_JOINT || transmission == mjTRN_JOINTINPARENT;
+  out_info->joint_id = on_joint ? static_cast<uint32_t>(model.actuator_trnid[id * 2U]) : UINT32_MAX;
+  const bool is_motor = model.actuator_dyntype[id] == mjDYN_NONE &&
+                        model.actuator_gaintype[id] == mjGAIN_FIXED &&
+                        model.actuator_gainprm[id * mjNGAIN] == 1.0 &&
+                        model.actuator_biastype[id] == mjBIAS_NONE;
+  out_info->is_motor = is_motor ? 1U : 0U;
+  // Gears are stored per force output. An actuator on a slide or hinge joint has one.
+  out_info->gear = model.actuator_gear[static_cast<std::size_t>(model.actuator_outadr[id]) * 6U];
+  return YAPS_STATUS_OK;
+#else
+  (void)actuator_id;
+  return YAPS_STATUS_INVALID_ARGUMENT;
+#endif
 }
 
 YAPS_API YapsStatusCode yaps_world_mass_properties(
