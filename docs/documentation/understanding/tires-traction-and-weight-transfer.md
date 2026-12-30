@@ -39,6 +39,10 @@ This explains three things that you see in simulation and on the field:
 * Worn wheels make autonomous paths less accurate. The preset for worn Colson wheels has `0.65`, against `0.95` for fresh ones.
 * A higher current limit does not help once the wheels slip.
 
+## Plastic grips less than carpet
+
+On a ramp of HDPE plastic, wheels keep only 0.42 of their carpet grip. A robot climbs it more slowly, and slides more easily. This number is [an estimate](../../api-reference/arena-field-config.md#fieldramp). Carpeted ramps grip like the carpet.
+
 ## When a robot tips
 
 A robot starts to tip when its acceleration passes this value:

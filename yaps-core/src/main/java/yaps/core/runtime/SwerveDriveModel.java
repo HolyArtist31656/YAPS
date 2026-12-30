@@ -296,7 +296,7 @@ final class SwerveDriveModel {
             gripScale
                 * normalForces[i]
                 * upright
-                * wheelContactFraction(
+                * wheelGripFraction(
                     state.x + armX + r02 * wheelRadius,
                     state.y + armY + r12 * wheelRadius,
                     state.z + armZ + r22 * wheelRadius,
@@ -443,7 +443,7 @@ final class SwerveDriveModel {
           gripScale
               * normalForces[i]
               * upright
-              * wheelContactFraction(
+              * wheelGripFraction(
                   state.x + armX + r02 * wheelRadius,
                   state.y + armY + r12 * wheelRadius,
                   state.z + armZ + r22 * wheelRadius,
@@ -558,15 +558,17 @@ final class SwerveDriveModel {
   }
 
   /**
-   * Returns how much of its grip a wheel keeps: 1 on the carpet or a ramp, 0 once it is lifted, for
-   * example because the robot rides on a game piece.
+   * Returns how much of its carpet grip a wheel keeps: 1 on the carpet, the {@link
+   * yaps.core.scene.FieldMaterialPreset#wheelGripFactor()} of its material on a ramp, and 0 once it
+   * is lifted, for example because the robot rides on a game piece.
    */
-  private double wheelContactFraction(
+  private double wheelGripFraction(
       final double hubX, final double hubY, final double hubZ, final boolean onCarpet) {
     if (onCarpet) {
       return 1.0;
     }
     double clearance = hubZ - chassis.wheelRadiusMeters();
+    double surfaceGrip = 1.0;
     for (int i = 0; i < ramps.size(); i++) {
       ArenaFieldConfig.FieldRamp ramp = ramps.get(i);
       double halfLength = 0.5 * ramp.lengthXMeters();
@@ -576,13 +578,15 @@ final class SwerveDriveModel {
         double height = ramp.crestHeightMeters() * (1.0 - distance / halfLength);
         double cosSlope = halfLength / Math.hypot(halfLength, ramp.crestHeightMeters());
         clearance = (hubZ - height) * cosSlope - chassis.wheelRadiusMeters();
+        surfaceGrip = ramp.material().wheelGripFactor();
       }
     }
-    return Math.clamp(
-        (LIFTED_CLEARANCE_METERS - clearance)
-            / (LIFTED_CLEARANCE_METERS - FULL_GRIP_CLEARANCE_METERS),
-        0.0,
-        1.0);
+    return surfaceGrip
+        * Math.clamp(
+            (LIFTED_CLEARANCE_METERS - clearance)
+                / (LIFTED_CLEARANCE_METERS - FULL_GRIP_CLEARANCE_METERS),
+            0.0,
+            1.0);
   }
 
   double forceX() {

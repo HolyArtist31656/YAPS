@@ -131,9 +131,9 @@ public record ArenaFieldSpec(
     var ramps =
         List.of(
             new BumpRamp(
-                "blue_south_bump", 4.62, 2.38, 1.12, 1.85, 0.165, FieldMaterialPreset.PLYWOOD_BUMP),
+                "blue_south_bump", 4.62, 2.38, 1.12, 1.85, 0.165, FieldMaterialPreset.HDPE),
             new BumpRamp(
-                "blue_north_bump", 4.62, 5.69, 1.12, 1.85, 0.165, FieldMaterialPreset.PLYWOOD_BUMP),
+                "blue_north_bump", 4.62, 5.69, 1.12, 1.85, 0.165, FieldMaterialPreset.HDPE),
             new BumpRamp(
                 "red_south_bump",
                 fieldLengthMeters - 4.62,
@@ -141,7 +141,7 @@ public record ArenaFieldSpec(
                 1.12,
                 1.85,
                 0.165,
-                FieldMaterialPreset.PLYWOOD_BUMP),
+                FieldMaterialPreset.HDPE),
             new BumpRamp(
                 "red_north_bump",
                 fieldLengthMeters - 4.62,
@@ -149,7 +149,7 @@ public record ArenaFieldSpec(
                 1.12,
                 1.85,
                 0.165,
-                FieldMaterialPreset.PLYWOOD_BUMP));
+                FieldMaterialPreset.HDPE));
     var funnels =
         List.of(
             new HubFunnel(

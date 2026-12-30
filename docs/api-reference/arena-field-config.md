@@ -17,7 +17,7 @@ All positions are in meters from the blue origin, whatever `withFieldOrigin(...)
 
 `yaps.fieldpack.rebuilt.RebuiltField` is the 2026 field. For all of it at once, use `withSeasonField(RebuiltField.FIELD_ID)`.
 
-* **`createConfig()`** (`ArenaFieldConfig`): Bending walls, four Bumps, two Hubs and the nets behind them.
+* **`createConfig()`** (`ArenaFieldConfig`): Bending walls, four Bumps of HDPE plastic, two Hubs and the nets behind them.
 * **`defaultObstacles()`** (`List<FieldObstacle>`): The Tower of each alliance as a solid box.
 * **`FIELD_ID`**: The name `"rebuilt"`.
 * **`FIELD_LENGTH`** and **`FIELD_WIDTH`**: `16.54 m` and `8.07 m`. The welded AprilTag layout of WPILib has `16.541 m` and `8.069 m`.
@@ -39,13 +39,15 @@ Four walls that robots can push outward.
 
 ## FieldRamp
 
-A ramp that rises along X to a crest in the middle, and falls again. Wheels keep their grip on it.
+A ramp that rises along X to a crest in the middle, and falls again. Its material decides how well wheels grip it.
 
 * **`name`**, **`centerXMeters`**, **`centerYMeters`**: Name and middle.
 * **`lengthXMeters`** and **`widthYMeters`**: Size on the carpet, up and down together.
 * **`crestHeightMeters`** and **`material`**: Height and surface.
 
-Robots grip only on the carpet and on `FieldRamp` objects.
+Robots grip only on the carpet and on `FieldRamp` objects. On a ramp of `HDPE`, wheels keep 0.42 of their carpet grip. On all other materials they keep all of it.
+
+The 0.42 is an estimate from secondhand friction coefficients: about 0.3 to 0.5 for wheels on HDPE, against 1.0 to 1.2 on carpet. It was not measured for YAPS.
 
 ## ScoringFunnel
 
@@ -65,7 +67,7 @@ An upright net across the X direction. It swings when something hits it. It has 
 
 Surfaces, in `yaps.core.scene`: `POLYCARBONATE`, `HDPE`, `ALUMINUM`, `PLYWOOD_BUMP`, `FRC_CARPET` and `NETTING`.
 
-For your own MJCF, `contactAttributes()` returns the friction and stiffness as attributes of a `<geom>`.
+For your own MJCF, `contactAttributes()` returns the friction and stiffness as attributes of a `<geom>`. `wheelGripFactor()` returns how much of its carpet grip a wheel keeps on a `FieldRamp` of this material.
 
 ## Example
 

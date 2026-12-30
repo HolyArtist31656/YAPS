@@ -101,8 +101,7 @@ public final class RebuiltField {
   }
 
   private static FieldRamp bump(final String name, final double centerX, final double centerY) {
-    return new FieldRamp(
-        name, centerX, centerY, 1.12, 1.85, 0.165, FieldMaterialPreset.PLYWOOD_BUMP);
+    return new FieldRamp(name, centerX, centerY, 1.12, 1.85, 0.165, FieldMaterialPreset.HDPE);
   }
 
   private static ScoringFunnel hub(
