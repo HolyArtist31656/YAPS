@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import yaps.core.config.SimulationWorldConfig;
 import yaps.core.scene.RobotModel;
 import yaps.spi.PhysicsKernelBackend;
@@ -131,6 +132,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private static final int OBJECT_BODY = 0;
   private static final int OBJECT_JOINT = 1;
   private static final int OBJECT_ACTUATOR = 2;
+  private static final int OBJECT_GEOM = 3;
 
   private static final long JOINT_STATE_STRIDE = JOINT_STATE_LAYOUT.byteSize();
   private static final long ACTUATOR_STRIDE = ACTUATOR_COMMAND_LAYOUT.byteSize();
@@ -143,6 +145,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MethodHandle objectNameHandle;
   private final MethodHandle actuatorInfoHandle;
   private final MethodHandle massPropertiesHandle;
+  private final MethodHandle findOverlapHandle;
   private final MethodHandle readJointStatesHandle;
   private final MethodHandle worldDestroyHandle;
   private final MethodHandle worldStepHandle;
@@ -185,6 +188,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MethodHandle objectNameHandle,
       final MethodHandle actuatorInfoHandle,
       final MethodHandle massPropertiesHandle,
+      final MethodHandle findOverlapHandle,
       final MethodHandle readJointStatesHandle,
       final MethodHandle worldDestroyHandle,
       final MethodHandle worldStepHandle,
@@ -203,6 +207,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     this.objectNameHandle = objectNameHandle;
     this.actuatorInfoHandle = actuatorInfoHandle;
     this.massPropertiesHandle = massPropertiesHandle;
+    this.findOverlapHandle = findOverlapHandle;
     this.readJointStatesHandle = readJointStatesHandle;
     this.worldDestroyHandle = worldDestroyHandle;
     this.worldStepHandle = worldStepHandle;
@@ -417,6 +422,21 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.ADDRESS,
                   ValueLayout.JAVA_INT,
                   ValueLayout.ADDRESS));
+      final MethodHandle findOverlapHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_find_overlap"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.ADDRESS));
       final MethodHandle readJointStatesHandle =
           linker.downcallHandle(
               lookup.findOrThrow("yaps_world_read_joint_states"),
@@ -434,6 +454,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           objectNameHandle,
           actuatorInfoHandle,
           massPropertiesHandle,
+          findOverlapHandle,
           readJointStatesHandle,
           destroyHandle,
           stepHandle,
@@ -928,6 +949,65 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       bodyStatesStale = true;
     } catch (Throwable ex) {
       throw new IllegalStateException("Failed to invoke yaps_world_set_body_pose", ex);
+    }
+  }
+
+  /**
+   * Finds the part of the field that a robot would be deepest inside at a pose. Nothing moves.
+   *
+   * <p>The carpet and loose objects, such as game pieces, do not count.
+   *
+   * @param bodyIndex zero-based index of the robot's root body, which needs a free joint
+   * @param posXMeters world X position in meters
+   * @param posYMeters world Y position in meters
+   * @param posZMeters world Z position in meters
+   * @param quatW quaternion W component
+   * @param quatX quaternion X component
+   * @param quatY quaternion Y component
+   * @param quatZ quaternion Z component
+   * @return the deepest overlap, or empty if the robot touches no part of the field
+   */
+  public Optional<GeomOverlap> findOverlap(
+      final int bodyIndex,
+      final double posXMeters,
+      final double posYMeters,
+      final double posZMeters,
+      final double quatW,
+      final double quatX,
+      final double quatY,
+      final double quatZ) {
+    ensureOpen();
+    try (Arena callArena = Arena.ofConfined()) {
+      // Two 32-bit indices and a double.
+      final MemorySegment out = callArena.allocate(16L, 8L);
+      final int status =
+          (int)
+              findOverlapHandle.invokeExact(
+                  worldHandle,
+                  bodyIndex,
+                  posXMeters,
+                  posYMeters,
+                  posZMeters,
+                  quatW,
+                  quatX,
+                  quatY,
+                  quatZ,
+                  out);
+      requireOk(status, "yaps_world_find_overlap");
+      final int geom = out.get(ValueLayout.JAVA_INT, 0L);
+      final int body = out.get(ValueLayout.JAVA_INT, 4L);
+      return geom < 0
+          ? Optional.empty()
+          : Optional.of(
+              new GeomOverlap(
+                  readName(OBJECT_GEOM, geom),
+                  body < 0 ? "" : readName(OBJECT_BODY, body),
+                  out.get(ValueLayout.JAVA_DOUBLE, 8L)));
+    } catch (final Throwable t) {
+      if (t instanceof RuntimeException runtimeException) {
+        throw runtimeException;
+      }
+      throw new IllegalStateException("Unexpected error invoking yaps_world_find_overlap", t);
     }
   }
 

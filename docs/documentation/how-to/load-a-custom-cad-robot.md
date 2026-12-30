@@ -72,7 +72,8 @@ SimWorld world =
 
 **If it does not work:**
 
-* **An exception about robots or the field**: A custom robot needs a world with one robot, and no ramps, funnels, nets or bending walls. So `withSeasonField("rebuilt")` does not work with it yet. Game pieces do: add `withGamePieceCount(...)`.
+* **An exception about robots**: A custom robot needs a world with one robot. Season fields such as `withSeasonField("rebuilt")` and game pieces work.
+* **An exception that the robot is inside something**: The CAD overlaps a wall, an obstacle or a ramp where the robot starts. Before the first `simIterate()`, move it to a free place with `world.setSimPose(...)`.
 * **An exception about MuJoCo**: Custom robots do not run headless. See [Troubleshooting](../tutorials/troubleshooting.md#the-robot-drives-through-everything).
 {% endstep %}
 

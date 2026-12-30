@@ -40,8 +40,8 @@ import yaps.spi.SeasonFieldProvider;
 
 /**
  * Unified YAPS simulation runtime wiring MuJoCo 4.1.0 FFM, multi-rate scheduling, 4-module swerve
- * electro-thermal motors, 2-RC Peukert battery sag, 3D projectiles, sensors, and vendor adapters
- * behind a single {@link #stepRobotPeriod()} call.
+ * electro-thermal motors, 2-RC battery sag, 3D projectiles, sensors, and vendor adapters behind a
+ * single {@link #stepRobotPeriod()} call.
  *
  * @deprecated Use {@link SimWorld}, which finds the native library itself and takes WPILib units.
  *     Both run the same physics. This class always uses the blue origin, and {@code SimWorld} uses
@@ -190,6 +190,12 @@ public final class YapsWorld implements AutoCloseable {
   private double brownoutVoltageVolts;
   private double carpetFrictionScale = 1.0;
 
+  /** Names the field part a custom robot would start in, or null for the built-in chassis. */
+  private final @Nullable StartPoseCheck startPoseCheck;
+
+  /** Whether the robot still stands where the world put it, and nobody checked that place. */
+  private boolean startPoseUnchecked;
+
   private YapsWorld(
       final WorldSetup setup,
       final @Nullable NativePhysicsBridge nativeBridge,
@@ -200,6 +206,9 @@ public final class YapsWorld implements AutoCloseable {
     this.gamePieceCount = setup.gamePieceCount();
     this.gamePieceRadiusMeters = setup.gamePieceRadiusMeters();
     this.perimeterWalls = setup.perimeterWalls();
+    this.startPoseCheck =
+        nativeBridge != null && robotModel != null ? new StartPoseCheck(setup, nativeBridge) : null;
+    this.startPoseUnchecked = startPoseCheck != null;
     List<String> bodies = nativeBridge != null ? nativeBridge.bodyNames() : List.of();
     Map<String, Integer> bodyIndexByName = new HashMap<>();
     for (int i = 0; i < bodies.size(); i++) {
@@ -423,13 +432,6 @@ public final class YapsWorld implements AutoCloseable {
       throw new RobotSimConfigurationException(
           "RobotSimConfig.withRobotModel(RobotModel)",
           "a custom robot has to be the only robot, but the world has " + setup.robotCount());
-    }
-    if (setup.field() != null) {
-      throw new IllegalArgumentException(
-          "A custom robot does not work on a field with bending walls, ramps or funnels yet, and"
-              + " season field '"
-              + setup.manifest().seasonIdentifier()
-              + "' has them");
     }
     RobotSimulationConfig config = setup.robot();
     double stepSeconds = physicsStepSeconds(setup, robot);
@@ -782,12 +784,18 @@ public final class YapsWorld implements AutoCloseable {
       final double yawRad,
       final boolean zeroVelocity) {
     validateRobotIndex(robotIndex);
+    requireFinite(xMeters, "xMeters");
+    requireFinite(yMeters, "yMeters");
+    requireFinite(zMeters, "zMeters");
+    requireFinite(yawRad, "yawRad");
     ChassisState robot = robots[robotIndex];
-    robot.setLevelPose(
-        requireFinite(xMeters, "xMeters"),
-        requireFinite(yMeters, "yMeters"),
-        requireFinite(zMeters, "zMeters"),
-        requireFinite(yawRad, "yawRad"));
+    if (startPoseCheck != null) {
+      ChassisState wanted = new ChassisState();
+      wanted.setLevelPose(xMeters, yMeters, zMeters, yawRad);
+      startPoseCheck.requireFree(robotBody[robotIndex], wanted, "SimWorld.setSimPose(...)");
+      startPoseUnchecked = false;
+    }
+    robot.setLevelPose(xMeters, yMeters, zMeters, yawRad);
     if (zeroVelocity) {
       clearMotion(robotIndex);
     }
@@ -1070,6 +1078,12 @@ public final class YapsWorld implements AutoCloseable {
   void advanceRobotPeriod() {
     if (closed) {
       throw new IllegalStateException("YapsWorld has already been closed");
+    }
+    // Not in the constructor, so that a robot can be moved away from the place it is put at first.
+    if (startPoseUnchecked && startPoseCheck != null) {
+      startPoseCheck.requireFree(
+          robotBody[0], robots[0], "RobotSimConfig.withRobotModel(RobotModel)");
+      startPoseUnchecked = false;
     }
 
     scheduler.stepRobotPeriod(

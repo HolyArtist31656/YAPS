@@ -46,10 +46,9 @@ With the lock on:
 
 ## Custom robots
 
-A [custom robot](robot-model.md) works with game pieces and `withObstacles(...)`. With these options, creating the world throws a `RobotSimConfigurationException`:
+A [custom robot](robot-model.md) works on every field, with game pieces and `withObstacles(...)`. With these options, creating the world throws a `RobotSimConfigurationException`:
 
 * **`withRobotCount(...)` above `1`**: The custom robot has to be the only robot.
-* **`withField(...)`, or a season field with ramps, funnels, nets or bending walls**: The custom robot needs flat carpet and rigid walls. So `"rebuilt"` does not work.
 * **`withHeadless(true)`**: MuJoCo has to simulate the joints.
 
 ## Telemetry

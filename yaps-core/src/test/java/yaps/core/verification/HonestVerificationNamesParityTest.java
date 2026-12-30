@@ -36,7 +36,7 @@ final class HonestVerificationNamesParityTest {
 
   /** Hash of 30 s with the default robot, 80 A stator limit and 60 A supply limit. */
   private static final String HASH_ON_EVERY_CPU =
-      "7a1c79b6437b87550e8f8079e670241dd73084df097a7cd2f14f813ec33e3e65";
+      "6af698ac018608ea8bb5c06be6e87e55c383f34ff4d7854aefc63bad0d9ae2ef";
 
   private static RobotSimConfig robot(final double statorAmps, final double supplyAmps) {
     return new RobotSimConfig()

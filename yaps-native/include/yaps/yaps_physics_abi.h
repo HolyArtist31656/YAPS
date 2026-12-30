@@ -149,8 +149,16 @@ typedef struct YapsActuatorInfo {
 typedef enum YapsObjectKind {
   YAPS_OBJECT_BODY = 0,        /**< Addressed by 0-based dynamic body index. */
   YAPS_OBJECT_JOINT = 1,       /**< Addressed by joint id. */
-  YAPS_OBJECT_ACTUATOR = 2     /**< Addressed by actuator id. */
+  YAPS_OBJECT_ACTUATOR = 2,    /**< Addressed by actuator id. */
+  YAPS_OBJECT_GEOM = 3         /**< Addressed by geom id. */
 } YapsObjectKind;
+
+/** The place where a robot is deepest inside a part of the field (16 bytes). */
+typedef struct YapsOverlap {
+  int32_t geom_id;             /**< Geom of the field, or -1 if the robot touches none. */
+  int32_t body_index;          /**< 0-based dynamic body of that geom, or -1 if it cannot move. */
+  double depth_m;              /**< How deep the robot is inside it, 0 without a geom. */
+} YapsOverlap;
 
 /**
  * Mass of a body and everything attached to it. Positions are in the frame of the body, in meters.
@@ -229,7 +237,7 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot(
 YAPS_API YapsStatusCode yaps_world_model_info(const YapsWorld* world, YapsModelInfo* out_info);
 
 /**
- * Returns the MJCF name of a body, joint or actuator.
+ * Returns the MJCF name of a body, joint, actuator or geom.
  *
  * Meant for building name tables once after a load, not for use in a control loop.
  *
@@ -253,6 +261,29 @@ YAPS_API YapsStatusCode yaps_world_actuator_info(
  */
 YAPS_API YapsStatusCode yaps_world_mass_properties(
     const YapsWorld* world, uint32_t body_index, YapsMassProperties* out_properties);
+
+/**
+ * Finds the part of the field that a robot would be deepest inside at a pose, with its joints where
+ * they are now. The world does not change.
+ *
+ * Only geoms that can collide with the robot count. Floors (planes) are left out, and so are loose
+ * objects, which are bodies with a free joint and everything attached to them.
+ *
+ * @param body_index  0-based dynamic body index of the robot's root body, which needs a free joint.
+ * @param out_overlap Receives the deepest overlap.
+ * @return YAPS_STATUS_OK whether or not there is an overlap, or an error status code.
+ */
+YAPS_API YapsStatusCode yaps_world_find_overlap(
+    YapsWorld* world,
+    uint32_t body_index,
+    double pos_x_m,
+    double pos_y_m,
+    double pos_z_m,
+    double quat_w,
+    double quat_x,
+    double quat_y,
+    double quat_z,
+    YapsOverlap* out_overlap);
 
 /**
  * Destroys a physics world and releases all associated native memory. Safe to call with NULL.

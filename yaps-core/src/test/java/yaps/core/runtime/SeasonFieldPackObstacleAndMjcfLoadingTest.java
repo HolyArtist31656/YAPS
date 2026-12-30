@@ -29,6 +29,7 @@ import yaps.core.field.StandardArenaFieldProvider;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
 import yaps.core.runtime.SimGamePieces.ScoredGamePiece;
 import yaps.core.scene.ArenaFieldSpec;
+import yaps.core.scene.FieldMaterialPreset;
 import yaps.core.scene.RobotModel;
 import yaps.fieldpack.rebuilt.RebuiltField;
 import yaps.fieldpack.rebuilt.RebuiltSeasonFieldProvider;
@@ -151,13 +152,6 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
     try (SimWorld world = open(custom)) {
       assertEquals(WALL_FACE_X - 0.35, driveForward(world), 0.05);
     }
-    String message =
-        String.valueOf(
-            assertThrows(
-                    RobotSimConfigurationException.class,
-                    () -> open(custom.withSeasonField("rebuilt")))
-                .getMessage());
-    assertTrue(message.contains("withSeasonField(\"rebuilt\")"), message);
   }
 
   // Walls and moving parts
@@ -438,6 +432,15 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
         highest = Math.max(highest, world.getSimPose3d().getZ());
       }
       assertTrue(highest > flat + 0.05, "highest=" + highest + " flat=" + flat);
+    }
+  }
+
+  @Test
+  void rebuiltBumpsAreHdpePlastic() {
+    var ramps = RebuiltField.createConfig().ramps();
+    assertEquals(4, ramps.size());
+    for (var ramp : ramps) {
+      assertEquals(FieldMaterialPreset.HDPE, ramp.material(), ramp.name());
     }
   }
 

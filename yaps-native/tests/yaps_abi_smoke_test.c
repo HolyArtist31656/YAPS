@@ -44,6 +44,8 @@ static int check_struct_layouts(void) {
   YAPS_REQUIRE(offsetof(YapsStepStats, constraint_buffer_full_warnings) == 28U);
   YAPS_REQUIRE(sizeof(YapsMassProperties) == 56U);
   YAPS_REQUIRE(offsetof(YapsMassProperties, own_center_m) == 32U);
+  YAPS_REQUIRE(sizeof(YapsOverlap) == 16U);
+  YAPS_REQUIRE(offsetof(YapsOverlap, depth_m) == 8U);
   YAPS_REQUIRE(sizeof(YapsStatusCode) == 4U);
   YAPS_REQUIRE(sizeof(YapsObjectKind) == 4U);
   YAPS_REQUIRE(YAPS_STATUS_CAPACITY_EXCEEDED == 5);
@@ -239,6 +241,59 @@ static int check_robot_attachment(const YapsWorldConfig* config) {
   return 0;
 }
 
+static int check_overlap(const YapsWorldConfig* config) {
+  /* The robot 'a' is a box of 0.2 m. The post cannot move, the door swings and the ball is loose. */
+  static const char SCENE[] =
+      "<mujoco><worldbody><geom name='carpet' type='plane' size='9 9 0.1'/>"
+      "<body name='a' pos='0 0 0.1'><freejoint/><geom type='box' size='0.1 0.1 0.1' mass='1'/></body>"
+      "<body name='ball' pos='2 0 0.1'><freejoint/><geom type='sphere' size='0.1' mass='1'/></body>"
+      "<geom name='post' type='box' size='0.1 0.1 1' pos='3 0 0'/>"
+      "<body name='door' pos='5 0 0.5'><joint type='hinge' axis='0 0 1'/>"
+      "<geom type='box' size='0.1 1 0.4' mass='1'/></body>"
+      "</worldbody></mujoco>";
+  YapsWorld* world = NULL;
+  YapsOverlap found;
+  YapsBodyState bodies[3];
+  uint32_t count = 0U;
+  YAPS_REQUIRE(yaps_world_create(config, &world) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_find_overlap(world, 0U, 0, 0, 0, 1, 0, 0, 0, &found) ==
+               YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_world_load_mjcf(world, SCENE) == YAPS_STATUS_OK);
+
+  YAPS_REQUIRE(
+      yaps_world_find_overlap(world, 0U, 2.95, 0, 0.1, 1, 0, 0, 0, &found) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_GEOM, (uint32_t)found.geom_id),
+                      "post") == 0);
+  YAPS_REQUIRE(found.body_index == -1);
+  YAPS_REQUIRE(fabs(found.depth_m - 0.15) < 1e-6);
+  YAPS_REQUIRE(
+      yaps_world_find_overlap(world, 0U, 4.85, 0, 0.1, 1, 0, 0, 0, &found) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_BODY, (uint32_t)found.body_index),
+                      "door") == 0);
+  YAPS_REQUIRE(fabs(found.depth_m - 0.05) < 1e-6);
+
+  /* Loose objects, the floor and a gap are no overlap. */
+  YAPS_REQUIRE(
+      yaps_world_find_overlap(world, 0U, 2.0, 0, 0.05, 1, 0, 0, 0, &found) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(found.geom_id == -1 && found.depth_m == 0.0);
+  YAPS_REQUIRE(
+      yaps_world_find_overlap(world, 0U, 2.79, 0, 0.1, 1, 0, 0, 0, &found) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(found.geom_id == -1);
+
+  YAPS_REQUIRE(yaps_world_find_overlap(world, 0U, NAN, 0, 0, 1, 0, 0, 0, &found) ==
+               YAPS_STATUS_NON_FINITE_INPUT);
+  YAPS_REQUIRE(yaps_world_find_overlap(world, 2U, 0, 0, 0, 1, 0, 0, 0, &found) ==
+               YAPS_STATUS_INVALID_ARGUMENT);
+
+  /* The robot has not moved. */
+  YAPS_REQUIRE(yaps_world_read_body_states(world, bodies, 3U, &count) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(count == 3U);
+  YAPS_REQUIRE(bodies[0].position_x_meters == 0.0 && bodies[0].position_z_meters == 0.1);
+
+  yaps_world_destroy(world);
+  return 0;
+}
+
 int main(void) {
   YapsWorldConfig config = {
       .gravity_z_meters_per_sec_sq = -9.80665,
@@ -294,6 +349,7 @@ int main(void) {
   if (yaps_backend_is_mujoco_enabled() != 0) {
     YAPS_REQUIRE(check_mujoco_failure_reporting(&config) == 0);
     YAPS_REQUIRE(check_robot_attachment(&config) == 0);
+    YAPS_REQUIRE(check_overlap(&config) == 0);
   }
   printf("yaps_abi_smoke_test: PASS (mujoco=%d)\n", (int)yaps_backend_is_mujoco_enabled());
   return 0;

@@ -338,8 +338,8 @@ public class RobotSimConfig {
    * Replaces the built-in box chassis with a robot from its own MJCF file.
    *
    * <p>Mass and center of mass then come from the MJCF, and {@link #withMass} and {@link
-   * #withCenterOfMassHeight} have no effect. The world may have game pieces and obstacles. It must
-   * not have other robots, bending walls, ramps or funnels, and it needs the native library.
+   * #withCenterOfMassHeight} have no effect. It works on every field, but it has to be the only
+   * robot, and it needs the native library. A start pose inside a part of the field is an error.
    *
    * @param model robot model
    * @return this config
