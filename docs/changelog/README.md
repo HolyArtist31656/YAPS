@@ -9,6 +9,8 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 
 ## Upcoming changes
 
+- Custom robots work on every field. `withRobotModel(...)` can be used with `withField(...)` and `withSeasonField("rebuilt")`. It still has to be the only robot, and it still needs MuJoCo.
+- A custom robot that starts, or is moved with `setSimPose(...)`, more than 2 cm inside a wall, an obstacle or a ramp gives a `RobotSimConfigurationException` with the name of that part. Before, MuJoCo could throw the robot several meters into the air. The built-in chassis is not checked.
 - Wheels grip a `FieldRamp` according to its material. On `HDPE` they keep 0.42 of their carpet grip, and on all other materials all of it, as before. The 0.42 is an estimate from secondhand numbers, not measured for YAPS. See [FieldRamp](../api-reference/arena-field-config.md#fieldramp).
 - Electrical model (#72): solve instantaneous DC-bus KCL equilibrium per 1 ms substep so multi-motor current draw and battery sag stay coupled.
 - The Bumps of the 2026 field are HDPE plastic, as in section 5.5 of the game manual. They were carpeted plywood before. FUEL slides on them more easily and bounces a little differently, so results on `withSeasonField("rebuilt")` change.
@@ -57,7 +59,7 @@ The [migration guide](https://github.com/Yet-Another-Software-Suite/YAPS/blob/ma
 * AdvantageScope 27 shows an edit box only for the topics that can be tuned. All others have the topic property `mutable` set to `false`.
 * `SimWorld.setBrownoutVoltage(...)`, `setCarpetFrictionScale(...)` and `isTunedRun()` do the same from code.
 * `SimWorldConfig.withDeterminismLock(true)` refuses such changes, for tests and replays.
-* Custom robots work with game pieces: `withRobotModel(...)` and `withGamePieceCount(...)` can be used together. Custom robots with other robots or on a field with ramps, funnels, nets or bending walls are still refused, and the exception now gives the reason.
+* Custom robots work with game pieces: `withRobotModel(...)` and `withGamePieceCount(...)` can be used together. Custom robots with other robots are still refused, and the exception now gives the reason.
 * Gradle wrapper for Gradle 9.4.1. Contributors can run `./gradlew` without installing Gradle.
 * A CI check for the docs and `YAPS.json`: `scripts/check-docs-and-vendordep.sh`.
 * Checkstyle rules for descriptive parameter names and for Javadoc that only repeats a parameter name.

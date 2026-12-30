@@ -152,13 +152,6 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
     try (SimWorld world = open(custom)) {
       assertEquals(WALL_FACE_X - 0.35, driveForward(world), 0.05);
     }
-    String message =
-        String.valueOf(
-            assertThrows(
-                    RobotSimConfigurationException.class,
-                    () -> open(custom.withSeasonField("rebuilt")))
-                .getMessage());
-    assertTrue(message.contains("withSeasonField(\"rebuilt\")"), message);
   }
 
   // Walls and moving parts

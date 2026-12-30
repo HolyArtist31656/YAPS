@@ -32,6 +32,11 @@ These methods act on robot `0`.
 * **`setFieldRelativeChassisSpeeds(ChassisVelocities)`**: Asks for a speed, in m/s and rad/s. The robot follows as far as its grip and motors allow. It holds until the next drive command.
 * **`setSimPose(Pose2d)`**: Moves the robot and keeps its velocity. Call it when your code resets its odometry.
 * **`setSimPose(Pose3d, boolean resetVelocity)`**: Moves the robot to a height, and stops it if you pass `true`. Only the yaw of the rotation counts.
+
+A [custom robot](robot-model.md) cannot be moved into a part of the field. If it would be more than 2 cm inside a wall, an obstacle or a ramp, both methods throw a `RobotSimConfigurationException` that names the part, and the robot stays where it is. This also happens if your code resets the pose while the robot climbs a Bump, because `setSimPose(...)` sets it level.
+
+With `FieldOrigin.BLUE`, the pose `(0, 0)` is the corner of the field, so a custom robot cannot be there. With the default origin, it is the middle of the field.
+
 * **`stop()`**: Stops the robot at once. It keeps its drive command, so send zero speeds first if it should stay there.
 
 To drive with motor voltages, use [`SwerveDriveSim`](swerve-drive-sim.md).
