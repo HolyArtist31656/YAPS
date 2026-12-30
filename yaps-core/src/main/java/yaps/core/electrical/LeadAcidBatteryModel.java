@@ -6,8 +6,13 @@ package yaps.core.electrical;
 import java.util.Objects;
 
 /**
- * 2-RC Thevenin + Peukert State-of-Charge equivalent-circuit model of an FRC 12V 18Ah sealed
- * lead-acid (MK ES17-12) competition battery.
+ * 2-RC Thevenin equivalent-circuit model of an FRC 12V 18Ah sealed lead-acid (MK ES17-12)
+ * competition battery.
+ *
+ * <p>The state of charge counts the ampere-hours that were drawn, at any current. Peukert's law is
+ * left out on purpose, because it only holds for constant loads, and most of the capacity that is
+ * missing at a high current comes back at rest. A constant load of many minutes therefore runs
+ * longer here than with a real battery.
  *
  * <p>All three resistances rise as the pack empties, by {@code 1 + (m - 1) * (1 - SoC)^3} where
  * {@code m} is {@link LeadAcidBatteryPreset#emptyResistanceMultiplier()}. The curve is nearly flat
@@ -17,8 +22,6 @@ import java.util.Objects;
 public final class LeadAcidBatteryModel {
 
   private static final double NOMINAL_CAPACITY_AH = 18.0;
-  private static final double REFERENCE_RATE_AMPS = 0.9;
-  private static final double PEUKERT_EXPONENT = 1.26;
   private static final double PACK_OCV_TEMPCO_V_PER_C = -0.018;
   private static final double RESISTANCE_COLD_COEFF_PER_C = 0.015;
 
@@ -34,8 +37,8 @@ public final class LeadAcidBatteryModel {
   private double terminalVoltageVolts;
 
   /**
-   * Creates a configurable 2-RC Thevenin + Peukert SLA battery model with the default rise in
-   * resistance at low charge.
+   * Creates a configurable 2-RC Thevenin SLA battery model with the default rise in resistance at
+   * low charge.
    *
    * @param baseInternalResistanceOhms instantaneous ohmic resistance R0 (pack + SB50) in ohms
    * @param fastPolarizationOhms fast activation RC resistance R1 in ohms
@@ -188,21 +191,8 @@ public final class LeadAcidBatteryModel {
   }
 
   private double computeNextStateOfCharge(final double loadCurrentAmps, final double dtSeconds) {
-    if (loadCurrentAmps > 0.0) {
-      // A power, written as exp and log because StrictMath.pow allocates on every call.
-      final double peukertFactor =
-          StrictMath.exp(
-              (PEUKERT_EXPONENT - 1.0)
-                  * StrictMath.log(StrictMath.max(loadCurrentAmps / REFERENCE_RATE_AMPS, 1.0)));
-      final double deltaSoc =
-          (loadCurrentAmps * peukertFactor * dtSeconds) / (3600.0 * NOMINAL_CAPACITY_AH);
-      return StrictMath.max(0.0, stateOfCharge - deltaSoc);
-    }
-    if (loadCurrentAmps < 0.0) {
-      final double regenSoc = (-loadCurrentAmps * dtSeconds) / (3600.0 * NOMINAL_CAPACITY_AH);
-      return StrictMath.min(1.0, stateOfCharge + regenSoc);
-    }
-    return stateOfCharge;
+    final double drawnCharge = loadCurrentAmps * dtSeconds / (3600.0 * NOMINAL_CAPACITY_AH);
+    return StrictMath.clamp(stateOfCharge - drawnCharge, 0.0, 1.0);
   }
 
   private double chargeResistanceScaleAt(final double soc) {

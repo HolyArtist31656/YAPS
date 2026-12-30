@@ -14,8 +14,9 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 - Wheels grip a `FieldRamp` according to its material. On `HDPE` they keep 0.42 of their carpet grip, and on all other materials all of it, as before. The 0.42 is an estimate from secondhand numbers, not measured for YAPS. See [FieldRamp](../api-reference/arena-field-config.md#fieldramp).
 - Electrical model (#72): solve instantaneous DC-bus KCL equilibrium per 1 ms substep so multi-motor current draw and battery sag stay coupled.
 - The Bumps of the 2026 field are HDPE plastic, as in section 5.5 of the game manual. They were carpeted plywood before. FUEL slides on them more easily and bounces a little differently, so results on `withSeasonField("rebuilt")` change.
+- Battery charge: `LeadAcidBatteryModel` now counts the ampere-hours that were drawn. Before, hard acceleration at 285 A emptied the battery about 4.5 times too fast, so its voltage stayed too low for the rest of the match. The batteries also recover faster after a load, and `COMPETITION` is fitted to real match logs.
 
-Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with three exceptions. Steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
+Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with four exceptions. The battery empties more slowly, steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
 
 The [migration guide](https://github.com/Yet-Another-Software-Suite/YAPS/blob/main/MIGRATION.md) shows how to move to the new classes.
 
