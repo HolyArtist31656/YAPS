@@ -9,9 +9,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import yaps.core.config.RobotSimConfig;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.drivetrain.SwerveWheelPreset;
+import yaps.core.field.ArenaFieldConfig;
+import yaps.core.field.FieldOrigin;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
+import yaps.core.scene.FieldMaterialPreset;
 import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /** Verifies that drive force acts at the carpet, within the grip of each wheel. */
@@ -204,6 +211,69 @@ final class DriveLoadTransferAndTippingTest {
     airborne.z = 0.15 + 0.165 * (1.0 - 0.30 / 0.56);
     drive.step(airborne, 12.0, 1.0, false, 0.001);
     assertTrue(drive.forceX() > 100.0, "forceX=" + drive.forceX());
+  }
+
+  /** Asks for far more force than the tires have, so the force is the grip. */
+  @Test
+  void theMaterialOfARampSetsTheGripOfTheWheelsOnIt() {
+    ChassisState onRamp = restingRobot();
+    onRamp.x = 4.62;
+    onRamp.y = 2.38;
+    onRamp.z = 0.15 + 0.165 * (1.0 - 0.30 / 0.56);
+    double carpet = gripForce(FieldMaterialPreset.HDPE, restingRobot());
+    double plywood = gripForce(FieldMaterialPreset.PLYWOOD_BUMP, onRamp);
+    double plastic = gripForce(FieldMaterialPreset.HDPE, onRamp);
+    assertEquals(carpet, plywood, 1.0e-9);
+    assertEquals(0.42 * carpet, plastic, 1.0e-9);
+
+    // Only the front wheels are on the ramp. They and the rear wheels carry the same load at rest.
+    onRamp.x = 4.62 - 0.56 - 0.20;
+    onRamp.z = 0.15;
+    assertEquals(0.71 * carpet, gripForce(FieldMaterialPreset.HDPE, onRamp), 1.0e-9);
+  }
+
+  private static double gripForce(final FieldMaterialPreset material, final ChassisState state) {
+    var ramp = new ArenaFieldConfig.FieldRamp("ramp", 4.62, 2.38, 1.12, 1.85, 0.165, material);
+    SwerveDriveModel drive =
+        new SwerveDriveModel(
+            robot(SwerveWheelPreset.BILLET_BLUE_NITRILE, 0.154), List.of(ramp), false, 22.0);
+    drive.setVelocityTarget(50.0, 0.0, 0.0);
+    drive.step(state, 12.0, 1.0, false, 0.001);
+    return drive.forceX();
+  }
+
+  /** The slope needs a friction coefficient of 0.6. The tread has 1.15 on carpet. */
+  @Test
+  void aSteepRampOfPlasticIsTooSlipperyToCross() {
+    double farFoot = 9.0;
+    double crest = 8.0;
+    assertTrue(driveOverSteepRamp(FieldMaterialPreset.PLYWOOD_BUMP) > farFoot);
+    assertTrue(driveOverSteepRamp(FieldMaterialPreset.HDPE) < crest);
+  }
+
+  /** Returns the X that a robot reaches in 4 s at 1.5 m/s, from 1 m before the ramp. */
+  private static double driveOverSteepRamp(final FieldMaterialPreset material) {
+    ArenaFieldConfig field =
+        new ArenaFieldConfig(
+            16.54,
+            8.21,
+            null,
+            List.of(new ArenaFieldConfig.FieldRamp("ramp", 8.0, 4.0, 2.0, 2.0, 0.6, material)),
+            List.of(),
+            List.of());
+    SimWorldConfig config =
+        new SimWorldConfig(new RobotSimConfig())
+            .withFieldOrigin(FieldOrigin.BLUE)
+            .withField(field)
+            .withNativeRequired(true);
+    try (SimWorld world = new SimWorld(config, NativeLibraryTestSupport.requireMujoco())) {
+      world.setSimPose(new Pose2d(6.0, 4.0, new Rotation2d()));
+      world.setFieldRelativeChassisSpeeds(new ChassisVelocities(1.5, 0.0, 0.0));
+      for (int i = 0; i < 200; i++) {
+        world.simIterate();
+      }
+      return world.getSimPose().getX();
+    }
   }
 
   @Test
