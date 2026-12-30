@@ -15,6 +15,10 @@ public enum FieldMaterialPreset {
   HDPE(SurfaceMaterial.HDPE, 0.42),
   /** Rigid aluminum framing and extrusions. */
   ALUMINUM(SurfaceMaterial.ALUMINUM),
+  /** Steel bars, pipes and cages that robots hang from. */
+  STEEL(SurfaceMaterial.STEEL),
+  /** Steel chains that robots hang from. */
+  CHAIN(SurfaceMaterial.CHAIN),
   /** Carpeted plywood driveable ramps. */
   PLYWOOD_BUMP(SurfaceMaterial.PLYWOOD_BUMP),
   /** Official FRC arena carpet with rolling resistance. */

@@ -99,6 +99,34 @@ final class MjcfSceneBuilderPhysicsTest {
     assertSame(SurfaceMaterial.FRC_CARPET, FieldMaterialPreset.FRC_CARPET.surface());
   }
 
+  /** A robot that hangs still must not slide down a bar that is not steep enough to slip on. */
+  @Test
+  void steelAndChainHoldAHeavyHookOnASlopingBar() {
+    // tan(15 deg) is 0.27, well below the friction of all three.
+    assertTrue(creepOnSlopingBar(FieldMaterialPreset.STEEL) < 0.01);
+    assertTrue(creepOnSlopingBar(FieldMaterialPreset.CHAIN) < 0.01);
+    assertTrue(creepOnSlopingBar(FieldMaterialPreset.ALUMINUM) > 0.03);
+  }
+
+  /** Returns how far 52 kg on a crossbar slides in 10 s along a bar that slopes 15 degrees. */
+  private static double creepOnSlopingBar(final FieldMaterialPreset material) {
+    String mjcf =
+        "<mujoco><compiler angle=\"degree\"/><option solver=\"Newton\"/><worldbody>"
+            + "<geom type=\"capsule\" pos=\"0 0 1\" euler=\"0 75 0\" size=\"0.021 0.6\" "
+            + material.contactAttributes()
+            + "/><body name=\"hook\" pos=\"0 0 1.031\"><freejoint/>"
+            + "<geom type=\"capsule\" euler=\"90 0 0\" size=\"0.008 0.05\" mass=\"0.3\"/>"
+            + "<geom type=\"box\" pos=\"0 0 -0.5\" size=\"0.3 0.3 0.05\" mass=\"52\"/>"
+            + "</body></worldbody></mujoco>";
+    try (NativePhysicsBridge bridge = open(mjcf)) {
+      bridge.step(5.0);
+      double start = bridge.readBodySnapshot(0).positionXMeters();
+      bridge.step(10.0);
+      assertTrue(bridge.readBodySnapshot(0).positionZMeters() > 0.8, "the hook fell off");
+      return Math.abs(bridge.readBodySnapshot(0).positionXMeters() - start);
+    }
+  }
+
   @Test
   void stiffnessScaleShortensTheTimeConstantAndKeepsTheDamping() {
     SurfaceMaterial stiffer = SurfaceMaterial.FUEL_FOAM.withStiffnessScale(1.21);

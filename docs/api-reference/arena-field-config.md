@@ -65,7 +65,9 @@ An upright net across the X direction. It swings when something hits it. It has 
 
 ## FieldMaterialPreset
 
-Surfaces, in `yaps.core.scene`: `POLYCARBONATE`, `HDPE`, `ALUMINUM`, `PLYWOOD_BUMP`, `FRC_CARPET` and `NETTING`.
+Surfaces, in `yaps.core.scene`: `POLYCARBONATE`, `HDPE`, `ALUMINUM`, `STEEL`, `CHAIN`, `PLYWOOD_BUMP`, `FRC_CARPET` and `NETTING`.
+
+`STEEL` and `CHAIN` are for parts that robots hang from. Their contact is stiff, so a hook barely creeps along a bar that is not level. The others are tuned for balls that bounce off them. The friction of `STEEL`, 0.45, is close to published values for dry steel on steel. The 0.40 of `CHAIN` is a guess. Neither was measured for YAPS.
 
 For your own MJCF, `contactAttributes()` returns the friction and stiffness as attributes of a `<geom>`. `wheelGripFactor()` returns how much of its carpet grip a wheel keeps on a `FieldRamp` of this material.
 

@@ -18,6 +18,10 @@ import java.util.Objects;
  * walls, funnel panels and nets is not part of the contact. It belongs to the sprung joints of
  * {@code ArenaFieldConfig}.
  *
+ * <p>{@link #STEEL} and {@link #CHAIN} are for parts that carry a robot, so they are not tuned for
+ * a ball. Their contact is stiff and does not bounce. On the softer contact of {@link #ALUMINUM}, a
+ * hook creeps along a sloping bar that friction should hold it on.
+ *
  * @param name descriptive material identifier
  * @param slidingFriction Coulomb sliding friction coefficient
  * @param torsionalFriction torsional friction coefficient in meters
@@ -67,6 +71,19 @@ public record SurfaceMaterial(
   /** Rigid 6061 aluminum field truss or structural frame surface. */
   public static final SurfaceMaterial ALUMINUM =
       fieldMaterial("aluminum", 0.45, 0.005, 0.003, 0.024, 0.138);
+
+  /**
+   * Steel bar, pipe or cage that robots hang from.
+   *
+   * <p>The friction is close to published values for steel sliding on dry steel, 0.42 to 0.57.
+   * Paint and the material of the hook change it, and it was not measured for YAPS.
+   */
+  public static final SurfaceMaterial STEEL =
+      fieldMaterial("steel", 0.45, 0.005, 0.002, 0.004, 1.0);
+
+  /** Steel chain that robots hang from. The friction is a guess, a little below {@link #STEEL}. */
+  public static final SurfaceMaterial CHAIN =
+      fieldMaterial("chain", 0.40, 0.005, 0.002, 0.004, 1.0);
 
   /** Low-friction HDPE plastic of ramps, such as the 2026 Bumps, and of slides. */
   public static final SurfaceMaterial HDPE =
