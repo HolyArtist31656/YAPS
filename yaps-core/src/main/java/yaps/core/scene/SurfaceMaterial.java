@@ -68,11 +68,11 @@ public record SurfaceMaterial(
   public static final SurfaceMaterial ALUMINUM =
       fieldMaterial("aluminum", 0.45, 0.005, 0.003, 0.024, 0.138);
 
-  /** Low-friction HDPE ramp or slide surface. */
+  /** Low-friction HDPE plastic of ramps, such as the 2026 Bumps, and of slides. */
   public static final SurfaceMaterial HDPE =
       fieldMaterial("hdpe", 0.22, 0.004, 0.002, 0.024, 0.138);
 
-  /** Carpeted plywood of the driveable Bump ramps. It bounces like carpet. */
+  /** Carpeted plywood of a driveable ramp. It bounces like carpet. */
   public static final SurfaceMaterial PLYWOOD_BUMP =
       fieldMaterial("plywood_bump", 0.72, 0.010, 0.005, 0.036, 0.138);
 

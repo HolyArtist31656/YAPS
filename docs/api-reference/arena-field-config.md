@@ -17,7 +17,7 @@ All positions are in meters from the blue origin, whatever `withFieldOrigin(...)
 
 `yaps.fieldpack.rebuilt.RebuiltField` is the 2026 field. For all of it at once, use `withSeasonField(RebuiltField.FIELD_ID)`.
 
-* **`createConfig()`** (`ArenaFieldConfig`): Bending walls, four Bumps, two Hubs and the nets behind them.
+* **`createConfig()`** (`ArenaFieldConfig`): Bending walls, four Bumps of HDPE plastic, two Hubs and the nets behind them.
 * **`defaultObstacles()`** (`List<FieldObstacle>`): The Tower of each alliance as a solid box.
 * **`FIELD_ID`**: The name `"rebuilt"`.
 * **`FIELD_LENGTH`** and **`FIELD_WIDTH`**: `16.54 m` and `8.07 m`. The welded AprilTag layout of WPILib has `16.541 m` and `8.069 m`.

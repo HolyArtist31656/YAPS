@@ -10,6 +10,7 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 ## Upcoming changes
 
 - Electrical model (#72): solve instantaneous DC-bus KCL equilibrium per 1 ms substep so multi-motor current draw and battery sag stay coupled.
+- The Bumps of the 2026 field are HDPE plastic, as in section 5.5 of the game manual. They were carpeted plywood before. FUEL slides on them more easily and bounces a little differently, so results on `withSeasonField("rebuilt")` change.
 
 Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with three exceptions. Steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
 

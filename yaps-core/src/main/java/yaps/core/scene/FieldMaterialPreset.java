@@ -15,7 +15,7 @@ public enum FieldMaterialPreset {
   HDPE(SurfaceMaterial.HDPE),
   /** Rigid aluminum framing and extrusions. */
   ALUMINUM(SurfaceMaterial.ALUMINUM),
-  /** Carpeted plywood driveable ramps and Bumps. */
+  /** Carpeted plywood driveable ramps. */
   PLYWOOD_BUMP(SurfaceMaterial.PLYWOOD_BUMP),
   /** Official FRC arena carpet with rolling resistance. */
   FRC_CARPET(SurfaceMaterial.FRC_CARPET),
