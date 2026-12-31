@@ -150,25 +150,42 @@ final class FieldPartMjcfTest {
     return Arguments.of(message, call);
   }
 
+  /** Each value is finite, but the length is not. */
+  private static final Translation3d TOO_LONG = new Translation3d(0.0, 1.0e308, 1.7e308);
+
   private static Stream<Arguments> wrongValues() {
     Translation3d nowhere = new Translation3d(Double.NaN, 0.0, 0.0);
     String massless = FieldPartMjcf.bar("rod", ZERO, UP, 0.03, STEEL);
     return Stream.of(
         wrong("name must not be blank", () -> FieldPartMjcf.bar(" ", ZERO, UP, 0.1, STEEL)),
         wrong("must not contain", () -> FieldPartMjcf.bar("a\"b", ZERO, UP, 0.1, STEEL)),
+        wrong("must not contain", () -> FieldPartMjcf.bar("a\nb", ZERO, UP, 0.1, STEEL)),
         wrong("'b': start must be finite", () -> FieldPartMjcf.bar("b", nowhere, UP, 0.1, STEEL)),
         wrong("'b': diameterMeters", () -> FieldPartMjcf.bar("b", ZERO, UP, 0.0, STEEL)),
         wrong("from start to end", () -> FieldPartMjcf.bar("b", UP, UP, 0.1, STEEL)),
         wrong("'b': massKg", () -> FieldPartMjcf.bar("b", ZERO, UP, 0.1, 0.0, STEEL)),
+        wrong("'b': massKg", () -> FieldPartMjcf.bar("b", ZERO, UP, 0.1, Double.NaN, STEEL)),
         wrong("lengthXMeters", () -> FieldPartMjcf.box("b", ZERO, -1.0, 1.0, 1.0, HDPE)),
         wrong("widthYMeters", () -> FieldPartMjcf.box("b", ZERO, 1.0, 0.0, 1.0, HDPE)),
         wrong("heightZMeters", () -> FieldPartMjcf.box("b", ZERO, 1.0, 1.0, 1.0e-6, HDPE)),
         wrong("'door': minDegrees", () -> door(10.0, 90.0, 0.0)),
-        wrong("'door': minDegrees", () -> door(0.0, 0.0, 0.0)),
+        wrong("'door': minDegrees must be 0 or less", () -> door(Double.NaN, 90.0, 0.0)),
+        wrong("maxDegrees 0 or more", () -> door(-90.0, Double.POSITIVE_INFINITY, 0.0)),
+        wrong("at least 0.0001 less than maxDegrees", () -> door(0.0, 0.0, 0.0)),
+        wrong("at least 0.0001 less than maxDegrees", () -> door(0.0, 1.0e-6, 0.0)),
         wrong("'door': springNmPerRad", () -> door(-90.0, 90.0, -1.0)),
         wrong(
             "'d': axis must not be zero",
             () -> FieldPartMjcf.hinged("d", ZERO, ZERO, -1.0, 1.0, 0.0, 0.0, panel(1.0))),
+        wrong(
+            "'d': axis must not be zero or too long",
+            () -> FieldPartMjcf.hinged("d", ZERO, TOO_LONG, -1.0, 1.0, 0.0, 0.0, panel(1.0))),
+        wrong(
+            "'d': dampingNmPerRadPerSec",
+            () -> FieldPartMjcf.hinged("d", ZERO, UP, -1.0, 1.0, 0.0, -1.0, panel(1.0))),
+        wrong(
+            "'d': shape 1 is blank",
+            () -> FieldPartMjcf.hinged("d", ZERO, UP, -1.0, 1.0, 0.0, 0.0, " ")),
         wrong(
             "'d': a moving part needs at least one shape",
             () -> FieldPartMjcf.hinged("d", ZERO, UP, -1.0, 1.0, 0.0, 0.0)),
@@ -183,6 +200,17 @@ final class FieldPartMjcfTest {
     String message =
         String.valueOf(assertThrows(IllegalArgumentException.class, call).getMessage());
     assertTrue(message.contains(expected), message);
+  }
+
+  @Test
+  @SuppressWarnings("NullAway") // A team's code may not check for null.
+  void missingValuesAreRefused() {
+    assertThrows(NullPointerException.class, () -> FieldPartMjcf.bar(null, ZERO, UP, 0.1, STEEL));
+    assertThrows(NullPointerException.class, () -> FieldPartMjcf.bar("b", null, UP, 0.1, STEEL));
+    assertThrows(NullPointerException.class, () -> FieldPartMjcf.bar("b", ZERO, UP, 0.1, null));
+    assertThrows(
+        NullPointerException.class,
+        () -> FieldPartMjcf.hinged("d", ZERO, UP, -1.0, 1.0, 0.0, 0.0, (String) null));
   }
 
   // In MuJoCo

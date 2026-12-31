@@ -27,6 +27,10 @@ public final class FieldPartMjcf {
   /** The text has 5 decimals. A smaller size would become 0. */
   private static final double SMALLEST_SIZE_METERS = 1.0e-4;
 
+  private static final double SMALLEST_MASS_KG = 1.0e-4;
+  private static final double SMALLEST_TURN_DEGREES = 1.0e-4;
+  private static final double MIN_AXIS_LENGTH = 1.0e-6;
+
   private FieldPartMjcf() {}
 
   /**
@@ -145,17 +149,24 @@ public final class FieldPartMjcf {
     String position = point(name, "pivot", pivot);
     point(name, "axis", axis);
     double length = axis.getNorm();
-    if (length < 1.0e-6) {
-      throw problem(name, "axis must not be zero");
+    if (!Double.isFinite(length) || length < MIN_AXIS_LENGTH) {
+      throw problem(name, "axis must not be zero or too long, but is " + axis);
     }
     if (!(Double.isFinite(minDegrees)
         && Double.isFinite(maxDegrees)
         && minDegrees <= 0.0
-        && maxDegrees >= 0.0
-        && minDegrees < maxDegrees)) {
+        && maxDegrees >= 0.0)) {
       throw problem(
           name,
           "minDegrees must be 0 or less, and maxDegrees 0 or more, but they are "
+              + minDegrees
+              + " and "
+              + maxDegrees);
+    }
+    if (maxDegrees - minDegrees < SMALLEST_TURN_DEGREES) {
+      throw problem(
+          name,
+          "minDegrees must be at least 0.0001 less than maxDegrees, but they are "
               + minDegrees
               + " and "
               + maxDegrees);
@@ -221,7 +232,10 @@ public final class FieldPartMjcf {
       throw problem(name, "a moving part needs at least one shape");
     }
     for (int i = 0; i < shapes.length; i++) {
-      if (Objects.requireNonNull(shapes[i], "shape").contains(NO_MASS)) {
+      if (Objects.requireNonNull(shapes[i], "shape").isBlank()) {
+        throw problem(name, "shape " + (i + 1) + " is blank");
+      }
+      if (shapes[i].contains(NO_MASS)) {
         throw problem(
             name, "shape " + (i + 1) + " has no mass. Use the bar(...) or box(...) with massKg");
       }
@@ -234,7 +248,7 @@ public final class FieldPartMjcf {
   }
 
   private static String mass(final String name, final double massKg) {
-    if (!Double.isFinite(massKg) || massKg < 1.0e-4) {
+    if (!Double.isFinite(massKg) || massKg < SMALLEST_MASS_KG) {
       throw problem(name, "massKg must be finite and at least 0.0001, but is " + massKg);
     }
     return format("mass=\"%.5f\"", massKg);
@@ -254,8 +268,8 @@ public final class FieldPartMjcf {
     if (Objects.requireNonNull(name, "name").isBlank()) {
       throw new IllegalArgumentException("name must not be blank");
     }
-    if (name.chars().anyMatch(letter -> "\"<>&".indexOf(letter) >= 0)) {
-      throw problem(name, "a name must not contain \", <, > or &");
+    if (name.chars().anyMatch(letter -> letter < ' ' || "\"<>&".indexOf(letter) >= 0)) {
+      throw problem(name, "a name must not contain \", <, >, & or a line break or tab");
     }
   }
 
