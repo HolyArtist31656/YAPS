@@ -9,6 +9,7 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 
 ## Upcoming changes
 
+- The version is now `0.12.0`. The download of `0.11.0` was built again on December 30, 2026, so two computers with `0.11.0` can have different code. Install the vendordep again to get the same code everywhere. From now on, a published version is never built again, and older versions stay available for download.
 - Custom robots work on every field. `withRobotModel(...)` can be used with `withField(...)` and `withSeasonField("rebuilt")`. It still has to be the only robot, and it still needs MuJoCo.
 - A custom robot that starts, or is moved with `setSimPose(...)`, more than 2 cm inside a wall, an obstacle or a ramp gives a `RobotSimConfigurationException` with the name of that part. Before, MuJoCo could throw the robot several meters into the air. The built-in chassis is not checked.
 - Wheels grip a `FieldRamp` according to its material. On `HDPE` they keep 0.42 of their carpet grip, and on all other materials all of it, as before. The 0.42 is an estimate from secondhand numbers, not measured for YAPS. See [FieldRamp](../api-reference/arena-field-config.md#fieldramp).

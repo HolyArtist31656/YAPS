@@ -50,7 +50,7 @@ YAPS is an open-source physics simulator for FRC robots. It runs on your compute
 
 4. **Follow the first tutorial.** [Add YAPS to a robot project](docs/documentation/tutorials/getting-started.md) takes you from an empty project to a robot that drives in AdvantageScope.
 
-> **Pre-release:** The newest version is `0.11.0`. The API can still change.
+> **Pre-release:** The newest version is `0.12.0`. The API can still change.
 
 ## What it looks like
 

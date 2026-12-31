@@ -1,7 +1,7 @@
 {
   "fileName": "YAPS.json",
   "name": "YAPS",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "wpilibVersion": "2027.1-1",
   "uuid": "9c6f8e20-7d4b-4b6e-a4b7-2c9d6e7f8a10",
   "mavenUrls": [
@@ -12,24 +12,24 @@
     {
       "groupId": "yaps",
       "artifactId": "yaps-spi",
-      "version": "0.11.0"
+      "version": "0.12.0"
     },
     {
       "groupId": "yaps",
       "artifactId": "yaps-core",
-      "version": "0.11.0"
+      "version": "0.12.0"
     },
     {
       "groupId": "yaps",
       "artifactId": "yaps-adapters",
-      "version": "0.11.0"
+      "version": "0.12.0"
     }
   ],
   "jniDependencies": [
     {
       "groupId": "yaps",
       "artifactId": "yaps-native",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "isJar": false,
       "skipInvalidPlatforms": true,
       "validPlatforms": [

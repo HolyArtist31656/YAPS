@@ -15,7 +15,7 @@ Find what you see, then work down its list. The first check is the most likely c
 
 * The vendordep is missing. Install it as in [Add YAPS to a robot project](getting-started.md#install-the-vendordep).
 
-**`Could not resolve yaps:yaps-core:0.11.0`**
+**`Could not resolve yaps:yaps-core:0.12.0`**
 
 * The computer is offline, or the network blocks the download. Build once on another network.
 * An old `vendordeps/YAPS.json` is in the way. Delete it and install the vendordep again.
