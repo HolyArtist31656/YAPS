@@ -357,8 +357,8 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
     SimWorldConfig rebuilt = config().withSeasonField("rebuilt").withGamePieceCount(2);
     assertInstanceOf(RebuiltSeasonFieldProvider.class, rebuilt.getSeasonField());
     ArenaFieldConfig field = rebuilt.getFieldConfig().orElseThrow();
-    assertEquals(16.54, field.fieldLengthMeters());
-    assertEquals(8.07, field.fieldWidthMeters());
+    assertEquals(16.54048, field.fieldLengthMeters());
+    assertEquals(8.06958, field.fieldWidthMeters());
     assertEquals(4, field.ramps().size());
     assertEquals(2, field.funnels().size());
     assertEquals(2, field.backstopNets().size());
@@ -367,7 +367,8 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
 
     try (SimWorld world = open(rebuilt)) {
       SeasonFieldManifest manifest = world.getFieldManifest();
-      assertEquals(8.07, manifest.fieldWidthMeters());
+      assertEquals(16.54048, manifest.fieldLengthMeters());
+      assertEquals(8.06958, manifest.fieldWidthMeters());
       assertEquals(
           List.of("blue_alliance_tower", "red_alliance_tower"),
           manifest.obstacles().stream().map(FieldObstacle::name).toList());
@@ -375,10 +376,10 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
       world.simIterate();
       assertEquals(18, world.getFieldPanelPoses(FieldOrigin.BLUE).size());
 
-      double middle = 0.5 * 8.07;
+      double middle = 0.5 * 8.06958;
       world.getGamePieces().place(0, new Translation3d(4.62, middle, 2.0));
       assertEquals(List.of(new ScoredGamePiece(0, AllianceColor.BLUE)), waitForScore(world));
-      world.getGamePieces().place(1, new Translation3d(16.54 - 4.62, middle, 2.0));
+      world.getGamePieces().place(1, new Translation3d(16.54048 - 4.62, middle, 2.0));
       assertEquals(List.of(new ScoredGamePiece(1, AllianceColor.RED)), waitForScore(world));
     }
   }
@@ -391,7 +392,7 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
             // The walls of the 2026 field on the wider default field.
             config().withField(RebuiltField.createConfig()))) {
       try (SimWorld world = open(rebuilt)) {
-        world.setSimPose(new Pose2d(0.5 * 16.54, 0.5 * 8.07, Rotation2d.ZERO));
+        world.setSimPose(new Pose2d(0.5 * 16.54048, 0.5 * 8.06958, Rotation2d.ZERO));
         for (FieldOrigin origin : List.of(FieldOrigin.CENTER, FieldOrigin.CENTER_RED)) {
           Pose3d middle = world.getRobotPoses(origin).getFirst();
           assertEquals(0.0, middle.getX(), 1.0e-9, origin.toString());
@@ -415,11 +416,12 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
   @Test
   void rebuiltTowerStopsTheRobotAndTheBumpLiftsIt() {
     try (SimWorld world = open(config().withSeasonField("rebuilt"))) {
-      double towerFace = 1.175 + 0.275;
+      double towerFace = 1.14;
       world.setFieldRelativeChassisSpeeds(new ChassisVelocities(-2.0, 0.0, 0.0));
       iterate(world, 100);
       double stoppedAt = world.getSimPose().getX();
-      assertTrue(stoppedAt > towerFace + 0.35 && stoppedAt < 2.0, "stoppedAt=" + stoppedAt);
+      assertTrue(
+          stoppedAt > towerFace + 0.35 && stoppedAt < towerFace + 0.5, "stoppedAt=" + stoppedAt);
 
       world.stop();
       world.setSimPose(new Pose2d(3.0, 2.38, new Rotation2d()));
@@ -449,7 +451,7 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
   void rebuiltFieldEqualsTheOlderFieldSpec() {
     assertEquals(
         RebuiltField.createConfig(),
-        ArenaFieldSpec.rebuilt2026Default(16.54, 8.07).toFieldConfig(16.54, 8.07));
+        ArenaFieldSpec.rebuilt2026Default(16.54048, 8.06958).toFieldConfig(16.54048, 8.06958));
   }
 
   @Test
@@ -458,13 +460,13 @@ final class SeasonFieldPackObstacleAndMjcfLoadingTest {
     RobotSimulationConfig robot =
         RobotSimulationConfig.builder().withSeasonField("rebuilt").build();
     try (YapsWorld world = YapsWorld.create(robot, NativeLibraryTestSupport.requireMujoco())) {
-      assertEquals(8.07, world.fieldManifest().fieldWidthMeters());
+      assertEquals(8.06958, world.fieldManifest().fieldWidthMeters());
       world.setHolonomicDriveTarget(-2.0, 0.0, 0.0);
       for (int i = 0; i < 100; i++) {
         world.stepRobotPeriod();
       }
       double stoppedAt = world.robotPoseBlueOrigin(0).xMeters();
-      assertTrue(stoppedAt > 1.45 + 0.35 && stoppedAt < 2.0, "stoppedAt=" + stoppedAt);
+      assertTrue(stoppedAt > 1.14 + 0.35 && stoppedAt < 1.14 + 0.5, "stoppedAt=" + stoppedAt);
     }
   }
 

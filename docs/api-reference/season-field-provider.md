@@ -46,7 +46,7 @@ MuJoCo gets positions and sizes rounded to `1 mm`.
 
 ## Installed packs
 
-* **`"rebuilt"`**: The 2026 field. See [`RebuiltField`](arena-field-config.md#rebuiltfield).
+* **`"rebuilt"`**: The 2026 field. See [`RebuiltField`](arena-field-config.md#rebuiltfield). For Towers with rungs, see [`ClimbDetail`](arena-field-config.md#climbdetail).
 * **`"standard-frc-arena"`**: The default. Open carpet, `16.54 m` by `8.21 m`, with four rigid walls. Its manifest also lists two pillars. Worlds leave them out, so that older simulations keep their results.
 
 `SeasonFieldRegistry` in `yaps.core.field` lists them. Call `SeasonFieldRegistry.discover()`, then `availableIdentifiers()` or `findByIdentifier(String)`.

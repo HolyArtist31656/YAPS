@@ -5,6 +5,7 @@ package yaps.fieldpack.rebuilt;
 
 import static org.wpilib.units.Units.Meters;
 
+import java.util.Objects;
 import java.util.Optional;
 import org.wpilib.units.measure.Distance;
 import org.wpilib.units.measure.Mass;
@@ -15,32 +16,66 @@ import yaps.spi.SeasonFieldManifest;
 /**
  * Field pack of the 2026 game REBUILT, found under the name {@link RebuiltField#FIELD_ID}.
  *
- * <p>Use {@code SimWorldConfig.withSeasonField("rebuilt")} instead of creating one yourself.
+ * <p>Use {@code SimWorldConfig.withSeasonField("rebuilt")} for the usual field. Create one yourself
+ * only to choose the shape of the Towers:
+ *
+ * <pre>{@code
+ * new SimWorldConfig(robot)
+ *     .withSeasonField(new RebuiltSeasonFieldProvider(ClimbDetail.HIGH_FIDELITY));
+ * }</pre>
  */
 public final class RebuiltSeasonFieldProvider implements ArenaFieldProvider {
 
   private static final double CARPET_FRICTION = 1.10;
   private static final int APRIL_TAG_COUNT = 32;
 
-  /** SHA-256 of the file that tools/field-baker writes for the two Towers. */
-  private static final String TOWER_ASSET_DIGEST =
-      "c4dbd1d4ad1aad9533fd8ac6c20ccf1c9346b9f57b1b23973c39a7856db49ce5";
+  /** SHA-256 of the file that tools/field-baker writes for the two Tower boxes. */
+  private static final String TOWER_BOXES_DIGEST =
+      "529cc8a5f854d2e078e87099f455f5e08b2e8093df47db100ebf6ab4a41d4120";
 
-  private final SeasonFieldManifest manifest =
-      new SeasonFieldManifest(
-          RebuiltField.FIELD_ID,
-          "2026 REBUILT",
-          RebuiltField.FIELD_LENGTH.in(Meters),
-          RebuiltField.FIELD_WIDTH.in(Meters),
-          CARPET_FRICTION,
-          APRIL_TAG_COUNT,
-          TOWER_ASSET_DIGEST,
-          RebuiltField.defaultObstacles());
+  /** SHA-256 of the same file without any box, because the detailed Towers are MJCF. */
+  private static final String NO_BOXES_DIGEST =
+      "68ab93af760aeec4ba2e638e9e99764e128473413ca3a01456b44366facf16e1";
 
+  private final ClimbDetail climbDetail;
+  private final SeasonFieldManifest manifest;
   private final ArenaFieldConfig arenaField = RebuiltField.createConfig();
 
-  /** Creates the field pack. {@link java.util.ServiceLoader} needs this constructor. */
-  public RebuiltSeasonFieldProvider() {}
+  /**
+   * Creates the field pack with {@link ClimbDetail#FAST_BOUNDING_BOX}. {@link
+   * java.util.ServiceLoader} needs this constructor.
+   */
+  public RebuiltSeasonFieldProvider() {
+    this(ClimbDetail.FAST_BOUNDING_BOX);
+  }
+
+  /**
+   * Creates the field pack with a choice of Towers.
+   *
+   * @param climbDetail shape of the Towers
+   */
+  public RebuiltSeasonFieldProvider(final ClimbDetail climbDetail) {
+    this.climbDetail = Objects.requireNonNull(climbDetail, "climbDetail must not be null");
+    this.manifest =
+        new SeasonFieldManifest(
+            RebuiltField.FIELD_ID,
+            "2026 REBUILT",
+            RebuiltField.FIELD_LENGTH.in(Meters),
+            RebuiltField.FIELD_WIDTH.in(Meters),
+            CARPET_FRICTION,
+            APRIL_TAG_COUNT,
+            climbDetail == ClimbDetail.FAST_BOUNDING_BOX ? TOWER_BOXES_DIGEST : NO_BOXES_DIGEST,
+            RebuiltField.towerObstacles(climbDetail));
+  }
+
+  /**
+   * Returns the shape of the Towers.
+   *
+   * @return level of detail from the constructor
+   */
+  public ClimbDetail climbDetail() {
+    return climbDetail;
+  }
 
   @Override
   public String seasonIdentifier() {
@@ -52,10 +87,10 @@ public final class RebuiltSeasonFieldProvider implements ArenaFieldProvider {
     return manifest;
   }
 
-  /** Returns an empty string, because the manifest and {@link #arenaField()} hold everything. */
+  /** Returns the parts of the Towers, or an empty string if they are boxes in the manifest. */
   @Override
   public String mjcfFieldFragment() {
-    return "";
+    return RebuiltField.towerMjcf(climbDetail);
   }
 
   @Override

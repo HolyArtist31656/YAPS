@@ -56,7 +56,7 @@ For the 2026 field REBUILT in AdvantageScope 27, set **Coordinate System** to:
 
 The middle is half of the field size, so the field matters:
 
-* **`withSeasonField("rebuilt")`**: `8.27 m` and `4.035 m` from the blue corner. The AprilTag layout of WPILib for the welded field is `16.541 m` by `8.069 m`, so its middle differs by `0.5 mm`.
+* **`withSeasonField("rebuilt")`**: `8.27024 m` and `4.03479 m` from the blue corner. The AprilTag layout of WPILib for the welded field is `16.541 m` by `8.069 m`, so its middle differs by less than `0.4 mm`.
 * **The default field**: `8.27 m` and `4.105 m`. It is `8.21 m` wide and not the 2026 field.
 * **`withField(...)` with bending walls**: The middle between these walls.
 

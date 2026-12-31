@@ -23,9 +23,9 @@ final class SimWorldFieldOriginPropertyTest {
   private static final double TOLERANCE = 1.0e-9;
 
   /** Size of the field pack "rebuilt". */
-  private static final double LENGTH = 16.54;
+  private static final double LENGTH = 16.54048;
 
-  private static final double WIDTH = 8.07;
+  private static final double WIDTH = 8.06958;
 
   private static double wrapped(final double radians) {
     return Math.atan2(Math.sin(radians), Math.cos(radians));
