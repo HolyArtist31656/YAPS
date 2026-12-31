@@ -313,7 +313,7 @@ public class Robot extends TimedRobot {
 * **The robot falls down again**: The motor has to keep its command. YAPS has no brake or ratchet, so a `<motor>` with the command `0` lets go.
 * **The robot hangs at an angle**: The hook is not above the center of mass. A real robot does that too.
 
-Climber motors do not draw current from the simulated battery yet.
+These commands do not draw current from the simulated battery. To run a climber with the voltage of your motor controllers, and to drain the battery with it, use [`MechanismMotor`](../../api-reference/mechanism-sim.md) with a `<motor>` actuator.
 
 {% hint style="warning" %}
 **Wheels have no grip on steps and platforms.** Robots can stand on a box from your field pack, but not drive on it. Wheels grip only the carpet and a `FieldRamp`.

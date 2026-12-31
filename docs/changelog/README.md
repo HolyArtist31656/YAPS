@@ -7,23 +7,44 @@ icon: clock-rotate-left
 
 What changed in YAPS, newest first. Numbers like `v0.9.6` are development milestones. Before `0.11.0`, the download always had the version `0.1.0-SNAPSHOT`.
 
-## Upcoming changes
+## 0.12.0
 
-- The version is now `0.12.0`. The download of `0.11.0` was built again on December 30, 2026, so two computers with `0.11.0` can have different code. Install the vendordep again to get the same code everywhere. From now on, a published version is never built again, and older versions stay available for download.
-- Custom robots work on every field. `withRobotModel(...)` can be used with `withField(...)` and `withSeasonField("rebuilt")`. It still has to be the only robot, and it still needs MuJoCo.
-- A custom robot that starts, or is moved with `setSimPose(...)`, more than 2 cm inside a wall, an obstacle or a ramp gives a `RobotSimConfigurationException` with the name of that part. Before, MuJoCo could throw the robot several meters into the air. The built-in chassis is not checked.
-- Wheels grip a `FieldRamp` according to its material. On `HDPE` they keep 0.42 of their carpet grip, and on all other materials all of it, as before. The 0.42 is an estimate from secondhand numbers, not measured for YAPS. See [FieldRamp](../api-reference/arena-field-config.md#fieldramp).
-- New materials `STEEL` and `CHAIN` in `FieldMaterialPreset` and `SurfaceMaterial`, for parts that robots hang from. Their contact is stiffer than that of the other materials. The friction of `CHAIN` is a guess. Nothing that exists uses them, so results do not change. See [FieldMaterialPreset](../api-reference/arena-field-config.md#fieldmaterialpreset).
-- The guide for season fields shows how to add a bar, a chain and a door, with a simple robot that climbs them. See [How do I add a new season field?](../documentation/how-to/kickoff-field-pack.md#add-a-bar-a-chain-and-a-door)
-- The Towers of the 2026 field end `1.14 m` from the alliance wall, as in YAECE. Before, the boxes went from `0.90 m` to `1.45 m`, so robots stopped `0.31 m` too early. The boxes now start at the wall, and are `1.25 m` wide instead of `0.97 m`. Results on `withSeasonField("rebuilt")` change.
-- `ClimbDetail.HIGH_FIDELITY` gives the 2026 Towers round steel rungs that a custom robot can hang from. The solid box stays the default. See [ClimbDetail](../api-reference/arena-field-config.md#climbdetail).
-- `RebuiltField.FIELD_LENGTH` and `FIELD_WIDTH` are `16.54048 m` and `8.06958 m`, the exact values of the game manual. They were rounded to `16.54 m` and `8.07 m`. Poses measured from the center of the field move by less than 1 mm.
-- Electrical model (#72): solve instantaneous DC-bus KCL equilibrium per 1 ms substep so multi-motor current draw and battery sag stay coupled.
-- `MechanismMotor` and `RobotSimConfig.withMechanisms(...)` move the mechanisms of a custom robot with the voltage of your motor controllers, and drain the battery. `RobotSimConfig.withStepListener(...)` runs your code after every 1 ms step. See [`MechanismSim`](../api-reference/mechanism-sim.md).
-- The Bumps of the 2026 field are HDPE plastic, as in section 5.5 of the game manual. They were carpeted plywood before. FUEL slides on them more easily and bounces a little differently, so results on `withSeasonField("rebuilt")` change.
-- Battery charge: `LeadAcidBatteryModel` now counts the ampere-hours that were drawn. Before, hard acceleration at 285 A emptied the battery about 4.5 times too fast, so its voltage stayed too low for the rest of the match. The batteries also recover faster after a load, and `COMPETITION` is fitted to real match logs.
+Custom robots on every field, mechanisms that run on your motor voltages, and steel rungs to climb on the 2026 Towers.
 
-Not released yet. Simulation results for the built-in chassis are the same as in `v0.9.6`, with four exceptions. The battery empties more slowly, steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
+* The version is now `0.12.0`. The download of `0.11.0` was built again on December 30, 2026, so two computers with `0.11.0` can have different code. Install the vendordep again to get the same code everywhere. From now on, a published version is never built again, and older versions stay available for download.
+
+**Record stored results again.** The battery empties more slowly for every robot. On `withSeasonField("rebuilt")`, the Bumps, the grip on them, the Towers and the field size changed too.
+
+### Custom robots and mechanisms
+
+* Custom robots work on every field. `withRobotModel(...)` can be used with `withField(...)` and `withSeasonField("rebuilt")`. It still has to be the only robot, and it still needs MuJoCo. (#82)
+* A custom robot that starts, or is moved with `setSimPose(...)`, more than 2 cm inside a wall, an obstacle or a ramp gives a `RobotSimConfigurationException` with the name of that part. Before, MuJoCo could throw the robot several meters into the air. The built-in chassis is not checked. (#82)
+* `MechanismMotor` and `RobotSimConfig.withMechanisms(...)` move the mechanisms of a custom robot with the voltage of your motor controllers, and drain the battery. `RobotSimConfig.withStepListener(...)` runs your code after every 1 ms step. See [`MechanismSim`](../api-reference/mechanism-sim.md). (#78)
+
+### Field
+
+* The Bumps of the 2026 field are HDPE plastic, as in section 5.5 of the game manual. They were carpeted plywood before. FUEL slides on them more easily and bounces a little differently, so results on `withSeasonField("rebuilt")` change. (#80)
+* Wheels grip a `FieldRamp` according to its material. On `HDPE` they keep 0.42 of their carpet grip, and on all other materials all of it, as before. The 0.42 is an estimate from secondhand numbers, not measured for YAPS. See [FieldRamp](../api-reference/arena-field-config.md#fieldramp). (#81)
+* The Towers of the 2026 field end `1.14 m` from the alliance wall, as in YAECE. Before, the boxes went from `0.90 m` to `1.45 m`, so robots stopped `0.31 m` too early. The boxes now start at the wall, and are `1.25 m` wide instead of `0.97 m`. Results on `withSeasonField("rebuilt")` change.
+* `ClimbDetail.HIGH_FIDELITY` gives the 2026 Towers round steel rungs that a custom robot can hang from. The solid box stays the default. See [ClimbDetail](../api-reference/arena-field-config.md#climbdetail).
+* `RebuiltField.FIELD_LENGTH` and `FIELD_WIDTH` are `16.54048 m` and `8.06958 m`, the exact values of the game manual. They were rounded to `16.54 m` and `8.07 m`. Poses measured from the center of the field move by less than 1 mm.
+* New materials `STEEL` and `CHAIN` in `FieldMaterialPreset` and `SurfaceMaterial`, for parts that robots hang from. Their contact is stiffer than that of the other materials. The friction of `CHAIN` is a guess. Only the new `ClimbDetail.HIGH_FIDELITY` Towers use them. See [FieldMaterialPreset](../api-reference/arena-field-config.md#fieldmaterialpreset). (#86)
+* The guide for season fields shows how to add a bar, a chain and a door, with a simple robot that climbs them. See [How do I add a new season field?](../documentation/how-to/kickoff-field-pack.md#add-a-bar-a-chain-and-a-door). (#87)
+
+### Battery
+
+* Battery charge: `LeadAcidBatteryModel` now counts the ampere-hours that were drawn. Before, hard acceleration at 285 A emptied the battery about 4.5 times too fast, so its voltage stayed too low for the rest of the match. The batteries also recover faster after a load, and `COMPETITION` is fitted to real match logs. (#83)
+
+### Docs and CI
+
+* The docs say that `setSimPose(...)` moves the simulated robot itself. Odometry and vision resets should not call it. (#85)
+* CI follows the first tutorial in a new WPILib project, and starts macOS jobs again that never got a machine. (#79, #84)
+
+## 0.11.0 (2026-12-26)
+
+* Electrical model (#72): solve instantaneous DC-bus KCL equilibrium per 1 ms substep so multi-motor current draw and battery sag stay coupled.
+
+Simulation results for the built-in chassis are the same as in `v0.9.6`, with three exceptions. Steering the modules in voltage mode is new, [field packs of your own](#changed) are now solid, and the simulated IMU noise can differ in the last digits.
 
 The [migration guide](https://github.com/Yet-Another-Software-Suite/YAPS/blob/main/MIGRATION.md) shows how to move to the new classes.
 
@@ -67,7 +88,7 @@ The [migration guide](https://github.com/Yet-Another-Software-Suite/YAPS/blob/ma
 * AdvantageScope 27 shows an edit box only for the topics that can be tuned. All others have the topic property `mutable` set to `false`.
 * `SimWorld.setBrownoutVoltage(...)`, `setCarpetFrictionScale(...)` and `isTunedRun()` do the same from code.
 * `SimWorldConfig.withDeterminismLock(true)` refuses such changes, for tests and replays.
-* Custom robots work with game pieces: `withRobotModel(...)` and `withGamePieceCount(...)` can be used together. Custom robots with other robots are still refused, and the exception now gives the reason.
+* Custom robots work with game pieces: `withRobotModel(...)` and `withGamePieceCount(...)` can be used together. Custom robots with other robots or on a field with ramps, funnels, nets or bending walls are still refused, and the exception now gives the reason.
 * Gradle wrapper for Gradle 9.4.1. Contributors can run `./gradlew` without installing Gradle.
 * A CI check for the docs and `YAPS.json`: `scripts/check-docs-and-vendordep.sh`.
 * Checkstyle rules for descriptive parameter names and for Javadoc that only repeats a parameter name.
@@ -80,7 +101,7 @@ The [migration guide](https://github.com/Yet-Another-Software-Suite/YAPS/blob/ma
 * The pose topics end in `CenterRed` by default. They ended in `BlueOrigin` before, so drag them into your AdvantageScope layout again and set **Coordinate System** to **Center/Red**.
 * Obstacles, `ArenaFieldConfig`, field packs, `getSnapshot()` and the deprecated `YapsWorld` classes still use the blue corner.
 * `FieldOrigin.CENTER` is now in the middle between the bending walls of `withField(...)`. Before, the 2026 walls on the wider default field gave poses that were `0.07 m` off in Y. Worlds with `withSeasonField("rebuilt")` are the same as before.
-* `YAPS.json` looks for downloads at `https://cdn.yassrobotics.com/`, like the other YASS libraries.
+* `YAPS.json` and the downloads moved to `https://yet-another-software-suite.github.io/YAPS/`. (#77)
 * The swerve tutorial uses `CommandGamepad`. WPILib `2027.1-1.0-beta` no longer has `CommandNiDsXboxController`.
 * Worlds load the obstacles and the MJCF elements of a season field pack. Before, they used only its size and carpet friction. This also applies to `YapsWorld`, so check that your own pack leaves the starting places of the robots free. The default field is still open carpet.
 * `ElectricalDeterminismCheck` uses the current limits of your robot. `MatchReplayVerifier` keeps its fixed limits.
