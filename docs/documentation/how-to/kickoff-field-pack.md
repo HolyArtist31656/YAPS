@@ -114,12 +114,16 @@ Robots have hung from something in most games since 2010. Bars, chains and doors
 
 The numbers are measured from the corner, as above. To use the same numbers in your robot code, add `.withFieldOrigin(FieldOrigin.BLUE)` to the `SimWorldConfig`.
 
-Add these two imports as well:
+Add these imports as well:
 
 ```java
 import java.util.Locale;
+import org.wpilib.math.geometry.Translation3d;
+import yaps.core.field.FieldPartMjcf;
 import yaps.core.scene.FieldMaterialPreset;
 ```
+
+[`FieldPartMjcf`](../../api-reference/field-part-mjcf.md) writes the MJCF of the bar and the door for you.
 
 {% stepper %}
 {% step %}
@@ -129,14 +133,16 @@ This is the Low Rung of the 2026 Tower: a pipe `42.2 mm` thick, `0.686 m` above 
 
 ```java
   private static String bar() {
-    return """
-        <geom name="bar" type="capsule" fromto="6.5 1.5 0.686 6.5 2.7 0.686" size="0.0211" %s/>
-        """
-        .formatted(FieldMaterialPreset.STEEL.contactAttributes());
+    return FieldPartMjcf.bar(
+        "bar",
+        new Translation3d(6.5, 1.5, 0.686), // one end
+        new Translation3d(6.5, 2.7, 0.686), // the other end
+        0.0422, // thickness
+        FieldMaterialPreset.STEEL);
   }
 ```
 
-`fromto` has the two ends of the pipe, each as X, Y and height. `size` is half its thickness. For a post or a peg, turn the pipe.
+The two ends of the pipe have X, Y and height. For a post or a peg, turn the pipe.
 
 **Check it:** A robot at `y = 2.1` drives under the bar. If you lower the bar to `0.2`, the robot stops at it.
 
@@ -197,28 +203,29 @@ A door is a body with a hinge. This one is `1 m` wide and stands between two pos
 
 ```java
   private static String door() {
-    return """
-        <geom name="door_post_right" type="box" pos="11 5.42 0.6" size="0.05 0.05 0.6" %s/>
-        <geom name="door_post_left" type="box" pos="11 6.58 0.6" size="0.05 0.05 0.6" %s/>
-        <body name="door" pos="11 5.5 0.6">
-          <joint type="hinge" axis="0 0 1" range="-90 90" stiffness="10" damping="4"/>
-          <geom type="box" pos="0 0.5 0" size="0.02 0.5 0.5" mass="5" %s/>
-        </body>
-        """
-        .formatted(
-            FieldMaterialPreset.ALUMINUM.contactAttributes(),
-            FieldMaterialPreset.ALUMINUM.contactAttributes(),
-            FieldMaterialPreset.HDPE.contactAttributes());
+    FieldMaterialPreset aluminum = FieldMaterialPreset.ALUMINUM;
+    return FieldPartMjcf.box("door_post_right", new Translation3d(11, 5.42, 0.6), 0.1, 0.1, 1.2, aluminum)
+        + FieldPartMjcf.box("door_post_left", new Translation3d(11, 6.58, 0.6), 0.1, 0.1, 1.2, aluminum)
+        + FieldPartMjcf.hinged(
+            "door",
+            new Translation3d(11, 5.5, 0.6), // the hinge
+            new Translation3d(0, 0, 1), // its direction, here straight up
+            -90, // how far it opens to one side, in degrees
+            90, // and to the other side
+            10, // spring
+            4, // damping
+            FieldPartMjcf.box(
+                "door_panel", new Translation3d(0, 0.5, 0), 0.04, 1, 1, 5, FieldMaterialPreset.HDPE));
   }
 ```
 
-`pos` of the body is the hinge. `axis` is the direction of the hinge, here straight up. `range` is how far it opens in degrees. For a flap that hangs from above, put the hinge at the top edge, use `axis="0 1 0"`, and move the box below the hinge.
+The panel is measured from the hinge, and weighs `5 kg`. For a flap that hangs from above, put the hinge at the top edge, use `(0, 1, 0)` as its direction, and move the panel below the hinge.
 
 Leave `3 cm` between the door and each post. The edge of the door swings out by half its thickness, here `2 cm`. If it hits the post, the door gets stuck half open.
 
 **Check it:** Drive through the door. It swings open and closes behind the robot. This returns where it is: `world.getFieldParts().getPose("door", FieldOrigin.BLUE)`.
 
-**If it does not work:** If the door stops half open, move the posts farther away. If it does not close, make `stiffness` larger.
+**If it does not work:** If the door stops half open, move the posts farther away. If it does not close, use a stronger spring.
 {% endstep %}
 {% endstepper %}
 

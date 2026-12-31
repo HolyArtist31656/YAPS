@@ -10,6 +10,7 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 ## Upcoming changes
 
 * `TankRobotSimConfig` simulates a tank drive with six wheels and a lower middle pair, starting with the drive base of the FIRST Kitbot. `TankDriveSim` connects its left and right motors. It works on flat fields only. How hard the wheels are is a guess, so turning speeds are too. See [TankRobotSimConfig](../api-reference/tank-robot-sim-config.md).
+* `FieldPartMjcf` writes bars, boxes and hinged parts, such as a door, for the MJCF of your own field pack. See [FieldPartMjcf](../api-reference/field-part-mjcf.md).
 
 ## 0.12.0
 
