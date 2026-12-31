@@ -60,4 +60,4 @@ CI also builds the native code on Windows, macOS and Linux, compiles and runs th
 
 ## Version numbers
 
-Each version has a number like `0.11.0`. You find them in the [changelog](../../changelog/README.md). Before `0.11.0`, the download always had the version `0.1.0-SNAPSHOT`.
+Each version has a number like `0.12.0`. You find them in the [changelog](../../changelog/README.md). Before `0.11.0`, the download always had the version `0.1.0-SNAPSHOT`.

@@ -55,6 +55,7 @@ final class CustomRobotOnFieldsTest {
   private static final double HUB_HALF_WIDTH = 0.58;
   private static final double MIDDLE_Y = 4.035;
   private static final double BUMP_Y = 5.69;
+  private static final double BLUE_TOWER_Y = 3.746;
 
   /** Uses the blue origin, from which field parts are measured. */
   private static SimWorldConfig config() {
@@ -163,7 +164,7 @@ final class CustomRobotOnFieldsTest {
       assertTrue(refusal(world, pose(HUB_X, MIDDLE_Y)).contains("'blue_hub_funnel_"));
       assertTrue(refusal(world, pose(0.2, 7.0)).contains("'wall_blue_flex'"));
       assertTrue(
-          refusal(world, pose(1.3, MIDDLE_Y)).contains("the obstacle 'blue_alliance_tower'"));
+          refusal(world, pose(1.3, BLUE_TOWER_Y)).contains("the obstacle 'blue_alliance_tower'"));
       assertEquals(start, world.getSimPose());
 
       // High enough above the Bump, the robot is free and drops onto it.

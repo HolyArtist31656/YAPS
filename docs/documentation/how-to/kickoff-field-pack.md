@@ -101,6 +101,224 @@ SimWorld world =
 {% endstep %}
 {% endstepper %}
 
+## Add a bar, a chain and a door
+
+Robots have hung from something in most games since 2010. Bars, chains and doors all go into `mjcfFieldFragment()`. In the class above, replace that method with this one, and add the three methods of the next steps below it:
+
+```java
+  @Override
+  public String mjcfFieldFragment() {
+    return bar() + chain() + door();
+  }
+```
+
+The numbers are measured from the corner, as above. To use the same numbers in your robot code, add `.withFieldOrigin(FieldOrigin.BLUE)` to the `SimWorldConfig`.
+
+Add these two imports as well:
+
+```java
+import java.util.Locale;
+import yaps.core.scene.FieldMaterialPreset;
+```
+
+{% stepper %}
+{% step %}
+### Bar
+
+This is the Low Rung of the 2026 Tower: a pipe `42.2 mm` thick, `0.686 m` above the carpet.
+
+```java
+  private static String bar() {
+    return """
+        <geom name="bar" type="capsule" fromto="6.5 1.5 0.686 6.5 2.7 0.686" size="0.0211" %s/>
+        """
+        .formatted(FieldMaterialPreset.STEEL.contactAttributes());
+  }
+```
+
+`fromto` has the two ends of the pipe, each as X, Y and height. `size` is half its thickness. For a post or a peg, turn the pipe.
+
+**Check it:** A robot at `y = 2.1` drives under the bar. If you lower the bar to `0.2`, the robot stops at it.
+
+**If it does not work:** If the lowered bar does not stop the robot either, look for a MuJoCo warning in the console. Without MuJoCo, nothing is solid.
+{% endstep %}
+
+{% step %}
+### Chain
+
+This chain has the size of those of the 2024 Stage. You need its two ends and the height of its lowest point. The method draws a curve through them, as 28 points.
+
+```java
+  private static String chain() {
+    double x = 8.27;
+    double rightEndY = 0.9;
+    double leftEndY = 3.3;
+    double endHeight = 1.22;
+    double lowestHeight = 0.72;
+    int points = 28;
+
+    StringBuilder positions = new StringBuilder();
+    StringBuilder links = new StringBuilder();
+    for (int i = 0; i < points; i++) {
+      double along = (double) i / (points - 1); // 0 at the right end, 1 at the left end
+      double y = rightEndY + along * (leftEndY - rightEndY);
+      double height = lowestHeight + (endHeight - lowestHeight) * Math.pow(2 * along - 1, 2);
+      positions.append(String.format(Locale.ROOT, "%.4f %.4f %.4f ", x, y, height));
+      if (i > 0) {
+        links.append(i - 1).append(' ').append(i).append(' ');
+      }
+    }
+    return """
+        <flexcomp name="chain" type="direct" dim="1" radius="0.0095" mass="2.6"
+            point="%s" element="%s">
+          <edge equality="true" solref="0.002 1" solimp="0.99 0.999 0.0005" damping="0.02"/>
+          <contact selfcollide="none" %s/>
+          <pin id="0 %d"/>
+        </flexcomp>
+        """
+        .formatted(
+            positions, links, FieldMaterialPreset.CHAIN.contactAttributes(), points - 1);
+  }
+```
+
+Keep the `<edge>` line as it is. Without its numbers, the chain stretches like rubber, and a robot that pulls on it stays on the floor. `pin` holds the first and the last point in place. `mass` is in kilograms.
+
+A chain takes more computing time than all the other parts of a field. If the simulation is too slow, use 14 points.
+
+**Check it:** `world.getFieldParts().getNames()` contains `chain_1`.
+
+**If it does not work:** If there is no `chain_1`, `mjcfFieldFragment()` does not call `chain()`. If you see `Could not load season field 'kickoff'`, the end of the message names the mistake.
+{% endstep %}
+
+{% step %}
+### Door
+
+A door is a body with a hinge. This one is `1 m` wide and stands between two posts. It opens to both sides, and a spring closes it again.
+
+```java
+  private static String door() {
+    return """
+        <geom name="door_post_right" type="box" pos="11 5.42 0.6" size="0.05 0.05 0.6" %s/>
+        <geom name="door_post_left" type="box" pos="11 6.58 0.6" size="0.05 0.05 0.6" %s/>
+        <body name="door" pos="11 5.5 0.6">
+          <joint type="hinge" axis="0 0 1" range="-90 90" stiffness="10" damping="4"/>
+          <geom type="box" pos="0 0.5 0" size="0.02 0.5 0.5" mass="5" %s/>
+        </body>
+        """
+        .formatted(
+            FieldMaterialPreset.ALUMINUM.contactAttributes(),
+            FieldMaterialPreset.ALUMINUM.contactAttributes(),
+            FieldMaterialPreset.HDPE.contactAttributes());
+  }
+```
+
+`pos` of the body is the hinge. `axis` is the direction of the hinge, here straight up. `range` is how far it opens in degrees. For a flap that hangs from above, put the hinge at the top edge, use `axis="0 1 0"`, and move the box below the hinge.
+
+Leave `3 cm` between the door and each post. The edge of the door swings out by half its thickness, here `2 cm`. If it hits the post, the door gets stuck half open.
+
+**Check it:** Drive through the door. It swings open and closes behind the robot. This returns where it is: `world.getFieldParts().getPose("door", FieldOrigin.BLUE)`.
+
+**If it does not work:** If the door stops half open, move the posts farther away. If it does not close, make `stiffness` larger.
+{% endstep %}
+{% endstepper %}
+
+The materials `STEEL` and `CHAIN` have a stiff contact that holds a heavy robot. Their friction is `0.45` and `0.40`. The first is close to published values for dry steel, and the second is a guess. The weights of the chain and the door are estimates too. Nobody has compared this with a real field yet.
+
+## Try it with a simple climber
+
+The built-in robot cannot climb, because it is a box without a hook. You need a [custom robot](load-a-custom-cad-robot.md) from an MJCF file. This one is a box with a hook that moves up and down. It is enough to try a new field before your own robot is ready.
+
+Save it as `src/main/deploy/climber.xml`:
+
+```xml
+<mujoco>
+  <worldbody>
+    <body name="robot">
+      <freejoint/>
+      <geom type="box" size="0.35 0.35 0.08" pos="0 0 0.14" mass="47"/>
+      <body name="hook" pos="0 0 0.35">
+        <joint name="climber_joint" type="slide" axis="0 0 1" range="0 1.5" armature="5"/>
+        <geom type="box" size="0.008 0.15 0.15" pos="-0.033 0 -0.15" mass="3"/>
+        <geom type="box" size="0.041 0.15 0.008" pos="0 0 0" mass="1"/>
+        <geom type="box" size="0.008 0.15 0.03" pos="0.033 0 -0.03" mass="1"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="climber" joint="climber_joint" kp="60000" kv="3000" forcerange="-1500 1500"/>
+  </actuator>
+</mujoco>
+```
+
+This robot program raises the hook, drives to the bar, and pulls the robot up:
+
+```java
+package first.robot;
+
+import static org.wpilib.units.Units.Seconds;
+
+import org.wpilib.framework.TimedRobot;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.system.Filesystem;
+import yaps.core.config.RobotSimConfig;
+import yaps.core.field.FieldOrigin;
+import yaps.core.runtime.SimWorld;
+import yaps.core.runtime.SimWorldConfig;
+import yaps.core.scene.RobotModel;
+import yaps.core.telemetry.TelemetryVerbosity;
+
+public class Robot extends TimedRobot {
+  private SimWorld world;
+
+  @Override
+  public void simulationStart() {
+    RobotModel model =
+        RobotModel.fromMjcf(
+            Filesystem.getDeployDirectory().toPath().resolve("climber.xml"), "robot");
+    world =
+        new SimWorld(
+            new SimWorldConfig(new RobotSimConfig().withRobotModel(model))
+                .withSeasonField("kickoff")
+                .withFieldOrigin(FieldOrigin.BLUE) // the corner that you measured from
+                .withNativeRequired(true)
+                .withTelemetry("YAPS", TelemetryVerbosity.MID));
+    // 1 m in front of the bar. For the chain, use 7.27 and 2.1.
+    world.setSimPose(new Pose2d(5.5, 2.1, new Rotation2d()));
+  }
+
+  @Override
+  public void simulationPeriodic() {
+    double seconds = world.getSimulationTime().in(Seconds);
+
+    // Raise the hook, drive until its back touches the bar, then pull down slowly.
+    double speed = seconds > 1.5 && seconds < 5.0 ? 0.5 : 0.0;
+    double hookHeight = seconds < 6.0 ? 0.6 : Math.max(0.1, 0.6 - 0.2 * (seconds - 6.0));
+
+    world.setFieldRelativeChassisSpeeds(new ChassisVelocities(speed, 0.0, 0.0));
+    world.getRobot(0).setMotorCommand("climber", hookHeight);
+    world.simIterate();
+    world.updateTelemetry();
+  }
+}
+```
+
+**Check it:** After 12 seconds, the robot hangs. `world.getSimPose3d().getZ()` is about `0.26` on the bar and `0.25` on the chain. It can sway for a minute or longer.
+
+**If it does not work:**
+
+* **The robot stays on the floor**: The hook missed, or the motor is too weak. `forcerange` is in newtons and has to be larger than the weight of the robot, `9.81` times its kilograms.
+* **The hook passes through the bar**: Its shapes need contact. Remove `contype="0" conaffinity="0"` from the hook in your own file.
+* **The robot falls down again**: The motor has to keep its command. YAPS has no brake or ratchet, so a `<motor>` with the command `0` lets go.
+* **The robot hangs at an angle**: The hook is not above the center of mass. A real robot does that too.
+
+These commands do not draw current from the simulated battery. To run a climber with the voltage of your motor controllers, and to drain the battery with it, use [`MechanismMotor`](../../api-reference/mechanism-sim.md) with a `<motor>` actuator.
+
+{% hint style="warning" %}
+**Wheels have no grip on steps and platforms.** Robots can stand on a box from your field pack, but not drive on it. Wheels grip only the carpet and a `FieldRamp`.
+{% endhint %}
+
 ## Add ramps, goals and the game piece
 
 Implement [`ArenaFieldProvider`](../../api-reference/season-field-provider.md#arenafieldprovider) instead of `SeasonFieldProvider`. It adds three methods:

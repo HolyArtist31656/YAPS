@@ -30,9 +30,13 @@ import yaps.spi.SeasonFieldProvider;
 /**
  * Covers the frame in which robot code talks to a {@link SimWorld}.
  *
- * <p>The 2026 field is 16.54 m by 8.07 m. Its center is 8.27 m and 4.035 m from the blue corner.
+ * <p>The 2026 field is 16.54048 m by 8.06958 m. Its center is 8.27024 m and 4.03479 m from the blue
+ * corner.
  */
 final class FieldOriginOfRobotCodeTest {
+
+  private static final double MIDDLE_X = 8.27024;
+  private static final double MIDDLE_Y = 4.03479;
 
   private static final double TOLERANCE = 1.0e-9;
 
@@ -82,7 +86,7 @@ final class FieldOriginOfRobotCodeTest {
     try (SimWorld world = new SimWorld(config.withHeadless(true))) {
       // It starts 2 m from the blue wall, in the middle, and faces the red wall.
       assertPose(
-          new Pose3d(6.27, 0.0, 0.0, new Rotation3d(0.0, 0.0, Math.PI)),
+          new Pose3d(MIDDLE_X - 2.0, 0.0, 0.0, new Rotation3d(0.0, 0.0, Math.PI)),
           world.getSimPose3d(),
           TOLERANCE);
     }
@@ -111,8 +115,8 @@ final class FieldOriginOfRobotCodeTest {
   private static Pose2d samePlace(final FieldOrigin origin) {
     return switch (origin) {
       case BLUE -> new Pose2d(3.0, 2.0, Rotation2d.fromDegrees(30.0));
-      case CENTER -> new Pose2d(-5.27, -2.035, Rotation2d.fromDegrees(30.0));
-      case CENTER_RED -> new Pose2d(5.27, 2.035, Rotation2d.fromDegrees(-150.0));
+      case CENTER -> new Pose2d(3.0 - MIDDLE_X, 2.0 - MIDDLE_Y, Rotation2d.fromDegrees(30.0));
+      case CENTER_RED -> new Pose2d(MIDDLE_X - 3.0, MIDDLE_Y - 2.0, Rotation2d.fromDegrees(-150.0));
     };
   }
 
@@ -158,8 +162,8 @@ final class FieldOriginOfRobotCodeTest {
       assertTrue(end.getY() > 0.5, "y = " + end.getY());
       // From the blue corner, the robot came closer to both walls.
       TelemetryPose blue = world.getSnapshot().robotPoseBlueOrigin();
-      assertEquals(8.27 - end.getX(), blue.xMeters(), TOLERANCE);
-      assertEquals(4.035 - end.getY(), blue.yMeters(), TOLERANCE);
+      assertEquals(MIDDLE_X - end.getX(), blue.xMeters(), TOLERANCE);
+      assertEquals(MIDDLE_Y - end.getY(), blue.yMeters(), TOLERANCE);
     }
   }
 
@@ -216,7 +220,7 @@ final class FieldOriginOfRobotCodeTest {
             new AerodynamicVector(2.0, -40.0, 3.0));
     ProjectileFlightState fromCenterRed =
         new ProjectileFlightState(
-            new AerodynamicVector(2.27, 1.035, 1.0),
+            new AerodynamicVector(MIDDLE_X - 6.0, MIDDLE_Y - 3.0, 1.0),
             new AerodynamicVector(-4.0, -1.0, 5.0),
             new AerodynamicVector(-2.0, 40.0, 3.0));
     try (SimWorld blue = headless(FieldOrigin.BLUE);
@@ -227,7 +231,8 @@ final class FieldOriginOfRobotCodeTest {
       assertState(fromBlue, red.getSnapshot().activeProjectiles().getFirst());
       Translation3d seen =
           red.getProjectilePoses(FieldOrigin.CENTER_RED).getFirst().getTranslation();
-      assertEquals(0.0, seen.getDistance(new Translation3d(2.27, 1.035, 1.0)), TOLERANCE);
+      assertEquals(
+          0.0, seen.getDistance(new Translation3d(MIDDLE_X - 6.0, MIDDLE_Y - 3.0, 1.0)), TOLERANCE);
 
       iterate(blue, 25);
       iterate(red, 25);
@@ -274,7 +279,7 @@ final class FieldOriginOfRobotCodeTest {
         SimWorld red = withMujoco(rebuilt(FieldOrigin.CENTER_RED))) {
       // Piece 0 has backspin and piece 1 flies the same shot without spin.
       Translation3d fromBlue = new Translation3d(6.5, 3.0, 1.0);
-      Translation3d fromRed = new Translation3d(1.77, 1.035, 1.0);
+      Translation3d fromRed = new Translation3d(MIDDLE_X - 6.5, MIDDLE_Y - 3.0, 1.0);
       Translation3d shotFromBlue = new Translation3d(6.0, 0.5, 4.0);
       Translation3d shotFromRed = new Translation3d(-6.0, -0.5, 4.0);
       blue.getGamePieces().launch(0, fromBlue, shotFromBlue, new Translation3d(5.0, -60.0, 2.0));

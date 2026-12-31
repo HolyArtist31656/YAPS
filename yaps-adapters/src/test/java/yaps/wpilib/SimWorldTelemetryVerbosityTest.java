@@ -179,8 +179,8 @@ final class SimWorldTelemetryVerbosityTest {
   /** Turns a Blue-origin pose by 180 degrees around the middle of the 2026 field. */
   private static Pose3d turned(final Pose3d blue) {
     return new Pose3d(
-        8.27 - blue.getX(),
-        4.035 - blue.getY(),
+        8.27024 - blue.getX(),
+        4.03479 - blue.getY(),
         blue.getZ(),
         blue.getRotation().rotateBy(new Rotation3d(0.0, 0.0, Math.PI)));
   }

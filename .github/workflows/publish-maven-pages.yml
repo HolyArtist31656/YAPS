@@ -14,10 +14,27 @@ concurrency:
 
 env:
   MUJOCO_VERSION: "4.1.0"
-  YAPS_VERSION: "0.11.0"
+  YAPS_VERSION: "0.12.0"
 
 jobs:
+  # Most merges do not change the version. Then the other jobs are skipped and the run is green.
+  check-version:
+    name: Check That the Version Is New
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      should_publish: ${{ steps.version.outputs.should_publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for this version on gh-pages and the live Pages site
+        id: version
+        run: sh scripts/check-version-not-published.sh
+
   build-native-zips:
+    needs: check-version
+    if: needs.check-version.outputs.should_publish == 'true'
     name: Package Native Zip (${{ matrix.classifier }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
@@ -122,7 +139,8 @@ jobs:
           if-no-files-found: error
 
   publish-pages:
-    needs: build-native-zips
+    needs: [check-version, build-native-zips]
+    if: needs.check-version.outputs.should_publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -136,19 +154,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Again, because "Re-run failed jobs" starts here and skips the check-version job.
+      - name: Look for this version on gh-pages and the live Pages site again
+        id: version
+        run: sh scripts/check-version-not-published.sh
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        if: steps.version.outputs.should_publish == 'true'
         with:
           distribution: temurin
           java-version: "25"
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        if: steps.version.outputs.should_publish == 'true'
         with:
           gradle-version: 9.4.1
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        if: steps.version.outputs.should_publish == 'true'
         with:
           pattern: yaps-native-zip-*
           path: native-zips
           merge-multiple: true
+      # A Pages deployment replaces the whole site, so it has to contain the older versions too. This
+      # runs before Gradle, which then adds the new version to the copied maven-metadata.xml.
+      - name: Copy the Released Versions From the Live Pages Site
+        if: steps.version.outputs.should_publish == 'true'
+        run: sh scripts/mirror-released-versions.sh build/pages-repo
       - name: Publish Maven Java & 4-OS Native Artifacts to build/pages-repo
+        if: steps.version.outputs.should_publish == 'true'
         run: |
           gradle publishAllPublicationsToPagesRepository -x test
           NATIVE_DIR="build/pages-repo/maven/releases/yaps/yaps-native/${YAPS_VERSION}"
@@ -177,8 +208,11 @@ jobs:
           PY
           echo '<!doctype html><title>YAPS Maven</title><h1>YAPS Maven Repository</h1><p>Maven URL: <code>maven/releases/</code> | Vendordep: <code>vendordeps/YAPS.json</code></p>' > build/pages-repo/index.html
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: steps.version.outputs.should_publish == 'true'
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.version.outputs.should_publish == 'true'
         with:
           path: build/pages-repo
       - id: deployment
+        if: steps.version.outputs.should_publish == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

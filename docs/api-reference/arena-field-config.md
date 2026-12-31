@@ -18,10 +18,28 @@ All positions are in meters from the blue origin, whatever `withFieldOrigin(...)
 `yaps.fieldpack.rebuilt.RebuiltField` is the 2026 field. For all of it at once, use `withSeasonField(RebuiltField.FIELD_ID)`.
 
 * **`createConfig()`** (`ArenaFieldConfig`): Bending walls, four Bumps of HDPE plastic, two Hubs and the nets behind them.
-* **`defaultObstacles()`** (`List<FieldObstacle>`): The Tower of each alliance as a solid box.
+* **`defaultObstacles()`** (`List<FieldObstacle>`): The Tower of each alliance as a solid box, `1.14 m` deep, `1.25 m` wide and `1.988 m` high.
+* **`towerObstacles(ClimbDetail)`** and **`towerMjcf(ClimbDetail)`**: The Towers at a level of detail, as boxes or as MJCF. One of the two is always empty.
 * **`FIELD_ID`**: The name `"rebuilt"`.
-* **`FIELD_LENGTH`** and **`FIELD_WIDTH`**: `16.54 m` and `8.07 m`. The welded AprilTag layout of WPILib has `16.541 m` and `8.069 m`.
+* **`FIELD_LENGTH`** and **`FIELD_WIDTH`**: `16.54048 m` and `8.06958 m`, which are the 651.2 in and 317.7 in of the game manual. The welded AprilTag layout of WPILib has `16.541 m` and `8.069 m`.
+* **`TOWER_REACH`**: `1.14 m` from the alliance wall to the front of a Tower.
 * **`FUEL_RADIUS`** and **`FUEL_MASS`**: `0.075 m` and `0.2155 kg`.
+
+### ClimbDetail
+
+The shape of the Towers, in `yaps.fieldpack.rebuilt`. Pass it to the field pack:
+
+```java
+new SimWorldConfig(robotConfig)
+    .withSeasonField(new RebuiltSeasonFieldProvider(ClimbDetail.HIGH_FIDELITY));
+```
+
+* **`FAST_BOUNDING_BOX`**: One solid box around each Tower. The default, also of `withSeasonField("rebuilt")`. Nothing can climb it.
+* **`HIGH_FIDELITY`**: Three round `STEEL` rungs per Tower, with their centers `0.686 m`, `1.143 m` and `1.600 m` above the carpet, on two uprights with feet and arms. A [custom robot](robot-model.md) with a hook can hang from them.
+
+With `HIGH_FIDELITY`, robots and balls can get in between the parts. The built-in chassis is 2 cm wider than the gap between the uprights, but it can still squeeze through. The thin floor plate, the diagonal braces and the corner plates of the real Tower are missing.
+
+Both shapes stand where the real Towers do, `0.29 m` to the right of the middle of the wall, seen from behind it. The blue Tower is centered at `y = 3.746 m`, on AprilTag 31. The red Tower is centered at `y = 4.324 m`, on AprilTag 15.
 
 ## ArenaFieldConfig
 
