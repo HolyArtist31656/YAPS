@@ -306,9 +306,10 @@ public final class YapsWorld implements AutoCloseable {
   /**
    * Moves the primary robot to a 2D pose and keeps its current linear and angular velocity.
    *
-   * <p>Use this to resync a moving robot with robot-code odometry. The height stays the same, and
-   * the robot is set level. To stop the robot as well, call {@link #setRobotPose(double, double,
-   * double, double, boolean)} with {@code zeroVelocity} set to {@code true}.
+   * <p>This moves the simulated robot itself, so do not call it when robot code resets its odometry
+   * or corrects its pose with vision. The height stays the same, and the robot is set level. To
+   * stop the robot as well, call {@link #setRobotPose(double, double, double, double, boolean)}
+   * with {@code zeroVelocity} set to {@code true}.
    *
    * @param xMeters world-frame X position in meters
    * @param yMeters world-frame Y position in meters
