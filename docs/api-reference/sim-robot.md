@@ -9,7 +9,7 @@ One robot of a [`SimWorld`](sim-world.md), from `world.getRobot(index)`.
 
 **Package:** `yaps.core.runtime`
 
-All robots can drive with chassis speeds. Only robot `0` has motors and mechanisms.
+All robots can drive with chassis speeds, except one from [`TankRobotSimConfig`](tank-robot-sim-config.md). Only robot `0` has motors and mechanisms.
 
 ## All robots
 
@@ -23,6 +23,7 @@ Most programs use [`SwerveDriveSim`](swerve-drive-sim.md) instead of these metho
 
 * **`setModuleInputs(...)`**: Four voltages, then four module angles. Zero is forward, and counter-clockwise is positive.
 * **`setModuleAngles(...)`**: Only the four angles. Use it when `RobotSimConfig.withDriveAdapters(...)` supplies the voltages.
+* **`setTankVoltages(left, right)`**: The two voltages of a [`TankRobotSimConfig`](tank-robot-sim-config.md) robot, positive forward. They hold until the next call. On such a robot, motor `0` is the left side and `1` the right side.
 * **`getDriveRotorPosition(int)`** (`Angle`), **`getDriveRotorVelocity(int)`** (`AngularVelocity`), **`getDriveStatorCurrent(int)`** (`Current`): State of one drive motor, before the gearbox.
 * **`getDriveAdapters()`**: The adapters from `withDriveAdapters(...)`.
 

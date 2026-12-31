@@ -7,6 +7,10 @@ icon: clock-rotate-left
 
 What changed in YAPS, newest first. Numbers like `v0.9.6` are development milestones. Before `0.11.0`, the download always had the version `0.1.0-SNAPSHOT`.
 
+## Upcoming changes
+
+* `TankRobotSimConfig` simulates a tank drive with six wheels and a lower middle pair, starting with the drive base of the FIRST Kitbot. `TankDriveSim` connects its left and right motors. It works on flat fields only. How hard the wheels are is a guess, so turning speeds are too. See [TankRobotSimConfig](../api-reference/tank-robot-sim-config.md).
+
 ## 0.12.0
 
 Custom robots on every field, mechanisms that run on your motor voltages, and steel rungs to climb on the 2026 Towers.

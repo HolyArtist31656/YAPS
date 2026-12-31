@@ -563,8 +563,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       segment.set(ValueLayout.JAVA_DOUBLE, 32L, placement.xMeters());
       segment.set(ValueLayout.JAVA_DOUBLE, 40L, placement.yMeters());
       segment.set(ValueLayout.JAVA_DOUBLE, 48L, placement.zMeters());
-      segment.set(ValueLayout.JAVA_DOUBLE, 56L, placement.wheelOffsetMeters());
-      segment.set(ValueLayout.JAVA_DOUBLE, 64L, placement.wheelOffsetMeters());
+      segment.set(ValueLayout.JAVA_DOUBLE, 56L, placement.wheelOffsetXMeters());
+      segment.set(ValueLayout.JAVA_DOUBLE, 64L, placement.wheelOffsetYMeters());
       segment.set(
           ValueLayout.JAVA_DOUBLE, 72L, placement.wheelRadiusMeters() - robot.originHeightMeters());
       segment.set(ValueLayout.JAVA_DOUBLE, 80L, placement.wheelRadiusMeters());

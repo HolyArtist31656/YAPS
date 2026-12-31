@@ -29,7 +29,7 @@ import yaps.core.sensors.BodyFrameImuModel;
  * spinning freely, and the wheelbase equals the track width. Forces stay horizontal on ramps.
  */
 @SuppressWarnings("deprecation") // The engine still uses RobotSimulationConfig.
-final class SwerveDriveModel {
+final class SwerveDriveModel implements DriveModel {
 
   private static final int WHEELS = 4;
 
@@ -176,12 +176,19 @@ final class SwerveDriveModel {
     targetOmega = omega;
   }
 
+  @Override
+  public int inputCount() {
+    return WHEELS;
+  }
+
   /** Drives with the voltages of {@link #setVoltage} along the {@link #setModuleAngle} angles. */
-  void useOpenLoopVoltage() {
+  @Override
+  public void useOpenLoopVoltage() {
     velocityControl = false;
   }
 
-  void setVoltage(final int wheel, final double voltage) {
+  @Override
+  public void setVoltage(final int wheel, final double voltage) {
     volts[wheel] = voltage;
   }
 
@@ -198,12 +205,14 @@ final class SwerveDriveModel {
   }
 
   /** Scales how much force the tires can carry. Contacts inside MuJoCo do not change. */
-  void setGripScale(final double scale) {
+  @Override
+  public void setGripScale(final double scale) {
     gripScale = scale;
   }
 
   /** Forgets the load transfer after a teleport to rest. */
-  void clearMotion() {
+  @Override
+  public void clearMotion() {
     previousForward = 0.0;
     previousLeft = 0.0;
     Arrays.fill(rotorVelocities, 0.0);
@@ -218,7 +227,8 @@ final class SwerveDriveModel {
    * @param onCarpet true when wheel height checks are skipped
    * @return {@code true} when this drive models motor electrical draw
    */
-  boolean prepareElectricalPreview(final ChassisState state, final boolean onCarpet) {
+  @Override
+  public boolean prepareElectricalPreview(final ChassisState state, final boolean onCarpet) {
     if (motors.length == 0) {
       return false;
     }
@@ -297,6 +307,8 @@ final class SwerveDriveModel {
                 * normalForces[i]
                 * upright
                 * wheelGripFraction(
+                    ramps,
+                    wheelRadius,
                     state.x + armX + r02 * wheelRadius,
                     state.y + armY + r12 * wheelRadius,
                     state.z + armZ + r22 * wheelRadius,
@@ -328,7 +340,8 @@ final class SwerveDriveModel {
    * @param outputScale brownout throttle in {@code [0, 1]}
    * @return summed signed DC-bus supply current in amps
    */
-  double previewPreparedSupplyCurrentAmps(final double busVolts, final double outputScale) {
+  @Override
+  public double previewPreparedSupplyCurrentAmps(final double busVolts, final double outputScale) {
     if (motors.length == 0) {
       return 0.0;
     }
@@ -356,7 +369,8 @@ final class SwerveDriveModel {
    * @param onCarpet true to skip the wheel height check, for a world without MuJoCo
    * @param dtSeconds motor model step
    */
-  void step(
+  @Override
+  public void step(
       final ChassisState state,
       final double busVolts,
       final double outputScale,
@@ -444,6 +458,8 @@ final class SwerveDriveModel {
               * normalForces[i]
               * upright
               * wheelGripFraction(
+                  ramps,
+                  wheelRadius,
                   state.x + armX + r02 * wheelRadius,
                   state.y + armY + r12 * wheelRadius,
                   state.z + armZ + r22 * wheelRadius,
@@ -553,7 +569,7 @@ final class SwerveDriveModel {
   }
 
   /** Fades traction out when the robot tips over. */
-  private static double uprightFraction(final ChassisState state) {
+  static double uprightFraction(final ChassisState state) {
     return Math.clamp((state.upZ() - 0.65) / 0.25, 0.0, 1.0);
   }
 
@@ -562,12 +578,17 @@ final class SwerveDriveModel {
    * yaps.core.scene.FieldMaterialPreset#wheelGripFactor()} of its material on a ramp, and 0 once it
    * is lifted, for example because the robot rides on a game piece.
    */
-  private double wheelGripFraction(
-      final double hubX, final double hubY, final double hubZ, final boolean onCarpet) {
+  static double wheelGripFraction(
+      final List<ArenaFieldConfig.FieldRamp> ramps,
+      final double wheelRadius,
+      final double hubX,
+      final double hubY,
+      final double hubZ,
+      final boolean onCarpet) {
     if (onCarpet) {
       return 1.0;
     }
-    double clearance = hubZ - chassis.wheelRadiusMeters();
+    double clearance = hubZ - wheelRadius;
     double surfaceGrip = 1.0;
     for (int i = 0; i < ramps.size(); i++) {
       ArenaFieldConfig.FieldRamp ramp = ramps.get(i);
@@ -577,7 +598,7 @@ final class SwerveDriveModel {
           && Math.abs(hubY - ramp.centerYMeters()) < 0.5 * ramp.widthYMeters()) {
         double height = ramp.crestHeightMeters() * (1.0 - distance / halfLength);
         double cosSlope = halfLength / Math.hypot(halfLength, ramp.crestHeightMeters());
-        clearance = (hubZ - height) * cosSlope - chassis.wheelRadiusMeters();
+        clearance = (hubZ - height) * cosSlope - wheelRadius;
         surfaceGrip = ramp.material().wheelGripFactor();
       }
     }
@@ -589,44 +610,54 @@ final class SwerveDriveModel {
             1.0);
   }
 
-  double forceX() {
+  @Override
+  public double forceX() {
     return forceX;
   }
 
-  double forceY() {
+  @Override
+  public double forceY() {
     return forceY;
   }
 
-  double torqueX() {
+  @Override
+  public double torqueX() {
     return torqueX;
   }
 
-  double torqueY() {
+  @Override
+  public double torqueY() {
     return torqueY;
   }
 
-  double torqueZ() {
+  @Override
+  public double torqueZ() {
     return torqueZ;
   }
 
   /** Returns the summed motor supply current, negative while braking returns energy. */
-  double supplyCurrentAmps() {
+  @Override
+  public double supplyCurrentAmps() {
     return supplyCurrentAmps;
   }
 
-  double peakWindingCelsius() {
+  @Override
+  public double peakWindingCelsius() {
     return peakWindingCelsius;
   }
 
-  double rotorPosition(final int wheel) {
+  @Override
+  public double rotorPosition(final int wheel) {
     return rotorPositions[wheel];
   }
 
-  double rotorVelocity(final int wheel) {
+  @Override
+  public double rotorVelocity(final int wheel) {
     return rotorVelocities[wheel];
   }
 
-  double statorCurrentAmps(final int wheel) {
+  @Override
+  public double statorCurrentAmps(final int wheel) {
     return statorCurrents[wheel];
   }
 }

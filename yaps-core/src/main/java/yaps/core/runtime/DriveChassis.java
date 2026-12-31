@@ -13,6 +13,8 @@ import yaps.core.nativebridge.BodyMassProperties;
  * center of mass only if the robot has no mechanism bodies.
  *
  * @param massKilograms mass of the whole robot
+ * @param centerOfMassX body-frame X of the whole robot's center of mass
+ * @param centerOfMassY body-frame Y of that center
  * @param centerOfMassHeightMeters height of the whole robot's center of mass above the carpet
  * @param originHeightMeters height of the body origin above the carpet with the wheels on it
  * @param wrenchPointX body-frame X of the point where MuJoCo applies the drive wrench
@@ -23,6 +25,8 @@ import yaps.core.nativebridge.BodyMassProperties;
 @SuppressWarnings("deprecation") // The engine still uses RobotSimulationConfig.
 record DriveChassis(
     double massKilograms,
+    double centerOfMassX,
+    double centerOfMassY,
     double centerOfMassHeightMeters,
     double originHeightMeters,
     double wrenchPointX,
@@ -34,6 +38,8 @@ record DriveChassis(
   static DriveChassis builtIn(final RobotSimulationConfig config) {
     return new DriveChassis(
         config.chassisMassKilograms(),
+        0.0,
+        0.0,
         config.centerOfMassHeightMeters(),
         ArenaMjcf.RESTING_HEIGHT_METERS,
         0.0,
@@ -49,6 +55,8 @@ record DriveChassis(
       final double originHeightMeters) {
     return new DriveChassis(
         mass.totalMassKilograms(),
+        mass.totalCenterXMeters(),
+        mass.totalCenterYMeters(),
         originHeightMeters + mass.totalCenterZMeters(),
         originHeightMeters,
         mass.ownCenterXMeters(),

@@ -576,7 +576,7 @@ public class RobotSimConfig {
             .withImu(imu)
             .withGamePieceVariation(gamePieceVariation)
             .withDeterministicSeed(seed);
-    driveAdapters.forEach(builder::withHardwareAdapter);
+    getDriveAdapters().forEach(builder::withHardwareAdapter);
     return builder.build();
   }
 
