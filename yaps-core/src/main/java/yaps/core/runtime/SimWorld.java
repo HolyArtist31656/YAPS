@@ -120,6 +120,8 @@ public final class SimWorld implements AutoCloseable {
     this.engine = openEngine(config, setup, nativeLibrary);
     this.initialBrownoutVolts = engine.brownoutVoltageVolts();
     try {
+      engine.setMechanisms(config.getRobotConfig().getMechanisms());
+      config.getRobotConfig().getStepListener().ifPresent(engine::setStepListener);
       this.robots =
           IntStream.range(0, engine.robotCount())
               .mapToObj(i -> new SimRobot(engine, frame, i))
@@ -149,6 +151,10 @@ public final class SimWorld implements AutoCloseable {
     RobotModel model = config.getRobotConfig().getRobotModel().orElse(null);
     if (model != null) {
       requireWorldForRobotModel(config);
+    } else if (!config.getRobotConfig().getMechanisms().isEmpty()) {
+      throw new RobotSimConfigurationException(
+          "RobotSimConfig.withMechanisms(...)",
+          "needs a robot with joints. Add it with withRobotModel(RobotModel)");
     }
     if (config.isHeadless()) {
       if (config.isNativeRequired()) {

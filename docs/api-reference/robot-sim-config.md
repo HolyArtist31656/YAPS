@@ -34,8 +34,10 @@ There is no `build()`. A world copies the values when you create it, so later ch
 * **`withSupplyCurrentLimit(Current)`**: Limit of the current from the battery, per motor. Default `60 A`.
 * **`withMotorThermal(MotorThermalPreset)`**: How fast the motor heats up. By default, YAPS uses the known motor with the closest stall torque.
 * **`withBattery(LeadAcidBatteryPreset)`**: Default `COMPETITION`. See [the list](wheel-and-battery-presets.md#leadacidbatterypreset).
-* **`withBrownoutVoltage(Voltage)`**: Battery voltage at which the drive motors stop. Default `6.8 V`.
+* **`withBrownoutVoltage(Voltage)`**: Battery voltage at which the drive and mechanism motors stop. Default `6.8 V`.
 * **`withDriveAdapters(frontLeft, frontRight, backLeft, backRight)`**: Connects four [`MotorSimAdapter`](motor-sim-adapter.md) objects. YAPS then reads their voltages 1000 times and writes their encoders 250 times per second.
+* **`withMechanisms(MechanismActuator...)`**: The motors of the joints in your `RobotModel`, usually [`MechanismMotor`](mechanism-sim.md) objects. YAPS steps them 1000 times per second, and they drain the same battery.
+* **`withStepListener(DoubleConsumer)`**: Runs your code after every 1 ms step, with the simulated time in seconds.
 
 ## Sensors and randomness
 
@@ -46,7 +48,7 @@ There is no `build()`. A world copies the values when you create it, so later ch
 
 ## Getters
 
-Each `withX(...)` has a `getX()`, for example `getMass()`. `getRobotModel()` returns an `Optional`, and `getDriveAdapters()` a list.
+Each `withX(...)` has a `getX()`, for example `getMass()`. `getRobotModel()` returns an `Optional`, and `getDriveAdapters()` and `getMechanisms()` a list.
 
 ## Example
 

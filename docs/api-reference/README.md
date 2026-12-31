@@ -22,6 +22,7 @@ Look up a class here. To learn YAPS from the start, begin with [Add YAPS to a ro
 
 * [`SwerveDriveSim`](swerve-drive-sim.md): Drives the robot with your motor voltages.
 * [`MotorSimAdapter`](motor-sim-adapter.md): Connects one TalonFX or SPARK.
+* [`MechanismSim` and `MechanismMotor`](mechanism-sim.md): Moves an elevator, arm or flywheel with your motor voltages.
 * [`SparkSimHooks`](spark-sim-hooks.md): Connects SPARKs with REVLib `2027.0.0-beta-1` or newer.
 * [`SimWorldTelemetry`](sim-world-telemetry.md): Topics for AdvantageScope.
 

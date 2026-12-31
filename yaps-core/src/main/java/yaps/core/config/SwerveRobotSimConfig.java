@@ -7,6 +7,7 @@ import static org.wpilib.units.Units.Amps;
 import static org.wpilib.units.Units.Inches;
 import static org.wpilib.units.Units.Meters;
 
+import java.util.function.DoubleConsumer;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.units.measure.Current;
 import org.wpilib.units.measure.Distance;
@@ -21,6 +22,7 @@ import yaps.core.gamepiece.GamePieceVariationSpec;
 import yaps.core.scene.RobotModel;
 import yaps.core.sensors.BodyFrameImuPreset;
 import yaps.spi.HardwareSimulationAdapter;
+import yaps.spi.MechanismActuator;
 
 /**
  * A {@link RobotSimConfig} that starts with the swerve drive of the YAMS docs.
@@ -162,6 +164,18 @@ public final class SwerveRobotSimConfig extends RobotSimConfig {
       final HardwareSimulationAdapter backLeft,
       final HardwareSimulationAdapter backRight) {
     super.withDriveAdapters(frontLeft, frontRight, backLeft, backRight);
+    return this;
+  }
+
+  @Override
+  public SwerveRobotSimConfig withMechanisms(final MechanismActuator... motors) {
+    super.withMechanisms(motors);
+    return this;
+  }
+
+  @Override
+  public SwerveRobotSimConfig withStepListener(final DoubleConsumer listener) {
+    super.withStepListener(listener);
     return this;
   }
 

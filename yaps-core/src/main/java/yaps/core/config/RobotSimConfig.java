@@ -10,6 +10,8 @@ import static org.wpilib.units.Units.Volts;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.DoubleConsumer;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.units.measure.Current;
@@ -26,6 +28,7 @@ import yaps.core.gamepiece.GamePieceVariationSpec;
 import yaps.core.scene.RobotModel;
 import yaps.core.sensors.BodyFrameImuPreset;
 import yaps.spi.HardwareSimulationAdapter;
+import yaps.spi.MechanismActuator;
 
 /**
  * Describes your robot to the simulation: its weight, size, wheels, motors and battery.
@@ -72,6 +75,8 @@ public class RobotSimConfig {
       Amps.of(RobotSimulationConfig.DEFAULT_DRIVE_SUPPLY_CURRENT_LIMIT_AMPS);
   private Voltage brownoutVoltage = Volts.of(RobotSimulationConfig.DEFAULT_BROWNOUT_VOLTAGE_VOLTS);
   private LeadAcidBatteryPreset battery = LeadAcidBatteryPreset.COMPETITION;
+  private List<MechanismActuator> mechanisms = List.of();
+  private @Nullable DoubleConsumer stepListener;
   private BodyFrameImuPreset imu = BodyFrameImuPreset.PIGEON_TWO;
   private CanBusProfile canBus = CanBusProfile.CAN_CLASSIC;
   private List<HardwareSimulationAdapter> driveAdapters = List.of();
@@ -304,6 +309,32 @@ public class RobotSimConfig {
   }
 
   /**
+   * Connects the motors that move the joints of {@link #withRobotModel}.
+   *
+   * <p>The world steps them 1000 times per second, and they draw current from the same battery as
+   * the drive motors. They replace {@code SimRobot.setMotorCommand(...)} for their actuators.
+   *
+   * @param motors every mechanism motor of the robot, usually {@code MechanismMotor} objects
+   * @return this config
+   */
+  public RobotSimConfig withMechanisms(final MechanismActuator... motors) {
+    String method = "RobotSimConfig.withMechanisms(...)";
+    this.mechanisms = Stream.of(motors).map(motor -> requireValue(method, motor)).toList();
+    return this;
+  }
+
+  /**
+   * Runs your code after every 1 ms step, on the thread that steps the world.
+   *
+   * @param listener gets the simulated time in seconds
+   * @return this config
+   */
+  public RobotSimConfig withStepListener(final DoubleConsumer listener) {
+    this.stepListener = requireValue("RobotSimConfig.withStepListener(DoubleConsumer)", listener);
+    return this;
+  }
+
+  /**
    * Replaces the built-in box chassis with a robot from its own MJCF file.
    *
    * <p>Mass and center of mass then come from the MJCF, and {@link #withMass} and {@link
@@ -479,6 +510,24 @@ public class RobotSimConfig {
   }
 
   /**
+   * Returns the connected mechanism motors.
+   *
+   * @return immutable list, empty if there are none
+   */
+  public List<MechanismActuator> getMechanisms() {
+    return mechanisms;
+  }
+
+  /**
+   * Returns the code that runs after every 1 ms step.
+   *
+   * @return listener, or empty if there is none
+   */
+  public Optional<DoubleConsumer> getStepListener() {
+    return Optional.ofNullable(stepListener);
+  }
+
+  /**
    * Returns the custom robot.
    *
    * @return robot model, or empty for the built-in chassis
@@ -508,8 +557,8 @@ public class RobotSimConfig {
   /**
    * Copies the current values into the immutable format of the physics engine.
    *
-   * <p>{@code SimWorld} calls this for you. It holds everything except {@link #getRobotModel()} and
-   * {@link #getCanBus()}.
+   * <p>{@code SimWorld} calls this for you. It holds everything except {@link #getRobotModel()},
+   * {@link #getMechanisms()}, {@link #getStepListener()} and {@link #getCanBus()}.
    *
    * @return immutable copy
    */

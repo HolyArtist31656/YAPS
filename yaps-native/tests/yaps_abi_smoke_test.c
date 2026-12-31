@@ -34,6 +34,8 @@ static int check_struct_layouts(void) {
   YAPS_REQUIRE(offsetof(YapsJointState, position) == 8U);
   YAPS_REQUIRE(sizeof(YapsModelInfo) == 16U);
   YAPS_REQUIRE(offsetof(YapsModelInfo, actuator_count) == 12U);
+  YAPS_REQUIRE(sizeof(YapsActuatorInfo) == 16U);
+  YAPS_REQUIRE(offsetof(YapsActuatorInfo, gear) == 8U);
   YAPS_REQUIRE(sizeof(YapsRobotPlacement) == 88U);
   YAPS_REQUIRE(offsetof(YapsRobotPlacement, wheel_radius_m) == 80U);
   YAPS_REQUIRE(sizeof(YapsStepStats) == 32U);
@@ -161,7 +163,8 @@ static int check_robot_attachment(const YapsWorldConfig* config) {
       "<body name='lift' pos='0 0 0.2'><joint name='lift' type='slide' axis='0 0 1' ref='0.3'/>"
       "<geom type='box' size='0.1 0.1 0.1' mass='5' contype='0' conaffinity='0'/></body>"
       "</body></worldbody>"
-      "<actuator><position name='lift' joint='lift' kp='5000' kv='300'/></actuator></mujoco>";
+      "<actuator><position name='lift' joint='lift' kp='5000' kv='300'/>"
+      "<motor name='geared' joint='lift' gear='2'/></actuator></mujoco>";
   YapsRobotPlacement robot = {
       .mjcf_xml = ROBOT, .asset_directory = NULL, .root_body = "robot", .name_prefix = "r/",
       .origin_x_m = 1.0, .origin_y_m = 2.0, .origin_z_m = 0.0,
@@ -171,6 +174,7 @@ static int check_robot_attachment(const YapsWorldConfig* config) {
   YapsModelInfo info;
   YapsBodyState bodies[2];
   YapsJointState joints[1];
+  YapsActuatorInfo actuator;
   uint32_t count = 99U;
   YapsMassProperties mass;
   YAPS_REQUIRE(yaps_world_create(config, &world) == YAPS_STATUS_OK);
@@ -196,11 +200,19 @@ static int check_robot_attachment(const YapsWorldConfig* config) {
   YAPS_REQUIRE(info.body_count == 2U);
   YAPS_REQUIRE(info.joint_count == 2U);
   YAPS_REQUIRE(info.scalar_joint_count == 1U);
-  YAPS_REQUIRE(info.actuator_count == 1U);
+  YAPS_REQUIRE(info.actuator_count == 2U);
   YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_BODY, 0U), "r/robot") == 0);
   YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_JOINT, 1U), "r/lift") == 0);
   YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_ACTUATOR, 0U), "r/lift") == 0);
-  YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_ACTUATOR, 1U), "") == 0);
+  YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_ACTUATOR, 2U), "") == 0);
+
+  YAPS_REQUIRE(yaps_world_actuator_info(world, 0U, &actuator) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(actuator.joint_id == 1U);
+  YAPS_REQUIRE(actuator.is_motor == 0U);
+  YAPS_REQUIRE(yaps_world_actuator_info(world, 1U, &actuator) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(actuator.is_motor == 1U);
+  YAPS_REQUIRE(fabs(actuator.gear - 2.0) < 1e-12);
+  YAPS_REQUIRE(yaps_world_actuator_info(world, 2U, &actuator) == YAPS_STATUS_INVALID_ARGUMENT);
 
   /* The four wheels weigh nothing. */
   YAPS_REQUIRE(yaps_world_mass_properties(world, 0U, &mass) == YAPS_STATUS_OK);

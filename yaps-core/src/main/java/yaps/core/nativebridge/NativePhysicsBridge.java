@@ -109,6 +109,12 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           ValueLayout.JAVA_INT.withName("scalar_joint_count"),
           ValueLayout.JAVA_INT.withName("actuator_count"));
 
+  private static final StructLayout ACTUATOR_INFO_LAYOUT =
+      MemoryLayout.structLayout(
+          ValueLayout.JAVA_INT.withName("joint_id"),
+          ValueLayout.JAVA_INT.withName("is_motor"),
+          ValueLayout.JAVA_DOUBLE.withName("gear"));
+
   private static final StructLayout ROBOT_PLACEMENT_LAYOUT =
       MemoryLayout.structLayout(
           ValueLayout.ADDRESS.withName("mjcf_xml"),
@@ -137,6 +143,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MethodHandle loadMjcfWithRobotHandle;
   private final MethodHandle modelInfoHandle;
   private final MethodHandle objectNameHandle;
+  private final MethodHandle actuatorInfoHandle;
   private final MethodHandle massPropertiesHandle;
   private final MethodHandle findOverlapHandle;
   private final MethodHandle readJointStatesHandle;
@@ -179,6 +186,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MethodHandle loadMjcfWithRobotHandle,
       final MethodHandle modelInfoHandle,
       final MethodHandle objectNameHandle,
+      final MethodHandle actuatorInfoHandle,
       final MethodHandle massPropertiesHandle,
       final MethodHandle findOverlapHandle,
       final MethodHandle readJointStatesHandle,
@@ -197,6 +205,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     this.loadMjcfWithRobotHandle = loadMjcfWithRobotHandle;
     this.modelInfoHandle = modelInfoHandle;
     this.objectNameHandle = objectNameHandle;
+    this.actuatorInfoHandle = actuatorInfoHandle;
     this.massPropertiesHandle = massPropertiesHandle;
     this.findOverlapHandle = findOverlapHandle;
     this.readJointStatesHandle = readJointStatesHandle;
@@ -397,6 +406,14 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.ADDRESS,
                   ValueLayout.JAVA_INT,
                   ValueLayout.JAVA_INT));
+      final MethodHandle actuatorInfoHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_actuator_info"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS));
       final MethodHandle massPropertiesHandle =
           linker.downcallHandle(
               lookup.findOrThrow("yaps_world_mass_properties"),
@@ -435,6 +452,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           loadMjcfWithRobotHandle,
           modelInfoHandle,
           objectNameHandle,
+          actuatorInfoHandle,
           massPropertiesHandle,
           findOverlapHandle,
           readJointStatesHandle,
@@ -602,6 +620,31 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    */
   public List<String> actuatorNames() {
     return actuatorNames;
+  }
+
+  /**
+   * Reads what an actuator does with its command. Meant for checks after a load, not for a loop.
+   *
+   * @param index index in {@link #actuatorNames()}
+   * @return joint, type and gear of the actuator
+   */
+  public ActuatorProperties actuatorProperties(final int index) {
+    Objects.checkIndex(index, actuatorNames.size());
+    try (Arena callArena = Arena.ofConfined()) {
+      final MemorySegment info = callArena.allocate(ACTUATOR_INFO_LAYOUT);
+      requireOk(
+          (int) actuatorInfoHandle.invokeExact(worldHandle, index, info),
+          "yaps_world_actuator_info");
+      // An id that is out of range, as for an actuator without a joint, has an empty name.
+      return new ActuatorProperties(
+          readName(OBJECT_JOINT, info.get(ValueLayout.JAVA_INT, 0L)),
+          info.get(ValueLayout.JAVA_INT, 4L) != 0,
+          info.get(ValueLayout.JAVA_DOUBLE, 8L));
+    } catch (final RuntimeException | Error e) {
+      throw e;
+    } catch (final Throwable t) {
+      throw new IllegalStateException("yaps_world_actuator_info failed", t);
+    }
   }
 
   /**

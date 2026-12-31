@@ -137,6 +137,14 @@ typedef struct YapsModelInfo {
   uint32_t actuator_count;
 } YapsModelInfo;
 
+/** What an actuator does with its command (16 bytes). */
+typedef struct YapsActuatorInfo {
+  uint32_t joint_id;           /**< Joint it drives, or UINT32_MAX if it does not drive a joint. */
+  uint32_t is_motor;           /**< 1 if the force is the command times the gear, as for the MJCF
+                                    <motor>, else 0. */
+  double gear;                 /**< First gear value, which scales the force on a joint. */
+} YapsActuatorInfo;
+
 /** Kinds of named model objects. */
 typedef enum YapsObjectKind {
   YAPS_OBJECT_BODY = 0,        /**< Addressed by 0-based dynamic body index. */
@@ -238,6 +246,14 @@ YAPS_API YapsStatusCode yaps_world_model_info(const YapsWorld* world, YapsModelI
  */
 YAPS_API const char* yaps_world_object_name(
     const YapsWorld* world, YapsObjectKind kind, uint32_t index);
+
+/**
+ * Reads what an actuator does with its command, as compiled from the MJCF with its defaults.
+ *
+ * @return YAPS_STATUS_INVALID_ARGUMENT if the actuator does not exist.
+ */
+YAPS_API YapsStatusCode yaps_world_actuator_info(
+    const YapsWorld* world, uint32_t actuator_id, YapsActuatorInfo* out_info);
 
 /**
  * Reads the mass properties of a dynamic body and everything attached to it, at the current joint

@@ -17,6 +17,7 @@
 
 * [SwerveDriveSim](swerve-drive-sim.md)
 * [MotorSimAdapter](motor-sim-adapter.md)
+* [MechanismSim and MechanismMotor](mechanism-sim.md)
 * [SparkSimHooks and SparkSimConfig](spark-sim-hooks.md)
 * [SimWorldTelemetry and SimWorldTelemetryConfig](sim-world-telemetry.md)
 
