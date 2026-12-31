@@ -114,6 +114,13 @@ record WorldSetup(
             robot.chassisMassKilograms(),
             robot.centerOfMassHeightMeters(),
             builtInRobots,
+            tank == null
+                ? null
+                : new ArenaMjcf.TankWheels(
+                    tank.axleSpacingMeters(),
+                    0.5 * robot.trackWidthMeters(),
+                    robot.wheelRadiusMeters(),
+                    tank.centerDropMeters()),
             gamePieceCount,
             gamePieceRadiusMeters,
             gamePieceMassKilograms,

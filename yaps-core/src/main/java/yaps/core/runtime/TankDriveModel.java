@@ -12,6 +12,7 @@ import yaps.core.drivetrain.TankDriveLayout;
 import yaps.core.drivetrain.TireForceResult;
 import yaps.core.electrical.BrushlessMotorThermalModel;
 import yaps.core.electrical.MotorElectricalState;
+import yaps.core.field.ArenaFieldConfig;
 import yaps.core.sensors.BodyFrameImuModel;
 
 /**
@@ -25,8 +26,12 @@ import yaps.core.sensors.BodyFrameImuModel;
  * <p>Each wheel is limited by the friction ellipse at its own load. Drive force that a wheel cannot
  * put down goes to the other wheels of its side, because they turn together.
  *
+ * <p>On a ramp the ground decides which wheels carry the robot. At the crest that is mostly the
+ * middle pair, and at the foot the front and rear ones. See {@link RampContact}.
+ *
  * <p>Simplifications: wheels are held at the edge of grip rather than spinning freely, the chassis
- * does not rock between its wheels, and the carpet is flat.
+ * does not rock between its wheels on flat carpet, and the wheels push level on a slope, as those
+ * of the swerve drive do.
  */
 @SuppressWarnings("deprecation") // The engine still uses RobotSimulationConfig.
 final class TankDriveModel implements DriveModel {
@@ -50,6 +55,8 @@ final class TankDriveModel implements DriveModel {
   private final SwerveWheelPreset wheel;
   private final AnisotropicFrictionCircleTireModel tire;
   private final DriveChassis chassis;
+  private final List<ArenaFieldConfig.FieldRamp> ramps;
+  private final RampContact rampContact;
   private final double halfTrack;
   private final double metersPerRotorRadian;
   private final double ambientCelsius;
@@ -67,6 +74,7 @@ final class TankDriveModel implements DriveModel {
 
   // Front, middle and rear wheel of the left side, then of the right side.
   private final double[] loads = new double[SIDES * AXLES];
+  private final double[] gaps = new double[SIDES * AXLES];
 
   // The wheels of the side that is being computed.
   private final double[] armX = new double[AXLES];
@@ -92,12 +100,17 @@ final class TankDriveModel implements DriveModel {
       final RobotSimulationConfig config,
       final TankDriveLayout layout,
       final DriveChassis chassis,
+      final List<ArenaFieldConfig.FieldRamp> ramps,
       final double ambientTemperatureCelsius) {
     this.layout = layout;
     this.chassis = chassis;
+    this.ramps = List.copyOf(ramps);
     wheel = config.wheelPreset();
     tire = new AnisotropicFrictionCircleTireModel(wheel);
     halfTrack = 0.5 * config.trackWidthMeters();
+    rampContact =
+        new RampContact(
+            layout.axleSpacingMeters(), halfTrack, layout.treadStiffnessNewtonsPerMeter());
     metersPerRotorRadian = config.wheelRadiusMeters() / config.driveGearRatio();
     ambientCelsius = ambientTemperatureCelsius;
     peakWindingCelsius = ambientTemperatureCelsius;
@@ -211,7 +224,11 @@ final class TankDriveModel implements DriveModel {
     double bodyZ = -chassis.originHeightMeters();
     double wheelRadius = chassis.wheelRadiusMeters();
     double upright = SwerveDriveModel.uprightFraction(state);
-    computeLoads(accelerationForward, accelerationLeft);
+    if (!onCarpet && measureGaps(state)) {
+      computeRampLoads(accelerationForward, accelerationLeft);
+    } else {
+      computeLoads(accelerationForward, accelerationLeft);
+    }
 
     double sumForward = 0.0;
     double sumLeft = 0.0;
@@ -234,7 +251,7 @@ final class TankDriveModel implements DriveModel {
                 * upright
                 * loads[side * AXLES + axle]
                 * SwerveDriveModel.wheelGripFraction(
-                    List.of(),
+                    ramps,
                     wheelRadius,
                     state.x + armX[axle] + r02 * wheelRadius,
                     state.y + armY[axle] + r12 * wheelRadius,
@@ -298,6 +315,58 @@ final class TankDriveModel implements DriveModel {
     double leftLoad = Math.clamp(0.5 * weight * (1.0 + pressY / halfTrack), 0.0, weight);
     shareLoad(LEFT, leftLoad, pressX);
     shareLoad(RIGHT, weight - leftLoad, pressX);
+  }
+
+  /**
+   * Measures how far each wheel is from the ground.
+   *
+   * @return whether a wheel is on a ramp. Flat carpet does not need the gaps
+   */
+  boolean measureGaps(final ChassisState state) {
+    if (ramps.isEmpty()) {
+      return false;
+    }
+    double r00 = 1.0 - 2.0 * (state.qy * state.qy + state.qz * state.qz);
+    double r10 = 2.0 * (state.qx * state.qy + state.qw * state.qz);
+    double r20 = 2.0 * (state.qx * state.qz - state.qw * state.qy);
+    double r01 = 2.0 * (state.qx * state.qy - state.qw * state.qz);
+    double r11 = 1.0 - 2.0 * (state.qx * state.qx + state.qz * state.qz);
+    double r21 = 2.0 * (state.qy * state.qz + state.qw * state.qx);
+    double r02 = 2.0 * (state.qx * state.qz + state.qw * state.qy);
+    double r12 = 2.0 * (state.qy * state.qz - state.qw * state.qx);
+    double r22 = state.upZ();
+    double radius = chassis.wheelRadiusMeters();
+    double bodyZ = radius - chassis.originHeightMeters();
+    boolean onRamp = false;
+    for (int wheelIndex = 0; wheelIndex < gaps.length; wheelIndex++) {
+      int axle = wheelIndex % AXLES;
+      double bodyX = (1 - axle) * layout.axleSpacingMeters();
+      double bodyY = wheelIndex < AXLES ? halfTrack : -halfTrack;
+      double hubZ = state.z + r20 * bodyX + r21 * bodyY + r22 * bodyZ;
+      double carpet = hubZ - radius;
+      double ramp =
+          RampContact.rampClearance(
+              ramps,
+              radius,
+              state.x + r00 * bodyX + r01 * bodyY + r02 * bodyZ,
+              state.y + r10 * bodyX + r11 * bodyY + r12 * bodyZ,
+              hubZ);
+      onRamp |= ramp < carpet;
+      gaps[wheelIndex] = Math.min(carpet, ramp) - (axle == 1 ? layout.centerDropMeters() : 0.0);
+    }
+    return onRamp;
+  }
+
+  /** Does what {@link #computeLoads} does, for the ground of the last {@link #measureGaps}. */
+  void computeRampLoads(final double forward, final double left) {
+    double gravity = BodyFrameImuModel.STANDARD_GRAVITY_MPS2;
+    double height = chassis.centerOfMassHeightMeters();
+    rampContact.share(
+        chassis.massKilograms() * gravity,
+        chassis.centerOfMassX() - height * forward / gravity,
+        chassis.centerOfMassY() - height * left / gravity,
+        gaps,
+        loads);
   }
 
   private void shareLoad(final int side, final double sideLoad, final double pressX) {

@@ -171,7 +171,7 @@ typedef struct YapsMassProperties {
   double own_center_m[3];
 } YapsMassProperties;
 
-/** A robot to place in an arena (88 bytes). Strings are null-terminated UTF-8. */
+/** A robot to place in an arena (96 bytes). Strings are null-terminated UTF-8. */
 typedef struct YapsRobotPlacement {
   const char* mjcf_xml;        /**< Complete MJCF document that contains the robot. */
   const char* asset_directory; /**< Folder that relative mesh and texture paths start from, or NULL. */
@@ -184,6 +184,7 @@ typedef struct YapsRobotPlacement {
   double wheel_offset_y_m;
   double wheel_center_z_m;     /**< Height of the wheel centers in the root body frame. */
   double wheel_radius_m;
+  double middle_wheel_drop_m;  /**< How much lower a middle pair of wheels is. Negative for none. */
 } YapsRobotPlacement;
 
 /**
@@ -218,8 +219,9 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
  *
  * Only the root body, its descendants and what refers to them (actuators, equalities, contact
  * exclusions, assets) are taken from the robot document. Its floor, lights and solver options are
- * left out, and the arena's options apply. Four massless, frictionless spheres are added to the root
- * body as wheels, because the drive forces assume that the chassis slides freely on the carpet.
+ * left out, and the arena's options apply. Four or six massless, frictionless spheres are added to
+ * the root body as wheels, because the drive forces assume that the chassis slides freely on the
+ * carpet.
  *
  * Success and failure behave as for yaps_world_load_mjcf().
  *

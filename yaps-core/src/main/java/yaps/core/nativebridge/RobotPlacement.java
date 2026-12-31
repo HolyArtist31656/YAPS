@@ -13,6 +13,8 @@ package yaps.core.nativebridge;
  * @param wheelOffsetXMeters distance of the wheel centers from the origin along X
  * @param wheelOffsetYMeters distance of the wheel centers from the origin along Y
  * @param wheelRadiusMeters wheel radius in meters
+ * @param middleWheelDropMeters how much lower a middle pair of wheels is, or {@link
+ *     #NO_MIDDLE_WHEELS}
  */
 public record RobotPlacement(
     String namePrefix,
@@ -21,4 +23,9 @@ public record RobotPlacement(
     double zMeters,
     double wheelOffsetXMeters,
     double wheelOffsetYMeters,
-    double wheelRadiusMeters) {}
+    double wheelRadiusMeters,
+    double middleWheelDropMeters) {
+
+  /** For a robot that only has wheels at its corners. */
+  public static final double NO_MIDDLE_WHEELS = -1.0;
+}

@@ -34,8 +34,12 @@ record DriveChassis(
     double wrenchPointZ,
     double wheelRadiusMeters) {
 
-  /** Describes the chassis written by {@link ArenaMjcf}. */
-  static DriveChassis builtIn(final RobotSimulationConfig config) {
+  /**
+   * Describes the chassis written by {@link ArenaMjcf}.
+   *
+   * @param tank whether it has the wheels of a tank drive, which follow the configured radius
+   */
+  static DriveChassis builtIn(final RobotSimulationConfig config, final boolean tank) {
     return new DriveChassis(
         config.chassisMassKilograms(),
         0.0,
@@ -45,7 +49,7 @@ record DriveChassis(
         0.0,
         0.0,
         config.centerOfMassHeightMeters() - ArenaMjcf.RESTING_HEIGHT_METERS,
-        ArenaMjcf.WHEEL_RADIUS);
+        tank ? config.wheelRadiusMeters() : ArenaMjcf.WHEEL_RADIUS);
   }
 
   /** Describes a custom robot from the mass properties of its root body. */

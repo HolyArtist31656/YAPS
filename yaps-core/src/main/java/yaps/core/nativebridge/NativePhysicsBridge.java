@@ -127,7 +127,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           ValueLayout.JAVA_DOUBLE.withName("wheel_offset_x_m"),
           ValueLayout.JAVA_DOUBLE.withName("wheel_offset_y_m"),
           ValueLayout.JAVA_DOUBLE.withName("wheel_center_z_m"),
-          ValueLayout.JAVA_DOUBLE.withName("wheel_radius_m"));
+          ValueLayout.JAVA_DOUBLE.withName("wheel_radius_m"),
+          ValueLayout.JAVA_DOUBLE.withName("middle_wheel_drop_m"));
 
   private static final int OBJECT_BODY = 0;
   private static final int OBJECT_JOINT = 1;
@@ -568,6 +569,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       segment.set(
           ValueLayout.JAVA_DOUBLE, 72L, placement.wheelRadiusMeters() - robot.originHeightMeters());
       segment.set(ValueLayout.JAVA_DOUBLE, 80L, placement.wheelRadiusMeters());
+      segment.set(ValueLayout.JAVA_DOUBLE, 88L, placement.middleWheelDropMeters());
       final int status =
           (int)
               loadMjcfWithRobotHandle.invokeExact(

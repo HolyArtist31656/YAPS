@@ -36,8 +36,9 @@ static int check_struct_layouts(void) {
   YAPS_REQUIRE(offsetof(YapsModelInfo, actuator_count) == 12U);
   YAPS_REQUIRE(sizeof(YapsActuatorInfo) == 16U);
   YAPS_REQUIRE(offsetof(YapsActuatorInfo, gear) == 8U);
-  YAPS_REQUIRE(sizeof(YapsRobotPlacement) == 88U);
+  YAPS_REQUIRE(sizeof(YapsRobotPlacement) == 96U);
   YAPS_REQUIRE(offsetof(YapsRobotPlacement, wheel_radius_m) == 80U);
+  YAPS_REQUIRE(offsetof(YapsRobotPlacement, middle_wheel_drop_m) == 88U);
   YAPS_REQUIRE(sizeof(YapsStepStats) == 32U);
   YAPS_REQUIRE(offsetof(YapsStepStats, solver_iterations_used) == 20U);
   YAPS_REQUIRE(offsetof(YapsStepStats, contact_buffer_full_warnings) == 24U);
@@ -169,7 +170,7 @@ static int check_robot_attachment(const YapsWorldConfig* config) {
       .mjcf_xml = ROBOT, .asset_directory = NULL, .root_body = "robot", .name_prefix = "r/",
       .origin_x_m = 1.0, .origin_y_m = 2.0, .origin_z_m = 0.0,
       .wheel_offset_x_m = 0.25, .wheel_offset_y_m = 0.25, .wheel_center_z_m = 0.05,
-      .wheel_radius_m = 0.05};
+      .wheel_radius_m = 0.05, .middle_wheel_drop_m = -1.0};
   YapsWorld* world = NULL;
   YapsModelInfo info;
   YapsBodyState bodies[2];
@@ -236,6 +237,19 @@ static int check_robot_attachment(const YapsWorldConfig* config) {
   YAPS_REQUIRE(fabs(joints[0].position - 0.5) < 0.02);
   YAPS_REQUIRE(fabs(bodies[0].position_x_meters - 1.0) < 1e-3);
   YAPS_REQUIRE(fabs(bodies[0].position_z_meters) < 0.005);
+
+  /* A middle pair 4 cm lower lifts the middle of the robot by that much, without adding weight. */
+  robot.middle_wheel_drop_m = NAN;
+  YAPS_REQUIRE(
+      yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_NON_FINITE_INPUT);
+  robot.middle_wheel_drop_m = 0.04;
+  YAPS_REQUIRE(yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_mass_properties(world, 0U, &mass) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(fabs(mass.total_mass_kg - 45.0) < 1e-9);
+  YAPS_REQUIRE(
+      yaps_world_step(world, 1.0, &command, 1U, bodies, 2U, &count, joints, 1U, NULL) ==
+      YAPS_STATUS_OK);
+  YAPS_REQUIRE(fabs(bodies[0].position_z_meters - 0.04) < 0.008);
 
   yaps_world_destroy(world);
   return 0;

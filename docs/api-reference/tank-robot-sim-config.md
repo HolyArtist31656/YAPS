@@ -41,12 +41,19 @@ A tank drive has to drag its front and rear wheels sideways to turn. How hard th
 2. Do the same in the simulation.
 3. If the simulation turns too slowly, raise the tread stiffness. If it turns too fast, lower it.
 
+## Ramps
+
+The robot drives over ramps, such as the Bumps of `withSeasonField("rebuilt")`. The ground decides which wheels carry it. On the crest that is mostly the middle pair, and at the foot of a ramp the front and rear pairs. The middle pair also keeps the frame off the crest.
+
+On an `HDPE` ramp, wheels keep 0.42 of their carpet grip, which is [an estimate](arena-field-config.md#fieldramp). At a low voltage and a steep angle to the ramp, a robot can turn and slide along it instead of crossing. Nobody has compared this with a real robot yet.
+
+A CAD robot needs the right height of its origin, or its frame drags on the carpet. Set it with `RobotModel.withOriginHeightMeters(...)`.
+
 ## Limits
 
-* The field must be flat. A field with ramps, such as `withSeasonField("rebuilt")`, gives a `RobotSimConfigurationException`.
 * Only robot `0` has the tank drive. Other robots drive like swerve robots.
 * YAPS has no heating data for a CIM and uses that of a NEO. Treat the motor temperature as a guess.
-* The robot does not rock between its front and rear wheels.
+* On flat carpet, the weight on each wheel does not follow small rocking between the front and rear wheels.
 * Methods for swerve, such as `setFieldRelativeChassisSpeeds(...)` and `setModuleInputs(...)`, throw an `IllegalStateException` for this robot.
 
 ## Example

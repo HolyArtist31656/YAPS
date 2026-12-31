@@ -51,6 +51,7 @@ final class ArenaTestScenes {
             55.0,
             RobotSimulationConfig.DEFAULT_CENTER_OF_MASS_HEIGHT_METERS,
             1,
+            null,
             balls,
             RADIUS,
             MASS,
