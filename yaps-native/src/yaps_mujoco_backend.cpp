@@ -672,7 +672,9 @@ YAPS_API YapsStatusCode yaps_world_actuator_info(
                         model.actuator_biastype[id] == mjBIAS_NONE;
   out_info->is_motor = is_motor ? 1U : 0U;
   // Gears are stored per force output. An actuator on a slide or hinge joint has one.
-  out_info->gear = model.actuator_gear[static_cast<std::size_t>(model.actuator_outadr[id]) * 6U];
+  const int output = model.actuator_outadr[id];
+  out_info->gear =
+      output >= 0 ? model.actuator_gear[static_cast<std::size_t>(output) * 6U] : 0.0;
   return YAPS_STATUS_OK;
 #else
   (void)actuator_id;
