@@ -5,6 +5,7 @@ package yaps.core.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -78,6 +79,28 @@ final class RampContactTest {
         assertEquals(WEIGHT * pressX, forward, 1.0e-4 * WEIGHT);
         assertEquals(WEIGHT * pressY, left, 1.0e-4 * WEIGHT);
       }
+    }
+  }
+
+  @Test
+  void aRobotWithoutWeightLoadsNoWheel() {
+    double[] none = new double[6];
+    for (double gap : new double[] {-0.01, 0.0, 0.05}) {
+      double[] loads = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+      double[] gaps = {gap, gap, gap, gap, gap, gap};
+      new RampContact(SPACING, HALF_TRACK, 34_000.0).share(0.0, 0.0, 0.0, gaps, loads);
+      assertArrayEquals(none, loads);
+    }
+  }
+
+  @Test
+  void theSpringsNeedPositiveSizes() {
+    for (double wrong : new double[] {0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertThrows(
+          IllegalArgumentException.class, () -> new RampContact(wrong, HALF_TRACK, 34_000.0));
+      assertThrows(IllegalArgumentException.class, () -> new RampContact(SPACING, wrong, 34_000.0));
+      assertThrows(
+          IllegalArgumentException.class, () -> new RampContact(SPACING, HALF_TRACK, wrong));
     }
   }
 

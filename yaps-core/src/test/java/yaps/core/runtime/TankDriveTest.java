@@ -179,6 +179,17 @@ final class TankDriveTest {
   }
 
   @Test
+  void theMiddlePairCannotHangLowerThanTheWheelRadius() {
+    String message =
+        String.valueOf(
+            assertThrows(
+                    RobotSimConfigurationException.class,
+                    () -> headless(robot().withCenterDrop(Millimeters.of(200.0))))
+                .getMessage());
+    assertTrue(message.contains("below the wheel radius"), message);
+  }
+
+  @Test
   void leftAndRightTurnsMirrorEachOther() {
     try (SimWorld left = headless(robot());
         SimWorld right = headless(robot())) {

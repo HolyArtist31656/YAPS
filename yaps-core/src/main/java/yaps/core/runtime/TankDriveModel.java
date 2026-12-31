@@ -242,6 +242,7 @@ final class TankDriveModel implements DriveModel {
       double sideGrip = 0.0;
       for (int axle = 0; axle < AXLES; axle++) {
         double bodyX = (1 - axle) * layout.axleSpacingMeters();
+        double hubHeight = wheelRadius - dropOf(axle);
         armX[axle] = r00 * bodyX + r01 * bodyY + r02 * bodyZ;
         armY[axle] = r10 * bodyX + r11 * bodyY + r12 * bodyZ;
         armZ[axle] = r20 * bodyX + r21 * bodyY + r22 * bodyZ;
@@ -253,9 +254,9 @@ final class TankDriveModel implements DriveModel {
                 * SwerveDriveModel.wheelGripFraction(
                     ramps,
                     wheelRadius,
-                    state.x + armX[axle] + r02 * wheelRadius,
-                    state.y + armY[axle] + r12 * wheelRadius,
-                    state.z + armZ[axle] + r22 * wheelRadius,
+                    state.x + armX[axle] + r02 * hubHeight,
+                    state.y + armY[axle] + r12 * hubHeight,
+                    state.z + armZ[axle] + r22 * hubHeight,
                     onCarpet);
         sideGrip += grip[axle];
       }
@@ -336,12 +337,12 @@ final class TankDriveModel implements DriveModel {
     double r12 = 2.0 * (state.qy * state.qz - state.qw * state.qx);
     double r22 = state.upZ();
     double radius = chassis.wheelRadiusMeters();
-    double bodyZ = radius - chassis.originHeightMeters();
     boolean onRamp = false;
     for (int wheelIndex = 0; wheelIndex < gaps.length; wheelIndex++) {
       int axle = wheelIndex % AXLES;
       double bodyX = (1 - axle) * layout.axleSpacingMeters();
       double bodyY = wheelIndex < AXLES ? halfTrack : -halfTrack;
+      double bodyZ = radius - dropOf(axle) - chassis.originHeightMeters();
       double hubZ = state.z + r20 * bodyX + r21 * bodyY + r22 * bodyZ;
       double carpet = hubZ - radius;
       double ramp =
@@ -352,9 +353,14 @@ final class TankDriveModel implements DriveModel {
               state.y + r10 * bodyX + r11 * bodyY + r12 * bodyZ,
               hubZ);
       onRamp |= ramp < carpet;
-      gaps[wheelIndex] = Math.min(carpet, ramp) - (axle == 1 ? layout.centerDropMeters() : 0.0);
+      gaps[wheelIndex] = Math.min(carpet, ramp);
     }
     return onRamp;
+  }
+
+  /** Returns how much lower the wheels of an axle are. */
+  private double dropOf(final int axle) {
+    return axle == 1 ? layout.centerDropMeters() : 0.0;
   }
 
   /** Does what {@link #computeLoads} does, for the ground of the last {@link #measureGaps}. */

@@ -523,6 +523,11 @@ YapsStatusCode attach_robot(YapsWorld& world, mjSpec* arena, mjSpec* source,
 
 #endif  // YAPS_WITH_MUJOCO
 
+bool is_valid_middle_wheel_drop(const YapsRobotPlacement& robot) noexcept {
+  return robot.middle_wheel_drop_m == YAPS_NO_MIDDLE_WHEELS ||
+         (robot.middle_wheel_drop_m >= 0.0 && robot.middle_wheel_drop_m < robot.wheel_radius_m);
+}
+
 bool is_finite_placement(const YapsRobotPlacement& robot) noexcept {
   return std::isfinite(robot.origin_x_m) && std::isfinite(robot.origin_y_m) &&
          std::isfinite(robot.origin_z_m) && std::isfinite(robot.wheel_offset_x_m) &&
@@ -533,6 +538,8 @@ bool is_finite_placement(const YapsRobotPlacement& robot) noexcept {
 }  // namespace
 
 extern "C" {
+
+YAPS_API uint32_t yaps_abi_version(void) { return YAPS_ABI_VERSION; }
 
 YAPS_API int32_t yaps_backend_is_mujoco_enabled(void) {
 #if defined(YAPS_WITH_MUJOCO)
@@ -590,7 +597,7 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot(
   if (!is_finite_placement(*robot)) {
     return YAPS_STATUS_NON_FINITE_INPUT;
   }
-  if (robot->wheel_radius_m <= 0.0) {
+  if (robot->wheel_radius_m <= 0.0 || !is_valid_middle_wheel_drop(*robot)) {
     return YAPS_STATUS_INVALID_ARGUMENT;
   }
 #if defined(YAPS_WITH_MUJOCO)

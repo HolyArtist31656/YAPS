@@ -43,6 +43,12 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    */
   private static final double MAX_STEP_SECONDS = 10.0;
 
+  /**
+   * Mirrors {@code YAPS_ABI_VERSION} in {@code yaps_physics_abi.h}. Change both when a struct or a
+   * function changes.
+   */
+  static final int ABI_VERSION = 2;
+
   private static final int STATUS_OK = 0;
   private static final int STATUS_NON_FINITE_INPUT = 2;
   private static final int STATUS_CAPACITY_EXCEEDED = 5;
@@ -115,7 +121,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           ValueLayout.JAVA_INT.withName("is_motor"),
           ValueLayout.JAVA_DOUBLE.withName("gear"));
 
-  private static final StructLayout ROBOT_PLACEMENT_LAYOUT =
+  static final StructLayout ROBOT_PLACEMENT_LAYOUT =
       MemoryLayout.structLayout(
           ValueLayout.ADDRESS.withName("mjcf_xml"),
           ValueLayout.ADDRESS.withName("asset_directory"),
@@ -253,7 +259,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    *     .dll}
    * @param config validated immutable world configuration
    * @return open {@link NativePhysicsBridge} instance owning its confined native arena
-   * @throws IllegalStateException if native library lookup or world initialization fails
+   * @throws IllegalStateException if native library lookup or world initialization fails, or if the
+   *     library belongs to another version of YAPS
    */
   @SuppressWarnings("restricted")
   public static NativePhysicsBridge open(final Path libraryPath, final PhysicsKernelConfig config) {
@@ -266,6 +273,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     try {
       final SymbolLookup lookup = SymbolLookup.libraryLookup(libraryPath, arena);
       final Linker linker = Linker.nativeLinker();
+
+      requireAbiVersion(libraryPath, readAbiVersion(lookup, linker));
 
       final MethodHandle isMujocoHandle =
           linker.downcallHandle(
@@ -481,6 +490,31 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
         throw runtimeException;
       }
       throw new IllegalStateException("Failed to initialize YAPS native physics bridge", t);
+    }
+  }
+
+  /** Returns the version of the library, or 0 for one from before there was a version. */
+  @SuppressWarnings("restricted")
+  static int readAbiVersion(final SymbolLookup lookup, final Linker linker) throws Throwable {
+    final Optional<MemorySegment> function = lookup.find("yaps_abi_version");
+    if (function.isEmpty()) {
+      return 0;
+    }
+    final MethodHandle handle =
+        linker.downcallHandle(function.get(), FunctionDescriptor.of(ValueLayout.JAVA_INT));
+    return (int) handle.invokeExact();
+  }
+
+  static void requireAbiVersion(final Path libraryPath, final int found) {
+    if (found != ABI_VERSION) {
+      throw new IllegalStateException(
+          "The native library "
+              + libraryPath
+              + " belongs to another version of YAPS (interface "
+              + (found == 0 ? "from before 2" : found)
+              + ", but this version needs "
+              + ABI_VERSION
+              + "). Use the JAR and the native library of the same YAPS version.");
     }
   }
 

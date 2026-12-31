@@ -91,7 +91,7 @@ public final class TankRobotSimConfig extends RobotSimConfig {
   /**
    * Sets how much lower the middle wheels are. A larger drop makes turning easier.
    *
-   * @param drop height difference, or zero for six level wheels
+   * @param drop height difference, less than the wheel radius, or zero for six level wheels
    * @return this config
    */
   public TankRobotSimConfig withCenterDrop(final Distance drop) {

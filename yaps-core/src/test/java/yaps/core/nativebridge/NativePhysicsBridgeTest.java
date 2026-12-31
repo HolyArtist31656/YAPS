@@ -5,9 +5,12 @@ package yaps.core.nativebridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.foreign.Linker;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import yaps.core.config.SimulationWorldConfig;
@@ -46,6 +49,28 @@ public final class NativePhysicsBridgeTest {
       assertEquals(20L, bridge.totalSubstepsExecuted());
       assertEquals(0.02, bridge.simulatedTimeSeconds(), 1e-12);
     }
+  }
+
+  @Test
+  void aLibraryOfAnotherVersionIsRefused() throws Throwable {
+    assertEquals(
+        0, NativePhysicsBridge.readAbiVersion(name -> Optional.empty(), Linker.nativeLinker()));
+    final Path library = Path.of("libyaps_native.so");
+    for (final int other : new int[] {0, 1, NativePhysicsBridge.ABI_VERSION + 1}) {
+      final String message =
+          String.valueOf(
+              assertThrows(
+                      IllegalStateException.class,
+                      () -> NativePhysicsBridge.requireAbiVersion(library, other))
+                  .getMessage());
+      assertTrue(message.contains("another version of YAPS"), message);
+    }
+    NativePhysicsBridge.requireAbiVersion(library, NativePhysicsBridge.ABI_VERSION);
+  }
+
+  @Test
+  void theRobotPlacementIsAsLongAsInTheHeader() {
+    assertEquals(96L, NativePhysicsBridge.ROBOT_PLACEMENT_LAYOUT.byteSize());
   }
 
   @Test

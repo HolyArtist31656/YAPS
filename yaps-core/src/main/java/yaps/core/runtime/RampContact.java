@@ -3,6 +3,7 @@
 
 package yaps.core.runtime;
 
+import java.util.Arrays;
 import java.util.List;
 import yaps.core.field.ArenaFieldConfig;
 
@@ -50,9 +51,18 @@ final class RampContact {
       final double axleSpacingMeters,
       final double halfTrackMeters,
       final double stiffnessNewtonsPerMeter) {
+    requirePositive("axleSpacingMeters", axleSpacingMeters);
+    requirePositive("halfTrackMeters", halfTrackMeters);
+    requirePositive("stiffnessNewtonsPerMeter", stiffnessNewtonsPerMeter);
     spacing = axleSpacingMeters;
     halfTrack = halfTrackMeters;
     stiffness = Math.min(stiffnessNewtonsPerMeter, STIFFEST);
+  }
+
+  private static void requirePositive(final String name, final double value) {
+    if (!Double.isFinite(value) || value <= 0.0) {
+      throw new IllegalArgumentException(name + " must be finite and above 0, but is " + value);
+    }
   }
 
   /**
@@ -128,6 +138,7 @@ final class RampContact {
           trial[k] = rise[k] - scale * change[k];
         }
         scale *= 0.5;
+        // Even if no step helps, take the smallest one. Stopping there can leave wrong loads.
       } while (scale > 1.0e-6 && energy(trial, squash, x, y, gaps) > energy);
       System.arraycopy(trial, 0, rise, 0, 3);
       error = imbalance(rise, squash, x, y, gaps, trialGradient);
@@ -137,6 +148,10 @@ final class RampContact {
     for (int i = 0; i < gaps.length; i++) {
       loads[i] = squashOf(rise, i, gaps);
       sum += loads[i];
+    }
+    if (!(sum > 0.0)) {
+      Arrays.fill(loads, 0.0);
+      return;
     }
     for (int i = 0; i < gaps.length; i++) {
       loads[i] *= weight / sum;

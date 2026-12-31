@@ -171,6 +171,9 @@ typedef struct YapsMassProperties {
   double own_center_m[3];
 } YapsMassProperties;
 
+/** Value of YapsRobotPlacement::middle_wheel_drop_m for a robot without a middle pair of wheels. */
+#define YAPS_NO_MIDDLE_WHEELS (-1.0)
+
 /** A robot to place in an arena (96 bytes). Strings are null-terminated UTF-8. */
 typedef struct YapsRobotPlacement {
   const char* mjcf_xml;        /**< Complete MJCF document that contains the robot. */
@@ -184,8 +187,21 @@ typedef struct YapsRobotPlacement {
   double wheel_offset_y_m;
   double wheel_center_z_m;     /**< Height of the wheel centers in the root body frame. */
   double wheel_radius_m;
-  double middle_wheel_drop_m;  /**< How much lower a middle pair of wheels is. Negative for none. */
+  /**
+   * How much lower a middle pair of wheels is, less than wheel_radius_m, or YAPS_NO_MIDDLE_WHEELS.
+   * Zero, also from a struct set to {0}, means six wheels at the same height.
+   */
+  double middle_wheel_drop_m;
 } YapsRobotPlacement;
+
+/**
+ * Version of this interface. It goes up when a struct or a function changes, so that a caller built
+ * for another version can stop before it calls anything else.
+ */
+#define YAPS_ABI_VERSION 2U
+
+/** Returns the YAPS_ABI_VERSION this library was built with. Libraries before 2 do not have it. */
+YAPS_API uint32_t yaps_abi_version(void);
 
 /**
  * Returns 1 if this native library was compiled and linked with the MuJoCo physics kernel, or 0
