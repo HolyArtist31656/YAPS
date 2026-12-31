@@ -10,7 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.wpilib.units.Units.Meters;
 
 import java.io.StringReader;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +40,7 @@ import yaps.core.scene.RobotModel;
 import yaps.fieldpack.rebuilt.ClimbDetail;
 import yaps.fieldpack.rebuilt.RebuiltField;
 import yaps.fieldpack.rebuilt.RebuiltSeasonFieldProvider;
+import yaps.spi.SeasonFieldManifest;
 import yaps.spi.SeasonFieldManifest.FieldObstacle;
 
 /** Covers the size and place of the 2026 Towers, and what robots and balls can do at them. */
@@ -46,6 +53,11 @@ final class RebuiltTowerClimbDetailTest {
   private static final double RUNG_X = 41.755 * INCH;
   private static final double RUNG_RADIUS = 0.83 * INCH;
   private static final double LOW_RUNG_Z = 27.0 * INCH;
+
+  /** Middle of each Tower along its wall, as in the YACS field export. */
+  private static final double BLUE_Y = 0.5 * WIDTH - 11.375 * INCH;
+
+  private static final double RED_Y = 0.5 * WIDTH + 11.375 * INCH;
 
   /** The MJCF text has 5 decimals. */
   private static final double ROUNDING = 1.0e-5;
@@ -135,12 +147,51 @@ final class RebuiltTowerClimbDetailTest {
       FieldObstacle box = boxes.get(i);
       assertEquals(endsX[i][0], box.centerXMeters() - box.halfExtentXMeters(), 1.0e-12);
       assertEquals(endsX[i][1], box.centerXMeters() + box.halfExtentXMeters(), 1.0e-12);
-      // blue_tower_structure in season_2026_rebuilt.json goes from y = 3.41 m to 4.66 m.
-      assertEquals(3.41, box.centerYMeters() - box.halfExtentYMeters(), 0.001);
-      assertEquals(4.66, box.centerYMeters() + box.halfExtentYMeters(), 0.001);
+      assertEquals(i == 0 ? 3.746 : 4.324, box.centerYMeters(), 0.0005);
+      assertEquals(1.25, 2.0 * box.halfExtentYMeters(), 1.0e-12);
       assertEquals(0.0, box.centerZMeters() - box.halfExtentZMeters(), 1.0e-12);
       assertEquals(1.988, box.centerZMeters() + box.halfExtentZMeters(), 1.0e-12);
     }
+  }
+
+  @Test
+  void towersStandAtTheirAprilTagsAndMirrorEachOther() {
+    List<FieldObstacle> boxes = RebuiltField.defaultObstacles();
+    FieldObstacle blue = boxes.get(0);
+    FieldObstacle red = boxes.get(1);
+    // Tags 31 and 15 in 2026-rebuilt-welded.csv of WPILib, in inches from the middle of the field.
+    assertEquals(0.5 * WIDTH - 11.369582677165 * INCH, blue.centerYMeters(), 0.0002);
+    assertEquals(0.5 * WIDTH + 11.380417322835 * INCH, red.centerYMeters(), 0.0002);
+    // Half a turn around the middle of the field puts one Tower onto the other.
+    assertEquals(LENGTH, blue.centerXMeters() + red.centerXMeters(), 1.0e-12);
+    assertEquals(WIDTH, blue.centerYMeters() + red.centerYMeters(), 1.0e-12);
+  }
+
+  /** The digest is a constant, so it goes stale when somebody moves a box. */
+  @ParameterizedTest
+  @EnumSource(ClimbDetail.class)
+  void digestIsTheOneOfFieldBaker(final ClimbDetail detail) throws Exception {
+    SeasonFieldManifest manifest = new RebuiltSeasonFieldProvider(detail).manifest();
+    // The same bytes as encode_colbin(...) in tools/field-baker.
+    ByteBuffer file = ByteBuffer.allocate(1024).order(ByteOrder.LITTLE_ENDIAN);
+    file.put("YAPSCOL\0".getBytes(StandardCharsets.UTF_8)).putInt(manifest.obstacles().size());
+    manifest.obstacles().stream()
+        .sorted(Comparator.comparing(FieldObstacle::name))
+        .forEach(
+            box -> {
+              byte[] name = box.name().getBytes(StandardCharsets.UTF_8);
+              file.putShort((short) name.length).put(name);
+              file.putDouble(box.centerXMeters())
+                  .putDouble(box.centerYMeters())
+                  .putDouble(box.centerZMeters())
+                  .putDouble(box.halfExtentXMeters())
+                  .putDouble(box.halfExtentYMeters())
+                  .putDouble(box.halfExtentZMeters());
+            });
+    byte[] written = Arrays.copyOf(file.array(), file.position());
+    assertEquals(
+        HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(written)),
+        manifest.collisionAssetDigest());
   }
 
   @Test
@@ -150,6 +201,7 @@ final class RebuiltTowerClimbDetailTest {
     Map<String, Double> heights = Map.of("low", 27.0, "mid", 45.0, "high", 63.0);
     for (String tower : List.of("blue_tower", "red_tower")) {
       double x = tower.startsWith("blue") ? RUNG_X : LENGTH - RUNG_X;
+      double y = tower.startsWith("blue") ? BLUE_Y : RED_Y;
       heights.forEach(
           (name, inches) -> {
             Part rung = part(parts, tower + "_" + name + "_rung");
@@ -157,12 +209,13 @@ final class RebuiltTowerClimbDetailTest {
             assertEquals(1.66 * INCH, rung.max().get(2) - rung.min().get(2), ROUNDING);
             assertEquals(47.0 * INCH, rung.max().get(1) - rung.min().get(1), 2.0 * ROUNDING);
             assertEquals(x, 0.5 * (rung.min().get(0) + rung.max().get(0)), ROUNDING);
-            assertEquals(0.5 * WIDTH, 0.5 * (rung.min().get(1) + rung.max().get(1)), ROUNDING);
+            assertEquals(y, 0.5 * (rung.min().get(1) + rung.max().get(1)), ROUNDING);
             assertEquals(inches * INCH, 0.5 * (rung.min().get(2) + rung.max().get(2)), ROUNDING);
           });
       Part south = part(parts, tower + "_upright_south");
       Part north = part(parts, tower + "_upright_north");
       assertEquals(32.25 * INCH, north.min().get(1) - south.max().get(1), 3.0 * ROUNDING);
+      assertEquals(y, 0.5 * (south.min().get(1) + north.max().get(1)), ROUNDING);
     }
     assertEquals(6, parts.values().stream().filter(p -> p.type().equals("cylinder")).count());
     for (Part part : parts.values()) {
@@ -246,7 +299,7 @@ final class RebuiltTowerClimbDetailTest {
         double away = blue ? 1.0 : -1.0;
         // In front of an upright. The gap between the uprights is only 2 cm narrower than the
         // built-in robot, which can squeeze through it.
-        double y = 0.5 * WIDTH - 16.875 * INCH;
+        double y = (blue ? BLUE_Y : RED_Y) - 16.875 * INCH;
         world.setSimPose(new Pose2d(front + 1.0 * away, y, new Rotation2d()));
         world.setFieldRelativeChassisSpeeds(new ChassisVelocities(-2.0 * away, 0.0, 0.0));
         iterate(world, 100);
@@ -266,7 +319,7 @@ final class RebuiltTowerClimbDetailTest {
       double z = 54.0 * INCH;
       world
           .getGamePieces()
-          .launch(new Translation3d(1.6, 0.5 * WIDTH, z), new Translation3d(-6.0, 0.0, 0.3));
+          .launch(new Translation3d(1.6, BLUE_Y, z), new Translation3d(-6.0, 0.0, 0.3));
       double nearest = 1.6;
       for (int i = 0; i < 15; i++) {
         world.simIterate();
@@ -320,7 +373,7 @@ final class RebuiltTowerClimbDetailTest {
     return new RobotSimConfig().withTrackWidth(Meters.of(0.4)).withRobotModel(CLIMBER);
   }
 
-  private static final Pose2d UNDER_THE_RUNG = new Pose2d(RUNG_X, 0.5 * WIDTH, new Rotation2d());
+  private static final Pose2d UNDER_THE_RUNG = new Pose2d(RUNG_X, BLUE_Y, new Rotation2d());
 
   @Test
   void aRobotHangsFromTheLowRung() {

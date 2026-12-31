@@ -39,7 +39,7 @@ new SimWorldConfig(robotConfig)
 
 With `HIGH_FIDELITY`, robots and balls can get in between the parts. The built-in chassis is 2 cm wider than the gap between the uprights, but it can still squeeze through. The thin floor plate, the diagonal braces and the corner plates of the real Tower are missing.
 
-Both shapes stand in the middle of the alliance wall. The real Towers are `0.29 m` off the middle, so do not use them to test how a robot lines up with AprilTags.
+Both shapes stand where the real Towers do, `0.29 m` to the right of the middle of the wall, seen from behind it. The blue Tower is centered at `y = 3.746 m`, on AprilTag 31. The red Tower is centered at `y = 4.324 m`, on AprilTag 15.
 
 ## ArenaFieldConfig
 

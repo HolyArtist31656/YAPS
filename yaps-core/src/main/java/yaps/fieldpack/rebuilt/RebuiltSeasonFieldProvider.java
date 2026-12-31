@@ -31,7 +31,7 @@ public final class RebuiltSeasonFieldProvider implements ArenaFieldProvider {
 
   /** SHA-256 of the file that tools/field-baker writes for the two Tower boxes. */
   private static final String TOWER_BOXES_DIGEST =
-      "529cc8a5f854d2e078e87099f455f5e08b2e8093df47db100ebf6ab4a41d4120";
+      "7bbb72c5ffd587c6b2e7bf0e34b462d72f6180f17ac2f94dffe89bd04613a3c5";
 
   /** SHA-256 of the same file without any box, because the detailed Towers are MJCF. */
   private static final String NO_BOXES_DIGEST =

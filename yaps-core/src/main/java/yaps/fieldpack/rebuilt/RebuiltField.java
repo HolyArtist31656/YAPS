@@ -71,6 +71,12 @@ public final class RebuiltField {
   private static final double TOWER_BOX_WIDTH_METERS = 1.25;
   private static final double TOWER_BOX_HEIGHT_METERS = 1.988;
 
+  // The Towers stand at AprilTags 31 (blue) and 15 (red). FIRST's tag table puts these 11.37 in and
+  // 11.38 in from the middle of the wall. The value between them keeps the field symmetric.
+  private static final double TOWER_FROM_MIDDLE_METERS = inches(11.375);
+  private static final double BLUE_TOWER_Y_METERS = 0.5 * WIDTH_METERS - TOWER_FROM_MIDDLE_METERS;
+  private static final double RED_TOWER_Y_METERS = 0.5 * WIDTH_METERS + TOWER_FROM_MIDDLE_METERS;
+
   // Tower parts, from drawing GE-26500 of the official field drawings. The rungs run along Y
   // through the middle of the uprights: 40 in from the wall, and half of the 3.51 in deep upright.
   private static final double RUNG_FROM_WALL_METERS = inches(40.0 + 0.5 * 3.51);
@@ -128,16 +134,17 @@ public final class RebuiltField {
    * <p>The field pack already contains them. Pass them to {@code SimWorldConfig.withObstacles(...)}
    * only if you use {@link #createConfig()} without {@code withSeasonField("rebuilt")}.
    *
-   * <p>They stand in the middle of the alliance wall, as in the season file of YAECE. On the real
-   * field, the Towers are 0.29 m off the middle.
+   * <p>As on the real field, each Tower is 0.29 m to the right of the middle of its wall, seen from
+   * behind the wall. The blue one is centered at y = 3.746 m (AprilTag 31), the red one at y =
+   * 4.324 m (AprilTag 15).
    *
    * @return blue Tower, then red Tower
    */
   public static List<FieldObstacle> defaultObstacles() {
     double fromWall = 0.5 * TOWER_REACH.in(Meters);
     return List.of(
-        towerBox("blue_alliance_tower", fromWall),
-        towerBox("red_alliance_tower", LENGTH_METERS - fromWall));
+        towerBox("blue_alliance_tower", fromWall, BLUE_TOWER_Y_METERS),
+        towerBox("red_alliance_tower", LENGTH_METERS - fromWall, RED_TOWER_Y_METERS));
   }
 
   /**
@@ -171,18 +178,19 @@ public final class RebuiltField {
     return switch (detail) {
       case FAST_BOUNDING_BOX -> "";
       case HIGH_FIDELITY ->
-          towerParts("blue_tower", 0.0, 1.0) + towerParts("red_tower", LENGTH_METERS, -1.0);
+          towerParts("blue_tower", 0.0, 1.0, BLUE_TOWER_Y_METERS)
+              + towerParts("red_tower", LENGTH_METERS, -1.0, RED_TOWER_Y_METERS);
     };
   }
 
   /** Writes one Tower. {@code intoField} is the X direction from its wall into the field. */
-  private static String towerParts(final String name, final double wallX, final double intoField) {
-    double middleY = 0.5 * WIDTH_METERS;
+  private static String towerParts(
+      final String name, final double wallX, final double intoField, final double middleY) {
     double rungX = wallX + intoField * RUNG_FROM_WALL_METERS;
     StringBuilder xml = new StringBuilder(4096);
-    appendRung(xml, name + "_low_rung", rungX, LOW_RUNG_HEIGHT_METERS);
-    appendRung(xml, name + "_mid_rung", rungX, MID_RUNG_HEIGHT_METERS);
-    appendRung(xml, name + "_high_rung", rungX, HIGH_RUNG_HEIGHT_METERS);
+    appendRung(xml, name + "_low_rung", rungX, middleY, LOW_RUNG_HEIGHT_METERS);
+    appendRung(xml, name + "_mid_rung", rungX, middleY, MID_RUNG_HEIGHT_METERS);
+    appendRung(xml, name + "_high_rung", rungX, middleY, HIGH_RUNG_HEIGHT_METERS);
     double armLength = RUNG_FROM_WALL_METERS - UPRIGHT_HALF_DEPTH_METERS;
     for (int side = -1; side <= 1; side += 2) {
       String suffix = side < 0 ? "_south" : "_north";
@@ -213,8 +221,11 @@ public final class RebuiltField {
   }
 
   private static void appendRung(
-      final StringBuilder xml, final String name, final double x, final double z) {
-    double middleY = 0.5 * WIDTH_METERS;
+      final StringBuilder xml,
+      final String name,
+      final double x,
+      final double middleY,
+      final double z) {
     xml.append(
         String.format(
             Locale.ROOT,
@@ -284,11 +295,12 @@ public final class RebuiltField {
         FieldMaterialPreset.NETTING);
   }
 
-  private static FieldObstacle towerBox(final String name, final double centerX) {
+  private static FieldObstacle towerBox(
+      final String name, final double centerX, final double centerY) {
     return FieldObstacle.standingOnCarpet(
         name,
         centerX,
-        0.5 * WIDTH_METERS,
+        centerY,
         0.5 * TOWER_REACH.in(Meters),
         0.5 * TOWER_BOX_WIDTH_METERS,
         TOWER_BOX_HEIGHT_METERS);
