@@ -1897,7 +1897,7 @@ public final class YapsWorld implements AutoCloseable {
   public List<AdvantageScopePoseBridge.TelemetryPose> activeGamePiecePosesBlueOrigin() {
     var o = new ArrayList<AdvantageScopePoseBridge.TelemetryPose>();
     for (int i = 0; i < gamePieceCount; i++) if (gpActive[i]) o.add(gamePiecePoseBlueOrigin(i));
-    return o;
+    return List.copyOf(o);
   }
 
   /**
@@ -1917,7 +1917,7 @@ public final class YapsWorld implements AutoCloseable {
   public List<AdvantageScopePoseBridge.TelemetryPose> allRobotPosesBlueOrigin() {
     var o = new ArrayList<AdvantageScopePoseBridge.TelemetryPose>(robotCount);
     for (int i = 0; i < robotCount; i++) o.add(robotPoseBlueOrigin(i));
-    return o;
+    return List.copyOf(o);
   }
 
   /**

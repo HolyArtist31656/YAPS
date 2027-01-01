@@ -154,7 +154,7 @@ public final class SimGamePieces {
         poses.add(engine.fromBlueOrigin(engine.gamePiecePoseBlueOrigin(i), origin).toPose3d());
       }
     }
-    return poses;
+    return List.copyOf(poses);
   }
 
   /**
@@ -175,7 +175,7 @@ public final class SimGamePieces {
         scored.add(new ScoredGamePiece(i, funnel.alliance()));
       }
     }
-    return scored;
+    return List.copyOf(scored);
   }
 
   /**
@@ -191,7 +191,7 @@ public final class SimGamePieces {
         lost.add(i);
       }
     }
-    return lost;
+    return List.copyOf(lost);
   }
 
   private int requireIndex(final int index) {

@@ -4,6 +4,7 @@
 package yaps.core.scene;
 
 import java.util.List;
+import java.util.Objects;
 import yaps.core.field.AllianceColor;
 import yaps.core.field.ArenaFieldConfig;
 
@@ -21,6 +22,12 @@ import yaps.core.field.ArenaFieldConfig;
 @Deprecated
 public record ArenaFieldSpec(
     PerimeterSpec perimeter, List<BumpRamp> ramps, List<HubFunnel> funnels) {
+
+  /** Defensively copies the ramp and funnel lists. */
+  public ArenaFieldSpec {
+    ramps = List.copyOf(Objects.requireNonNull(ramps, "ramps must not be null"));
+    funnels = List.copyOf(Objects.requireNonNull(funnels, "funnels must not be null"));
+  }
 
   /**
    * Compliant perimeter wall specification.
