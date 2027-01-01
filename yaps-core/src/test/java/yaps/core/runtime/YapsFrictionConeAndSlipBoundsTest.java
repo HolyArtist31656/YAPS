@@ -256,9 +256,7 @@ final class YapsFrictionConeAndSlipBoundsTest {
     final RobotSimulationConfig config = config(SwerveWheelPreset.BILLET_BLUE_NITRILE);
     final List<Long> trace = new ArrayList<>();
     try (YapsWorld world =
-        library == null
-            ? YapsWorld.createHeadless(config)
-            : YapsWorld.create(config, library)) {
+        library == null ? YapsWorld.createHeadless(config) : YapsWorld.create(config, library)) {
       for (int round = 0; round < 3; round++) {
         world.setRobotPose(4.0, 3.0, world.robotOriginHeightMeters(), 0.4, true);
         world.setDriveModuleInputs(8.0, 7.0, 8.0, 7.0, 0.3, 0.3, -0.2, -0.2);
