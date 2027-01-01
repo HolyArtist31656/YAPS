@@ -102,8 +102,8 @@ final class YapsFieldOriginRoundTripTest {
   }
 
   private static double yaw(final TelemetryPose pose) {
-    double[][] m = matrix(pose);
-    return Math.atan2(matrix[1][0], matrix[0][0]);
+    double[][] rotation = matrix(pose);
+    return Math.atan2(rotation[1][0], rotation[0][0]);
   }
 
   private static void assertSamePose(
