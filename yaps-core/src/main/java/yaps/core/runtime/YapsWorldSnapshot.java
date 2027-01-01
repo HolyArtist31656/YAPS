@@ -48,6 +48,7 @@ public record YapsWorldSnapshot(
     Objects.requireNonNull(robotPoseBlueOrigin, "robotPoseBlueOrigin must not be null");
     Objects.requireNonNull(robotPoseCenterOrigin, "robotPoseCenterOrigin must not be null");
     Objects.requireNonNull(activeProjectiles, "activeProjectiles must not be null");
+    Objects.requireNonNull(robotComponentPoses, "robotComponentPoses must not be null");
     activeProjectiles = List.copyOf(activeProjectiles);
     robotComponentPoses = List.copyOf(robotComponentPoses);
   }
