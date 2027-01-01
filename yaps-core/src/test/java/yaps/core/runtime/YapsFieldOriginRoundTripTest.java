@@ -91,10 +91,10 @@ final class YapsFieldOriginRoundTripTest {
     };
   }
 
-  private static double determinant(final double[][] m) {
-    return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  private static double determinant(final double[][] matrix) {
+    return matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
+        - matrix[0][1] * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
+        + matrix[0][2] * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0]);
   }
 
   private static double wrapped(final double radians) {
@@ -103,7 +103,7 @@ final class YapsFieldOriginRoundTripTest {
 
   private static double yaw(final TelemetryPose pose) {
     double[][] m = matrix(pose);
-    return Math.atan2(m[1][0], m[0][0]);
+    return Math.atan2(matrix[1][0], matrix[0][0]);
   }
 
   private static void assertSamePose(
