@@ -586,7 +586,7 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
 #endif
 }
 
-YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot(
+YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot_v2(
     YapsWorld* world, const char* arena_xml, const YapsRobotPlacement* robot) {
   if (world == nullptr || arena_xml == nullptr || arena_xml[0] == '\0' || robot == nullptr ||
       robot->mjcf_xml == nullptr || robot->mjcf_xml[0] == '\0' || robot->root_body == nullptr ||

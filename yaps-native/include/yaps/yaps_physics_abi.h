@@ -239,6 +239,9 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
  * the root body as wheels, because the drive forces assume that the chassis slides freely on the
  * carpet.
  *
+ * Up to YAPS 0.12.0 this function had no _v2, and YapsRobotPlacement was 88 bytes. With the new name
+ * an older JAR stops with an error. Otherwise this library would read past the end of its struct.
+ *
  * Success and failure behave as for yaps_world_load_mjcf().
  *
  * @param world      Valid world handle.
@@ -246,7 +249,7 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
  * @param robot      Robot document and placement.
  * @return YAPS_STATUS_OK on success, or an error status code.
  */
-YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot(
+YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot_v2(
     YapsWorld* world, const char* arena_xml, const YapsRobotPlacement* robot);
 
 /**

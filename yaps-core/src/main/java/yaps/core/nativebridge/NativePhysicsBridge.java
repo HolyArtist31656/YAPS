@@ -396,7 +396,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.ADDRESS));
       final MethodHandle loadMjcfWithRobotHandle =
           linker.downcallHandle(
-              lookup.findOrThrow("yaps_world_load_mjcf_with_robot"),
+              lookup.findOrThrow("yaps_world_load_mjcf_with_robot_v2"),
               FunctionDescriptor.of(
                   ValueLayout.JAVA_INT,
                   ValueLayout.ADDRESS,
@@ -610,7 +610,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   worldHandle, callArena.allocateFrom(arenaXml), segment);
       if (status != STATUS_OK) {
         throw new IllegalStateException(
-            "yaps_world_load_mjcf_with_robot failed with status code "
+            "yaps_world_load_mjcf_with_robot_v2 failed with status code "
                 + status
                 + nativeErrorDetail());
       }
@@ -624,7 +624,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
         throw runtimeException;
       }
       throw new IllegalStateException(
-          "Unexpected error invoking yaps_world_load_mjcf_with_robot", t);
+          "Unexpected error invoking yaps_world_load_mjcf_with_robot_v2", t);
     }
   }
 

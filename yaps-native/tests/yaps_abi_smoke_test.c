@@ -185,19 +185,19 @@ static int check_robot_attachment(const YapsWorldConfig* config) {
 
   robot.root_body = "chassis";
   YAPS_REQUIRE(
-      yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_BACKEND_FAILURE);
+      yaps_world_load_mjcf_with_robot_v2(world, ARENA, &robot) == YAPS_STATUS_BACKEND_FAILURE);
   YAPS_REQUIRE(strstr(yaps_world_last_error(world), "chassis") != NULL);
   robot.root_body = "lift";
   YAPS_REQUIRE(
-      yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_BACKEND_FAILURE);
+      yaps_world_load_mjcf_with_robot_v2(world, ARENA, &robot) == YAPS_STATUS_BACKEND_FAILURE);
   YAPS_REQUIRE(strstr(yaps_world_last_error(world), "freejoint") != NULL);
   robot.root_body = "robot";
   robot.origin_x_m = NAN;
   YAPS_REQUIRE(
-      yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_NON_FINITE_INPUT);
+      yaps_world_load_mjcf_with_robot_v2(world, ARENA, &robot) == YAPS_STATUS_NON_FINITE_INPUT);
   robot.origin_x_m = 1.0;
 
-  YAPS_REQUIRE(yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_load_mjcf_with_robot_v2(world, ARENA, &robot) == YAPS_STATUS_OK);
   YAPS_REQUIRE(yaps_world_model_info(world, &info) == YAPS_STATUS_OK);
   YAPS_REQUIRE(info.body_count == 2U);
   YAPS_REQUIRE(info.joint_count == 2U);
@@ -242,24 +242,24 @@ static int check_robot_attachment(const YapsWorldConfig* config) {
   /* A middle pair 4 cm lower lifts the middle of the robot by that much, without adding weight. */
   robot.middle_wheel_drop_m = NAN;
   YAPS_REQUIRE(
-      yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_NON_FINITE_INPUT);
+      yaps_world_load_mjcf_with_robot_v2(world, ARENA, &robot) == YAPS_STATUS_NON_FINITE_INPUT);
   {
     static const double WRONG_DROPS[] = {-0.5, -0.001, 0.05, 100.0};
     for (size_t i = 0; i < sizeof(WRONG_DROPS) / sizeof(WRONG_DROPS[0]); i++) {
       robot.middle_wheel_drop_m = WRONG_DROPS[i];
       YAPS_REQUIRE(
-          yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_INVALID_ARGUMENT);
+          yaps_world_load_mjcf_with_robot_v2(world, ARENA, &robot) == YAPS_STATUS_INVALID_ARGUMENT);
     }
   }
   /* Six wheels at the same height keep the robot where four wheels do. */
   robot.middle_wheel_drop_m = 0.0;
-  YAPS_REQUIRE(yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_load_mjcf_with_robot_v2(world, ARENA, &robot) == YAPS_STATUS_OK);
   YAPS_REQUIRE(
       yaps_world_step(world, 1.0, &command, 1U, bodies, 2U, &count, joints, 1U, NULL) ==
       YAPS_STATUS_OK);
   YAPS_REQUIRE(fabs(bodies[0].position_z_meters) < 0.005);
   robot.middle_wheel_drop_m = 0.04;
-  YAPS_REQUIRE(yaps_world_load_mjcf_with_robot(world, ARENA, &robot) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_load_mjcf_with_robot_v2(world, ARENA, &robot) == YAPS_STATUS_OK);
   YAPS_REQUIRE(yaps_world_mass_properties(world, 0U, &mass) == YAPS_STATUS_OK);
   YAPS_REQUIRE(fabs(mass.total_mass_kg - 45.0) < 1e-9);
   YAPS_REQUIRE(
