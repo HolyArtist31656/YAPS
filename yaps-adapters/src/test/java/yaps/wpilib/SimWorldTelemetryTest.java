@@ -16,6 +16,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
@@ -278,6 +279,41 @@ final class SimWorldTelemetryTest {
       loop(world, 1);
       assertEquals(0.3, world.getCarpetFrictionScale());
       assertEquals(List.of(), warnings);
+    }
+  }
+
+  @Test
+  void aValueThatArrivesBeforeItsConnectionIsListedIsNotTakenAsAnEdit() {
+    SimWorldTelemetryConfig config =
+        new SimWorldTelemetryConfig()
+            .withTelemetryVerbosity(TelemetryVerbosity.HIGH)
+            .withLiveTuning(true)
+            .withNetworkTableInstance(server);
+    AtomicInteger reads = new AtomicInteger();
+    try (DoublePublisher box = tuning.getDoubleTopic(FRICTION).publish()) {
+      SimWorldTelemetry telemetry =
+          new SimWorldTelemetry(
+              config,
+              () -> clockNanos,
+              instance -> {
+                // The dashboard connects and sends just after the first list was taken.
+                if (reads.getAndIncrement() == 0) {
+                  box.set(0.3);
+                  return Set.of();
+                }
+                return Set.of("127.0.0.1:1234");
+              });
+      try (SimWorld world =
+          new SimWorld(
+              new SimWorldConfig(new RobotSimConfig())
+                  .withHeadless(true)
+                  .withTelemetrySink(telemetry))) {
+        loop(world, LOOPS_PER_REPEAT);
+        assertEquals(1.0, world.getCarpetFrictionScale());
+        assertEquals(1.0, shown());
+        assertFalse(world.isTunedRun());
+        assertEquals(1, warnings.size(), warnings::toString);
+      }
     }
   }
 

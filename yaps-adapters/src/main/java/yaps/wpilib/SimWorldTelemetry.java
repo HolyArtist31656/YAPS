@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.ObjDoubleConsumer;
 import java.util.function.ToDoubleFunction;
@@ -95,6 +96,7 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
   private final @Nullable HighTopics highTopics;
   private final NetworkTableInstance networkTables;
   private final LongSupplier nanoTime;
+  private final Function<NetworkTableInstance, Set<String>> connectionReader;
   private final @Nullable NetworkTable tuningTable;
   private @Nullable TuningTopics tuningTopics;
 
@@ -109,8 +111,17 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
 
   /** Creates the publishers with a clock that a test can move. */
   SimWorldTelemetry(final SimWorldTelemetryConfig config, final LongSupplier nanoTime) {
+    this(config, nanoTime, SimWorldTelemetry::connectionAddresses);
+  }
+
+  /** Also lets a test choose what happens while the connections are read. */
+  SimWorldTelemetry(
+      final SimWorldTelemetryConfig config,
+      final LongSupplier nanoTime,
+      final Function<NetworkTableInstance, Set<String>> connectionReader) {
     Objects.requireNonNull(config, "config must not be null");
     this.nanoTime = nanoTime;
+    this.connectionReader = connectionReader;
     origin = config.getFieldOrigin();
     poseSuffix =
         switch (origin) {
@@ -139,6 +150,15 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
               + verbosity
               + ". Use TelemetryVerbosity.HIGH.");
     }
+  }
+
+  /** Returns address and port of each connection. */
+  private static Set<String> connectionAddresses(final NetworkTableInstance instance) {
+    Set<String> addresses = new HashSet<>();
+    for (ConnectionInfo connection : instance.getConnections()) {
+      addresses.add(connection.remoteIp + ":" + connection.remotePort);
+    }
+    return addresses;
   }
 
   private static String withLeadingSlash(final String name) {
@@ -245,11 +265,13 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
 
     private void exchange(final SimWorld world) {
       advanceClock();
-      // To a new world, every connection is new.
-      Set<String> current = new HashSet<>();
-      for (ConnectionInfo connection : networkTables.getConnections()) {
-        current.add(connection.remoteIp + ":" + connection.remotePort);
+      // Read the values before the connections. The connection that sent a value is then listed, so
+      // a value cannot slip in as an edit just before its dashboard is known.
+      for (Tunable tunable : tunables) {
+        tunable.read();
       }
+      // To a new world, every connection is new.
+      Set<String> current = connectionReader.apply(networkTables);
       if (!connections.containsAll(current)) {
         repeatsUntilSeconds = nowSeconds + REPEAT_SECONDS;
       }
@@ -275,6 +297,9 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
 
     /** Value that this class last wrote to or read from the topic. */
     private double lastSeen;
+
+    /** Value of the topic in this loop. */
+    private double requested;
 
     /** Value from an earlier run that a dashboard still repeated when it met this world. */
     private @Nullable Double leftover;
@@ -304,9 +329,12 @@ public final class SimWorldTelemetry implements SimWorldTelemetrySink {
       }
     }
 
+    private void read() {
+      requested = entry.get();
+    }
+
     private void exchange(
         final SimWorld world, final double nowSeconds, final boolean newConnection) {
-      double requested = entry.get();
       if (requested != lastSeen && !isLeftover(requested, nowSeconds, newConnection)) {
         apply(world, requested);
       }
