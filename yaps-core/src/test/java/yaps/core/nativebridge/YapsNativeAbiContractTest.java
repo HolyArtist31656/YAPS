@@ -132,7 +132,7 @@ final class YapsNativeAbiContractTest {
               new Member("own_center_m", 32, 24, 8)),
           struct(
               "YapsRobotPlacement",
-              88,
+              96,
               8,
               number("mjcf_xml", 0, 8),
               number("asset_directory", 8, 8),
@@ -144,7 +144,8 @@ final class YapsNativeAbiContractTest {
               number("wheel_offset_x_m", 56, 8),
               number("wheel_offset_y_m", 64, 8),
               number("wheel_center_z_m", 72, 8),
-              number("wheel_radius_m", 80, 8)));
+              number("wheel_radius_m", 80, 8),
+              number("middle_wheel_drop_m", 88, 8)));
 
   /** Structs that the bridge reads at fixed offsets, without a {@link StructLayout} to compare. */
   private static final List<String> WITHOUT_JAVA_LAYOUT =

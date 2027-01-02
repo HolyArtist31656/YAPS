@@ -278,7 +278,7 @@ public final class YapsWorld implements AutoCloseable {
     DriveChassis chassis =
         nativeBridge != null && robotModel != null
             ? DriveChassis.of(config, nativeBridge.massProperties(robotBody[0]), originHeightMeters)
-            : DriveChassis.builtIn(config);
+            : DriveChassis.builtIn(config, setup.tank() != null);
     List<ArenaFieldConfig.FieldRamp> ramps = nativeBridge == null ? List.of() : setup.ramps();
     double[][] spawns = ArenaMjcf.spawnPositions(manifest);
     for (int i = 0; i < robotCount; i++) {
@@ -287,7 +287,7 @@ public final class YapsWorld implements AutoCloseable {
       TankDriveLayout tank = setup.tank();
       this.drives[i] =
           i == 0 && tank != null
-              ? new TankDriveModel(config, tank, chassis, AMBIENT_TEMP_CELSIUS)
+              ? new TankDriveModel(config, tank, chassis, ramps, AMBIENT_TEMP_CELSIUS)
               : new SwerveDriveModel(config, chassis, ramps, i == 0, AMBIENT_TEMP_CELSIUS);
     }
     this.adapters = config.adapters().toArray(HardwareSimulationAdapter[]::new);
@@ -457,7 +457,8 @@ public final class YapsWorld implements AutoCloseable {
               robot.originHeightMeters(),
               tank != null ? tank.axleSpacingMeters() : 0.5 * config.trackWidthMeters(),
               0.5 * config.trackWidthMeters(),
-              config.wheelRadiusMeters());
+              config.wheelRadiusMeters(),
+              tank != null ? tank.centerDropMeters() : RobotPlacement.NO_MIDDLE_WHEELS);
       String arena = setup.mjcf(stepSeconds, 0);
       loadField(setup, () -> bridge.loadMjcfWithRobot(arena, robot, placement));
       return new YapsWorld(setup, bridge, robot);

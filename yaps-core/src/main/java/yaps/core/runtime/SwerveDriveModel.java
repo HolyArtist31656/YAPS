@@ -119,7 +119,7 @@ final class SwerveDriveModel implements DriveModel {
       final List<ArenaFieldConfig.FieldRamp> ramps,
       final boolean electrical,
       final double ambientTemperatureCelsius) {
-    this(config, DriveChassis.builtIn(config), ramps, electrical, ambientTemperatureCelsius);
+    this(config, DriveChassis.builtIn(config, false), ramps, electrical, ambientTemperatureCelsius);
   }
 
   SwerveDriveModel(

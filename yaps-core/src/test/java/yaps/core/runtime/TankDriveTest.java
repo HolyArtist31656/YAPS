@@ -11,6 +11,7 @@ import static org.wpilib.units.Units.Millimeters;
 import static org.wpilib.units.Units.RadiansPerSecond;
 import static org.wpilib.units.Units.Volts;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.wpilib.math.geometry.Pose2d;
@@ -20,7 +21,10 @@ import org.wpilib.units.measure.Voltage;
 import yaps.core.config.RobotSimConfig;
 import yaps.core.config.TankRobotSimConfig;
 import yaps.core.exceptions.RobotSimConfigurationException;
+import yaps.core.field.ArenaFieldConfig;
+import yaps.core.field.FieldOrigin;
 import yaps.core.nativebridge.NativeLibraryTestSupport;
+import yaps.core.scene.FieldMaterialPreset;
 import yaps.core.scene.RobotModel;
 import yaps.spi.HardwareSimulationAdapter;
 
@@ -41,7 +45,8 @@ final class TankDriveTest {
 
   private static TankDriveModel model(final TankRobotSimConfig robot) {
     var config = robot.toImmutableConfig();
-    return new TankDriveModel(config, robot.toDriveLayout(), DriveChassis.builtIn(config), 22.0);
+    return new TankDriveModel(
+        config, robot.toDriveLayout(), DriveChassis.builtIn(config, true), List.of(), 22.0);
   }
 
   private static SimWorld headless(final RobotSimConfig robot) {
@@ -171,6 +176,17 @@ final class TankDriveTest {
       assertTrue(dropSpin > 1.3 * levelSpin, "drop " + dropSpin + ", level " + levelSpin);
       assertTrue(hardSpin > 1.2 * dropSpin, "hard " + hardSpin + ", drop " + dropSpin);
     }
+  }
+
+  @Test
+  void theMiddlePairCannotHangLowerThanTheWheelRadius() {
+    String message =
+        String.valueOf(
+            assertThrows(
+                    RobotSimConfigurationException.class,
+                    () -> headless(robot().withCenterDrop(Millimeters.of(200.0))))
+                .getMessage());
+    assertTrue(message.contains("below the wheel radius"), message);
   }
 
   @Test
@@ -305,15 +321,125 @@ final class TankDriveTest {
     assertTrue(message.contains("withDriveAdapters(left, right)"), message);
   }
 
+  private static final double BUMP_X = 6.0;
+  private static final double BUMP_HEIGHT = 0.165;
+
+  /** A Bump as on the 2026 field, wide enough for any angle and half a field away from walls. */
+  private static SimWorldConfig withBump(final TankRobotSimConfig robot, final double width) {
+    var ramp =
+        new ArenaFieldConfig.FieldRamp(
+            "bump", BUMP_X, 4.0, 1.12, width, BUMP_HEIGHT, FieldMaterialPreset.HDPE);
+    return new SimWorldConfig(robot)
+        .withField(new ArenaFieldConfig(16.54, 8.07, null, List.of(ramp), List.of(), List.of()))
+        .withFieldOrigin(FieldOrigin.BLUE)
+        .withNativeRequired(true);
+  }
+
+  /** The box of the built-in robot as a CAD robot, with its frame 6 cm above the carpet. */
+  private static RobotModel cadBox() {
+    return RobotModel.fromMjcfString(
+        """
+        <mujoco>
+          <worldbody>
+            <body name="robot">
+              <freejoint/>
+              <inertial pos="0 0 0.2" mass="42" diaginertia="2 2 3"/>
+              <geom type="box" size="0.38 0.38 0.05" pos="0 0 0.15"/>
+            </body>
+          </worldbody>
+        </mujoco>
+        """,
+        null,
+        "robot");
+  }
+
+  /** Without a middle pair in the air or inside the plastic, the crest lifts the robot. */
   @Test
-  void aFieldWithRampsIsRejected() {
+  void theMiddleWheelsCarryTheRobotOverABump() {
+    NativeLibraryTestSupport.requireMujoco();
+    for (boolean cad : new boolean[] {false, true}) {
+      for (double yaw : new double[] {0.0, Math.PI}) {
+        TankRobotSimConfig robot = cad ? robot().withRobotModel(cadBox()) : robot();
+        try (SimWorld world = new SimWorld(withBump(robot, 1.85))) {
+          double side = yaw == 0.0 ? -1.0 : 1.0;
+          world.setSimPose(new Pose2d(BUMP_X + 1.5 * side, 4.0, new Rotation2d(yaw)));
+          double highest = 0.0;
+          for (int i = 0; i < 200; i++) {
+            drive(world, 3.0, 3.0, 1);
+            highest = Math.max(highest, world.getSimPose3d().getZ());
+          }
+          String run = "cad " + cad + ", yaw " + yaw;
+          assertTrue((world.getSimPose().getX() - BUMP_X) * side < -1.0, run);
+          assertEquals(BUMP_HEIGHT, highest, 0.02, run);
+          assertEquals(4.0, world.getSimPose().getY(), 0.05, run);
+          assertEquals(0.0, world.getSimPose3d().getZ(), 0.01, run);
+        }
+      }
+    }
+  }
+
+  @Test
+  void onTheCrestTheMiddleWheelsPushTheRobot() {
+    TankRobotSimConfig robot = robot();
+    var config = robot.toImmutableConfig();
+    TankDriveModel drive =
+        new TankDriveModel(
+            config,
+            robot.toDriveLayout(),
+            DriveChassis.builtIn(config, true),
+            withBump(robot, 1.85).toWorldSetup().ramps(),
+            22.0);
+    ChassisState state = new ChassisState();
+    state.x = BUMP_X;
+    state.y = 4.0;
+    state.z = BUMP_HEIGHT + ArenaMjcf.RESTING_HEIGHT_METERS;
+    state.qw = 1.0;
+    drive.setVoltage(LEFT, 2.0);
+    drive.setVoltage(RIGHT, 2.0);
+    drive.step(state, 12.0, 1.0, false, 0.001);
+    assertEquals(WEIGHT / 2.0, drive.loadNewtons(LEFT, 1), 0.01 * WEIGHT);
+    assertEquals(0.0, drive.loadNewtons(LEFT, 0), 0.01 * WEIGHT);
+    assertTrue(drive.forceX() > 50.0, "force " + drive.forceX());
+
+    state.x = BUMP_X - 3.0;
+    state.z = ArenaMjcf.RESTING_HEIGHT_METERS;
+    drive.clearMotion();
+    drive.step(state, 12.0, 1.0, false, 0.001);
+    double onCarpet = drive.loadNewtons(LEFT, 1);
+    drive.computeLoads(0.0, 0.0);
+    assertEquals(drive.loadNewtons(LEFT, 1), onCarpet, 1.0e-9);
+  }
+
+  /** One side climbs the end of a Bump and the other stays on the carpet. */
+  @Test
+  void aBumpUnderOneSideTiltsTheRobotButDoesNotThrowIt() {
+    NativeLibraryTestSupport.requireMujoco();
+    try (SimWorld world = new SimWorld(withBump(robot(), 1.85))) {
+      world.setSimPose(new Pose2d(BUMP_X - 1.5, 4.0 + 0.925, Rotation2d.ZERO));
+      double tilt = 0.0;
+      double highest = 0.0;
+      for (int i = 0; i < 150; i++) {
+        drive(world, 5.0, 5.0, 1);
+        tilt = Math.max(tilt, Math.abs(world.getSimPose3d().getRotation().getX()));
+        highest = Math.max(highest, world.getSimPose3d().getZ());
+      }
+      assertTrue(Math.toDegrees(tilt) > 5.0 && Math.toDegrees(tilt) < 30.0, "tilt " + tilt);
+      assertTrue(highest < 0.2, "height " + highest);
+    }
+  }
+
+  @Test
+  void theSeasonFieldTakesATankDrive() {
     for (boolean headless : new boolean[] {false, true}) {
+      if (!headless) {
+        NativeLibraryTestSupport.requireMujoco();
+      }
       var config = new SimWorldConfig(robot()).withSeasonField("rebuilt").withHeadless(headless);
-      String message =
-          String.valueOf(
-              assertThrows(RobotSimConfigurationException.class, () -> new SimWorld(config).close())
-                  .getMessage());
-      assertTrue(message.contains("flat carpet"), message);
+      try (SimWorld world = new SimWorld(config)) {
+        Pose2d start = world.getSimPose();
+        drive(world, 6.0, 6.0, 25);
+        assertTrue(world.getSimPose().getTranslation().getDistance(start.getTranslation()) > 0.2);
+      }
     }
   }
 

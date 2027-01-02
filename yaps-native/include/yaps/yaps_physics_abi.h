@@ -171,7 +171,10 @@ typedef struct YapsMassProperties {
   double own_center_m[3];
 } YapsMassProperties;
 
-/** A robot to place in an arena (88 bytes). Strings are null-terminated UTF-8. */
+/** Value of YapsRobotPlacement::middle_wheel_drop_m for a robot without a middle pair of wheels. */
+#define YAPS_NO_MIDDLE_WHEELS (-1.0)
+
+/** A robot to place in an arena (96 bytes). Strings are null-terminated UTF-8. */
 typedef struct YapsRobotPlacement {
   const char* mjcf_xml;        /**< Complete MJCF document that contains the robot. */
   const char* asset_directory; /**< Folder that relative mesh and texture paths start from, or NULL. */
@@ -184,7 +187,21 @@ typedef struct YapsRobotPlacement {
   double wheel_offset_y_m;
   double wheel_center_z_m;     /**< Height of the wheel centers in the root body frame. */
   double wheel_radius_m;
+  /**
+   * How much lower a middle pair of wheels is, less than wheel_radius_m, or YAPS_NO_MIDDLE_WHEELS.
+   * Zero, also from a struct set to {0}, means six wheels at the same height.
+   */
+  double middle_wheel_drop_m;
 } YapsRobotPlacement;
+
+/**
+ * Version of this interface. It goes up when a struct or a function changes, so that a caller built
+ * for another version can stop before it calls anything else.
+ */
+#define YAPS_ABI_VERSION 2U
+
+/** Returns the YAPS_ABI_VERSION this library was built with. Libraries before 2 do not have it. */
+YAPS_API uint32_t yaps_abi_version(void);
 
 /**
  * Returns 1 if this native library was compiled and linked with the MuJoCo physics kernel, or 0
@@ -218,8 +235,12 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
  *
  * Only the root body, its descendants and what refers to them (actuators, equalities, contact
  * exclusions, assets) are taken from the robot document. Its floor, lights and solver options are
- * left out, and the arena's options apply. Four massless, frictionless spheres are added to the root
- * body as wheels, because the drive forces assume that the chassis slides freely on the carpet.
+ * left out, and the arena's options apply. Four or six massless, frictionless spheres are added to
+ * the root body as wheels, because the drive forces assume that the chassis slides freely on the
+ * carpet.
+ *
+ * Up to YAPS 0.12.0 this function had no _v2, and YapsRobotPlacement was 88 bytes. With the new name
+ * an older JAR stops with an error. Otherwise this library would read past the end of its struct.
  *
  * Success and failure behave as for yaps_world_load_mjcf().
  *
@@ -228,7 +249,7 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
  * @param robot      Robot document and placement.
  * @return YAPS_STATUS_OK on success, or an error status code.
  */
-YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot(
+YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot_v2(
     YapsWorld* world, const char* arena_xml, const YapsRobotPlacement* robot);
 
 /**

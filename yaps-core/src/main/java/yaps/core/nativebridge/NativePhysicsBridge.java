@@ -43,6 +43,12 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    */
   private static final double MAX_STEP_SECONDS = 10.0;
 
+  /**
+   * Mirrors {@code YAPS_ABI_VERSION} in {@code yaps_physics_abi.h}. Change both when a struct or a
+   * function changes.
+   */
+  static final int ABI_VERSION = 2;
+
   private static final int STATUS_OK = 0;
   private static final int STATUS_NON_FINITE_INPUT = 2;
   private static final int STATUS_CAPACITY_EXCEEDED = 5;
@@ -115,7 +121,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           ValueLayout.JAVA_INT.withName("is_motor"),
           ValueLayout.JAVA_DOUBLE.withName("gear"));
 
-  private static final StructLayout ROBOT_PLACEMENT_LAYOUT =
+  static final StructLayout ROBOT_PLACEMENT_LAYOUT =
       MemoryLayout.structLayout(
           ValueLayout.ADDRESS.withName("mjcf_xml"),
           ValueLayout.ADDRESS.withName("asset_directory"),
@@ -127,7 +133,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           ValueLayout.JAVA_DOUBLE.withName("wheel_offset_x_m"),
           ValueLayout.JAVA_DOUBLE.withName("wheel_offset_y_m"),
           ValueLayout.JAVA_DOUBLE.withName("wheel_center_z_m"),
-          ValueLayout.JAVA_DOUBLE.withName("wheel_radius_m"));
+          ValueLayout.JAVA_DOUBLE.withName("wheel_radius_m"),
+          ValueLayout.JAVA_DOUBLE.withName("middle_wheel_drop_m"));
 
   private static final int OBJECT_BODY = 0;
   private static final int OBJECT_JOINT = 1;
@@ -252,7 +259,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    *     .dll}
    * @param config validated immutable world configuration
    * @return open {@link NativePhysicsBridge} instance owning its confined native arena
-   * @throws IllegalStateException if native library lookup or world initialization fails
+   * @throws IllegalStateException if native library lookup or world initialization fails, or if the
+   *     library belongs to another version of YAPS
    */
   @SuppressWarnings("restricted")
   public static NativePhysicsBridge open(final Path libraryPath, final PhysicsKernelConfig config) {
@@ -265,6 +273,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     try {
       final SymbolLookup lookup = SymbolLookup.libraryLookup(libraryPath, arena);
       final Linker linker = Linker.nativeLinker();
+
+      requireAbiVersion(libraryPath, readAbiVersion(lookup, linker));
 
       final MethodHandle isMujocoHandle =
           linker.downcallHandle(
@@ -386,7 +396,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.ADDRESS));
       final MethodHandle loadMjcfWithRobotHandle =
           linker.downcallHandle(
-              lookup.findOrThrow("yaps_world_load_mjcf_with_robot"),
+              lookup.findOrThrow("yaps_world_load_mjcf_with_robot_v2"),
               FunctionDescriptor.of(
                   ValueLayout.JAVA_INT,
                   ValueLayout.ADDRESS,
@@ -483,6 +493,31 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     }
   }
 
+  /** Returns the version of the library, or 0 for one from before there was a version. */
+  @SuppressWarnings("restricted")
+  static int readAbiVersion(final SymbolLookup lookup, final Linker linker) throws Throwable {
+    final Optional<MemorySegment> function = lookup.find("yaps_abi_version");
+    if (function.isEmpty()) {
+      return 0;
+    }
+    final MethodHandle handle =
+        linker.downcallHandle(function.get(), FunctionDescriptor.of(ValueLayout.JAVA_INT));
+    return (int) handle.invokeExact();
+  }
+
+  static void requireAbiVersion(final Path libraryPath, final int found) {
+    if (found != ABI_VERSION) {
+      throw new IllegalStateException(
+          "The native library "
+              + libraryPath
+              + " belongs to another version of YAPS (interface "
+              + (found == 0 ? "from before 2" : found)
+              + ", but this version needs "
+              + ABI_VERSION
+              + "). Use the JAR and the native library of the same YAPS version.");
+    }
+  }
+
   /**
    * Returns whether the loaded native library is linked against the live MuJoCo physics kernel.
    *
@@ -568,13 +603,14 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       segment.set(
           ValueLayout.JAVA_DOUBLE, 72L, placement.wheelRadiusMeters() - robot.originHeightMeters());
       segment.set(ValueLayout.JAVA_DOUBLE, 80L, placement.wheelRadiusMeters());
+      segment.set(ValueLayout.JAVA_DOUBLE, 88L, placement.middleWheelDropMeters());
       final int status =
           (int)
               loadMjcfWithRobotHandle.invokeExact(
                   worldHandle, callArena.allocateFrom(arenaXml), segment);
       if (status != STATUS_OK) {
         throw new IllegalStateException(
-            "yaps_world_load_mjcf_with_robot failed with status code "
+            "yaps_world_load_mjcf_with_robot_v2 failed with status code "
                 + status
                 + nativeErrorDetail());
       }
@@ -588,7 +624,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
         throw runtimeException;
       }
       throw new IllegalStateException(
-          "Unexpected error invoking yaps_world_load_mjcf_with_robot", t);
+          "Unexpected error invoking yaps_world_load_mjcf_with_robot_v2", t);
     }
   }
 

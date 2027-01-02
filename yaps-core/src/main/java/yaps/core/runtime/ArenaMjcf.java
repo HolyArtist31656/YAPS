@@ -27,6 +27,7 @@ import yaps.spi.SeasonFieldManifest;
  * @param chassisMassKilograms mass of each robot
  * @param centerOfMassHeightMeters height of each robot's center of mass above the carpet
  * @param robotCount number of robots
+ * @param tankWheels wheels of the first robot if it has a tank drive, or null
  * @param gamePieceCount number of game pieces
  * @param gamePieceRadiusMeters game piece radius
  * @param gamePieceMassKilograms nominal game piece mass
@@ -43,6 +44,7 @@ record ArenaMjcf(
     double chassisMassKilograms,
     double centerOfMassHeightMeters,
     int robotCount,
+    @Nullable TankWheels tankWheels,
     int gamePieceCount,
     double gamePieceRadiusMeters,
     double gamePieceMassKilograms,
@@ -52,6 +54,17 @@ record ArenaMjcf(
     boolean solidWalls,
     GamePieceVariationSpec variation,
     long seed) {
+
+  /**
+   * Six wheels for the first robot, in place of its four on the usual square.
+   *
+   * @param axleSpacingMeters distance from the middle axle to the other two
+   * @param halfTrackMeters distance of the wheels from the middle of the robot
+   * @param radiusMeters wheel radius
+   * @param dropMeters how much lower the middle pair is
+   */
+  record TankWheels(
+      double axleSpacingMeters, double halfTrackMeters, double radiusMeters, double dropMeters) {}
 
   /** Height of a robot body frame above the carpet when all four wheels touch it, as at spawn. */
   static final double RESTING_HEIGHT_METERS = 0.15;
@@ -292,7 +305,12 @@ record ArenaMjcf(
                 BOX_HALF_HEIGHT,
                 ROBOT_CONTACT));
       } else {
-        for (double[] corner : new double[][] {{1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) {
+        TankWheels tank = i == 0 ? tankWheels : null;
+        if (tank != null) {
+          appendTankWheels(xml, tank);
+        }
+        for (double[] corner :
+            tank != null ? new double[0][] : new double[][] {{1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) {
           xml.append(
               String.format(
                   Locale.ROOT,
@@ -314,6 +332,24 @@ record ArenaMjcf(
                 WHEELED_ROBOT_CONTACT));
       }
       xml.append("</body>");
+    }
+  }
+
+  private static void appendTankWheels(final StringBuilder xml, final TankWheels wheels) {
+    for (int axle = 1; axle >= -1; axle--) {
+      for (int side = 1; side >= -1; side -= 2) {
+        xml.append(
+            String.format(
+                Locale.ROOT,
+                "<geom type=\"sphere\" pos=\"%.5f %.5f %.5f\" size=\"%.5f\" %s/>",
+                axle * wheels.axleSpacingMeters(),
+                side * wheels.halfTrackMeters(),
+                wheels.radiusMeters()
+                    - RESTING_HEIGHT_METERS
+                    - (axle == 0 ? wheels.dropMeters() : 0.0),
+                wheels.radiusMeters(),
+                WHEELED_ROBOT_CONTACT));
+      }
     }
   }
 

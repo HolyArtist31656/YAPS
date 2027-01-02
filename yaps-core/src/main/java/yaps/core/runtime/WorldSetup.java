@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import yaps.core.bus.CanBusProfile;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.drivetrain.TankDriveLayout;
+import yaps.core.exceptions.RobotSimConfigurationException;
 import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.ArenaFieldProvider;
 import yaps.core.field.FieldOrigin;
@@ -74,6 +75,15 @@ record WorldSetup(
       final int gamePieceCount,
       final double gamePieceRadiusMeters,
       final double gamePieceMassKilograms) {
+    if (tank != null && tank.centerDropMeters() >= robot.wheelRadiusMeters()) {
+      throw new RobotSimConfigurationException(
+          "TankRobotSimConfig.withCenterDrop(Distance)",
+          "needs a value below the wheel radius of "
+              + robot.wheelRadiusMeters()
+              + " m, but got "
+              + tank.centerDropMeters()
+              + " m");
+    }
     SeasonFieldManifest manifest = provider.manifest();
     ArenaFieldConfig field = fieldOverride;
     if (field == null && provider instanceof ArenaFieldProvider arenaProvider) {
@@ -114,6 +124,13 @@ record WorldSetup(
             robot.chassisMassKilograms(),
             robot.centerOfMassHeightMeters(),
             builtInRobots,
+            tank == null
+                ? null
+                : new ArenaMjcf.TankWheels(
+                    tank.axleSpacingMeters(),
+                    0.5 * robot.trackWidthMeters(),
+                    robot.wheelRadiusMeters(),
+                    tank.centerDropMeters()),
             gamePieceCount,
             gamePieceRadiusMeters,
             gamePieceMassKilograms,

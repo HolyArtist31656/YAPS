@@ -34,7 +34,7 @@ static_assert(sizeof(YapsActuatorCommand) == 24U);
 static_assert(sizeof(YapsBodyState) == 112U);
 static_assert(sizeof(YapsJointState) == 24U);
 static_assert(sizeof(YapsModelInfo) == 16U);
-static_assert(sizeof(void*) != 8U || (sizeof(YapsRobotPlacement) == 88U &&
+static_assert(sizeof(void*) != 8U || (sizeof(YapsRobotPlacement) == 96U &&
                                       offsetof(YapsRobotPlacement, origin_x_m) == 32U));
 static_assert(sizeof(YapsStepStats) == 32U &&
               offsetof(YapsStepStats, contact_buffer_full_warnings) == 24U);
@@ -90,7 +90,8 @@ static_assert(sizeof(void*) != 8U || (offsetof(YapsRobotPlacement, mjcf_xml) == 
                                       offsetof(YapsRobotPlacement, wheel_offset_x_m) == 56U &&
                                       offsetof(YapsRobotPlacement, wheel_offset_y_m) == 64U &&
                                       offsetof(YapsRobotPlacement, wheel_center_z_m) == 72U &&
-                                      offsetof(YapsRobotPlacement, wheel_radius_m) == 80U));
+                                      offsetof(YapsRobotPlacement, wheel_radius_m) == 80U &&
+                                      offsetof(YapsRobotPlacement, middle_wheel_drop_m) == 88U));
 // Java reads this one as an array of seven doubles.
 static_assert(sizeof(YapsMassProperties) == 56U &&
               offsetof(YapsMassProperties, total_mass_kg) == 0U &&
@@ -450,18 +451,23 @@ void anchor_directory(mjString* directory, const char* base) {
 }
 
 /**
- * Adds the four spheres the robot slides on. Like the wheels of the built-in chassis, they only
- * push: traction is applied as a wrench, and a small friction can keep the solver from converging.
+ * Adds the spheres the robot slides on: one at each corner, and for a tank drive a lower pair in the
+ * middle. Like the wheels of the built-in chassis, they only push: traction is applied as a wrench,
+ * and a small friction can keep the solver from converging.
  */
 void add_wheel_contacts(mjsBody* root, const YapsRobotPlacement& robot) {
-  for (const double side_x : {1.0, -1.0}) {
+  for (const double side_x : {1.0, -1.0, 0.0}) {
+    const bool middle = side_x == 0.0;
+    if (middle && robot.middle_wheel_drop_m < 0.0) {
+      continue;
+    }
     for (const double side_y : {1.0, -1.0}) {
       mjsGeom* wheel = mjs_addGeom(root, nullptr);
       wheel->type = mjGEOM_SPHERE;
       wheel->size[0] = robot.wheel_radius_m;
       wheel->pos[0] = side_x * robot.wheel_offset_x_m;
       wheel->pos[1] = side_y * robot.wheel_offset_y_m;
-      wheel->pos[2] = robot.wheel_center_z_m;
+      wheel->pos[2] = robot.wheel_center_z_m - (middle ? robot.middle_wheel_drop_m : 0.0);
       wheel->mass = 0.0;  // The robot's MJCF already accounts for its wheels.
       wheel->condim = 1;
       wheel->priority = 2;  // Above the carpet, whose contacts have friction.
@@ -517,16 +523,23 @@ YapsStatusCode attach_robot(YapsWorld& world, mjSpec* arena, mjSpec* source,
 
 #endif  // YAPS_WITH_MUJOCO
 
+bool is_valid_middle_wheel_drop(const YapsRobotPlacement& robot) noexcept {
+  return robot.middle_wheel_drop_m == YAPS_NO_MIDDLE_WHEELS ||
+         (robot.middle_wheel_drop_m >= 0.0 && robot.middle_wheel_drop_m < robot.wheel_radius_m);
+}
+
 bool is_finite_placement(const YapsRobotPlacement& robot) noexcept {
   return std::isfinite(robot.origin_x_m) && std::isfinite(robot.origin_y_m) &&
          std::isfinite(robot.origin_z_m) && std::isfinite(robot.wheel_offset_x_m) &&
          std::isfinite(robot.wheel_offset_y_m) && std::isfinite(robot.wheel_center_z_m) &&
-         std::isfinite(robot.wheel_radius_m);
+         std::isfinite(robot.wheel_radius_m) && std::isfinite(robot.middle_wheel_drop_m);
 }
 
 }  // namespace
 
 extern "C" {
+
+YAPS_API uint32_t yaps_abi_version(void) { return YAPS_ABI_VERSION; }
 
 YAPS_API int32_t yaps_backend_is_mujoco_enabled(void) {
 #if defined(YAPS_WITH_MUJOCO)
@@ -573,7 +586,7 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf(YapsWorld* world, const char* mjcf_
 #endif
 }
 
-YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot(
+YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot_v2(
     YapsWorld* world, const char* arena_xml, const YapsRobotPlacement* robot) {
   if (world == nullptr || arena_xml == nullptr || arena_xml[0] == '\0' || robot == nullptr ||
       robot->mjcf_xml == nullptr || robot->mjcf_xml[0] == '\0' || robot->root_body == nullptr ||
@@ -584,7 +597,7 @@ YAPS_API YapsStatusCode yaps_world_load_mjcf_with_robot(
   if (!is_finite_placement(*robot)) {
     return YAPS_STATUS_NON_FINITE_INPUT;
   }
-  if (robot->wheel_radius_m <= 0.0) {
+  if (robot->wheel_radius_m <= 0.0 || !is_valid_middle_wheel_drop(*robot)) {
     return YAPS_STATUS_INVALID_ARGUMENT;
   }
 #if defined(YAPS_WITH_MUJOCO)

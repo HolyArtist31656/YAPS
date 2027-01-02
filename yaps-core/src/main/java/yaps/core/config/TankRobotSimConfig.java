@@ -49,7 +49,7 @@ import yaps.spi.MechanismActuator;
  * <p>How easily the robot turns depends on {@link #withTreadStiffness}. Its default is a guess.
  *
  * <p>YAPS has no heating data for a CIM and uses that of a NEO, so the motor temperature is a guess
- * too. All other robots of the world drive like swerve robots. The field must not have ramps yet.
+ * too. All other robots of the world drive like swerve robots.
  */
 public final class TankRobotSimConfig extends RobotSimConfig {
 
@@ -91,7 +91,7 @@ public final class TankRobotSimConfig extends RobotSimConfig {
   /**
    * Sets how much lower the middle wheels are. A larger drop makes turning easier.
    *
-   * @param drop height difference, or zero for six level wheels
+   * @param drop height difference, less than the wheel radius, or zero for six level wheels
    * @return this config
    */
   public TankRobotSimConfig withCenterDrop(final Distance drop) {
