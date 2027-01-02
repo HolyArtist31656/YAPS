@@ -321,6 +321,7 @@ final class BumperContactResponseTest {
                 MASS_KILOGRAMS,
                 COM_HEIGHT_METERS,
                 robotCount,
+                null,
                 0,
                 ArenaTestScenes.RADIUS,
                 ArenaTestScenes.MASS,
