@@ -240,7 +240,7 @@ final class RollerTransitKinematics {
    * Limits a piece speed to the soft-roller creep band.
    *
    * @param velocityMetersPerSecond speed of a piece along the chute, in m/s
-   * @return the speed clamped to ±{@link #SOFT_ROLLER_CREEP_LIMIT_METERS_PER_SECOND}
+   * @return the speed clamped to +/-{@link #SOFT_ROLLER_CREEP_LIMIT_METERS_PER_SECOND}
    */
   static double clampToCreep(final double velocityMetersPerSecond) {
     return Math.max(
