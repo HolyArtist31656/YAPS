@@ -47,6 +47,12 @@ extern "C" {
 /** Size in bytes, including the terminator, of the buffer behind yaps_world_last_error(). */
 #define YAPS_LAST_ERROR_CAPACITY 1024U
 
+/** YapsRaycastRequest.flags: bit n lets the ray hit the geoms of MJCF geom group n (0 to 5). */
+#define YAPS_RAYCAST_GROUPS_MASK 0x3FU
+
+/** YapsRaycastRequest.flags: lets the ray hit geoms that cannot move, such as walls and carpet. */
+#define YAPS_RAYCAST_HIT_STATIC 0x80000000U
+
 /** Opaque handle representing an isolated deterministic physics world instance. */
 typedef struct YapsWorld YapsWorld;
 
@@ -160,6 +166,26 @@ typedef struct YapsOverlap {
   double depth_m;              /**< How deep the robot is inside it, 0 without a geom. */
 } YapsOverlap;
 
+/** One ray of a yaps_raycast_batch() call, in world coordinates (64 bytes). */
+typedef struct YapsRaycastRequest {
+  double origin[3];            /**< Start point in meters. */
+  double direction[3];         /**< Any length above 1e-9. Distances are in meters regardless. */
+  double max_distance_m;       /**< Finite and positive. Hits farther away count as misses. */
+  int32_t exclude_body_id;     /**< MuJoCo body id (0 = world) whose own geoms the ray passes
+                                    through, or -1 for none. Bodies attached to it still count. */
+  uint32_t flags;              /**< At least one bit of YAPS_RAYCAST_GROUPS_MASK, and optionally
+                                    YAPS_RAYCAST_HIT_STATIC. All other bits must be 0. */
+} YapsRaycastRequest;
+
+/** What one ray hit first (40 bytes). */
+typedef struct YapsRaycastHit {
+  double hit_distance_m;       /**< Distance from the origin, or -1 for a miss. */
+  double normal[3];            /**< Unit surface normal in world axes, or zeros for a miss. */
+  int32_t hit_geom_id;         /**< As used by yaps_world_object_name(), or -1 for a miss. */
+  int32_t hit_body_id;         /**< MuJoCo body id as in YapsBodyState, 0 for the static world, or
+                                    -1 for a miss. */
+} YapsRaycastHit;
+
 /**
  * Mass of a body and everything attached to it. Positions are in the frame of the body, in meters.
  */
@@ -198,7 +224,7 @@ typedef struct YapsRobotPlacement {
  * Version of this interface. It goes up when a struct or a function changes, so that a caller built
  * for another version can stop before it calls anything else.
  */
-#define YAPS_ABI_VERSION 2U
+#define YAPS_ABI_VERSION 3U
 
 /** Returns the YAPS_ABI_VERSION this library was built with. Libraries before 2 do not have it. */
 YAPS_API uint32_t yaps_abi_version(void);
@@ -446,7 +472,31 @@ YAPS_API YapsStatusCode yaps_world_read_joint_states(
     uint32_t* out_joint_count);
 
 /**
- * Describes why the most recent load, step or state read on this world failed.
+ * Casts many rays in one call, for simulated beam breaks, range finders and LiDARs. The world does
+ * not change, and the call allocates no memory.
+ *
+ * Kinematics are recomputed first if a pose or velocity setter ran since the last step. Rays pass
+ * through flexes and through geoms whose color or material has an alpha of 0. A ray that starts
+ * inside a geom hits its far side.
+ *
+ * Without a loaded model, or without MuJoCo, every ray misses.
+ *
+ * @param world     Valid world handle.
+ * @param requests  Rays to cast, or NULL when ray_count is 0.
+ * @param ray_count Length of requests and of out_hits.
+ * @param out_hits  Receives one result per ray, in the same order; written only on YAPS_STATUS_OK.
+ * @return YAPS_STATUS_OK on success. YAPS_STATUS_NON_FINITE_INPUT or YAPS_STATUS_INVALID_ARGUMENT if
+ *     any ray is invalid; yaps_world_last_error() then names the ray. YAPS_STATUS_SOLVER_DIVERGED as
+ *     for yaps_world_step().
+ */
+YAPS_API YapsStatusCode yaps_raycast_batch(
+    YapsWorld* world,
+    const YapsRaycastRequest* requests,
+    uint32_t ray_count,
+    YapsRaycastHit* out_hits);
+
+/**
+ * Describes why the most recent load, step, state read or raycast on this world failed.
  *
  * @param world World handle, or NULL.
  * @return Null-terminated message, or "" when there is none. Never NULL. The pointer stays valid

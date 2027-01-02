@@ -48,6 +48,15 @@ static int check_struct_layouts(void) {
   YAPS_REQUIRE(offsetof(YapsMassProperties, own_center_m) == 32U);
   YAPS_REQUIRE(sizeof(YapsOverlap) == 16U);
   YAPS_REQUIRE(offsetof(YapsOverlap, depth_m) == 8U);
+  YAPS_REQUIRE(sizeof(YapsRaycastRequest) == 64U);
+  YAPS_REQUIRE(offsetof(YapsRaycastRequest, direction) == 24U);
+  YAPS_REQUIRE(offsetof(YapsRaycastRequest, max_distance_m) == 48U);
+  YAPS_REQUIRE(offsetof(YapsRaycastRequest, exclude_body_id) == 56U);
+  YAPS_REQUIRE(offsetof(YapsRaycastRequest, flags) == 60U);
+  YAPS_REQUIRE(sizeof(YapsRaycastHit) == 40U);
+  YAPS_REQUIRE(offsetof(YapsRaycastHit, normal) == 8U);
+  YAPS_REQUIRE(offsetof(YapsRaycastHit, hit_geom_id) == 32U);
+  YAPS_REQUIRE(offsetof(YapsRaycastHit, hit_body_id) == 36U);
   YAPS_REQUIRE(sizeof(YapsStatusCode) == 4U);
   YAPS_REQUIRE(sizeof(YapsObjectKind) == 4U);
   YAPS_REQUIRE(YAPS_STATUS_CAPACITY_EXCEEDED == 5);
@@ -324,6 +333,99 @@ static int check_overlap(const YapsWorldConfig* config) {
   return 0;
 }
 
+/* Input checks and the results without a scene, which are the same with and without MuJoCo. */
+static int check_raycast_arguments(const YapsWorldConfig* config) {
+  const uint32_t everything = YAPS_RAYCAST_GROUPS_MASK | YAPS_RAYCAST_HIT_STATIC;
+  const YapsRaycastRequest good = {{0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}, 5.0, -1, everything};
+  YapsRaycastRequest rays[2] = {good, good};
+  YapsRaycastHit hits[2] = {{7.0, {7.0, 7.0, 7.0}, 7, 7}, {7.0, {7.0, 7.0, 7.0}, 7, 7}};
+  YapsWorld* world = NULL;
+  YAPS_REQUIRE(yaps_world_create(config, &world) == YAPS_STATUS_OK);
+
+  YAPS_REQUIRE(yaps_raycast_batch(NULL, rays, 2U, hits) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_raycast_batch(world, NULL, 2U, hits) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_raycast_batch(world, rays, 2U, NULL) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_raycast_batch(world, NULL, 0U, NULL) == YAPS_STATUS_OK);
+
+  rays[1].origin[2] = NAN;
+  YAPS_REQUIRE(yaps_raycast_batch(world, rays, 2U, hits) == YAPS_STATUS_NON_FINITE_INPUT);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "ray 1") != NULL);
+  rays[1] = good;
+  rays[1].max_distance_m = INFINITY;
+  YAPS_REQUIRE(yaps_raycast_batch(world, rays, 2U, hits) == YAPS_STATUS_NON_FINITE_INPUT);
+  rays[1].max_distance_m = 0.0;
+  YAPS_REQUIRE(yaps_raycast_batch(world, rays, 2U, hits) == YAPS_STATUS_INVALID_ARGUMENT);
+  rays[1] = good;
+  rays[1].direction[0] = 0.0; /* MuJoCo would end the process for this one. */
+  YAPS_REQUIRE(yaps_raycast_batch(world, rays, 2U, hits) == YAPS_STATUS_INVALID_ARGUMENT);
+  rays[1] = good;
+  rays[1].flags = YAPS_RAYCAST_HIT_STATIC;
+  YAPS_REQUIRE(yaps_raycast_batch(world, rays, 2U, hits) == YAPS_STATUS_INVALID_ARGUMENT);
+  rays[1].flags = everything | 0x40U;
+  YAPS_REQUIRE(yaps_raycast_batch(world, rays, 2U, hits) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(hits[0].hit_distance_m == 7.0 && hits[1].hit_geom_id == 7);
+
+  rays[1] = good;
+  YAPS_REQUIRE(yaps_raycast_batch(world, rays, 2U, hits) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(strcmp(yaps_world_last_error(world), "") == 0);
+  YAPS_REQUIRE(hits[1].hit_distance_m == -1.0 && hits[1].normal[0] == 0.0);
+  YAPS_REQUIRE(hits[1].hit_geom_id == -1 && hits[1].hit_body_id == -1);
+
+  yaps_world_destroy(world);
+  return 0;
+}
+
+static int check_raycast_hits(const YapsWorldConfig* config) {
+  /* The wall's near face is at x = 2.9. The box around the origin is 0.4 m wide. */
+  static const char SCENE[] =
+      "<mujoco><worldbody>"
+      "<geom name='wall' type='box' size='0.1 9 9' pos='3 0 0' group='1'/>"
+      "<body name='box' pos='0 0 5'><freejoint/>"
+      "<geom name='box' type='box' size='0.2 0.2 0.2' mass='1'/></body>"
+      "</worldbody></mujoco>";
+  const uint32_t everything = YAPS_RAYCAST_GROUPS_MASK | YAPS_RAYCAST_HIT_STATIC;
+  const YapsRaycastRequest rays[] = {
+      {{0.0, 0.0, 0.0}, {3.0, 4.0, 0.0}, 9.0, -1, everything},  /* Oblique, not a unit vector. */
+      {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, 2.8, -1, everything},  /* Too short. */
+      {{0.0, 0.0, 5.0}, {1.0, 0.0, 0.0}, 9.0, -1, everything},  /* Starts inside the box. */
+      {{0.0, 0.0, 5.0}, {1.0, 0.0, 0.0}, 9.0, 1, everything},   /* Passes through the box. */
+      {{0.0, 0.0, 0.0}, {1e200, 0.0, 0.0}, 9.0, -1, 0x1U},      /* The wall is static. */
+      {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, 9.0, -1, 0x1U | YAPS_RAYCAST_HIT_STATIC}, /* Group 1. */
+      {{0.0, 0.0, 0.0}, {1e200, 0.0, 0.0}, 9.0, -1, 0x2U | YAPS_RAYCAST_HIT_STATIC}};
+  enum { RAYS = sizeof(rays) / sizeof(rays[0]) };
+  static const double DISTANCES[RAYS] = {2.9 / 0.6, -1.0, 0.2, 2.9, -1.0, -1.0, 2.9};
+  static const int32_t BODIES[RAYS] = {0, -1, 1, 0, -1, -1, 0};
+  YapsRaycastHit hits[RAYS];
+  YapsRaycastRequest bad = rays[0];
+  YapsWorld* world = NULL;
+  YAPS_REQUIRE(yaps_world_create(config, &world) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_load_mjcf(world, SCENE) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_raycast_batch(world, rays, RAYS, hits) == YAPS_STATUS_OK);
+  for (int i = 0; i < RAYS; ++i) {
+    YAPS_REQUIRE(fabs(hits[i].hit_distance_m - DISTANCES[i]) < 1e-12);
+    YAPS_REQUIRE(hits[i].hit_body_id == BODIES[i]);
+    YAPS_REQUIRE((hits[i].hit_geom_id < 0) == (BODIES[i] < 0));
+  }
+  YAPS_REQUIRE(hits[0].normal[0] == -1.0 && hits[0].normal[1] == 0.0);
+  YAPS_REQUIRE(strcmp(yaps_world_object_name(world, YAPS_OBJECT_GEOM, (uint32_t)hits[0].hit_geom_id),
+                      "wall") == 0);
+
+  /* A moved body is seen without a step. */
+  YAPS_REQUIRE(yaps_world_set_body_pose(world, 0U, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1U) ==
+               YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_raycast_batch(world, &rays[1], 1U, hits) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(fabs(hits[0].hit_distance_m - 0.8) < 1e-12 && hits[0].hit_body_id == 1);
+
+  bad.exclude_body_id = 2;
+  YAPS_REQUIRE(yaps_raycast_batch(world, &bad, 1U, hits) == YAPS_STATUS_INVALID_ARGUMENT);
+  bad.exclude_body_id = -2;
+  YAPS_REQUIRE(yaps_raycast_batch(world, &bad, 1U, hits) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "ray 0") != NULL);
+
+  yaps_world_destroy(world);
+  return 0;
+}
+
 int main(void) {
   YapsWorldConfig config = {
       .gravity_z_meters_per_sec_sq = -9.80665,
@@ -376,7 +478,9 @@ int main(void) {
 
   YAPS_REQUIRE(check_struct_layouts() == 0);
   YAPS_REQUIRE(check_world_config_and_command_limits(config) == 0);
+  YAPS_REQUIRE(check_raycast_arguments(&config) == 0);
   if (yaps_backend_is_mujoco_enabled() != 0) {
+    YAPS_REQUIRE(check_raycast_hits(&config) == 0);
     YAPS_REQUIRE(check_mujoco_failure_reporting(&config) == 0);
     YAPS_REQUIRE(check_robot_attachment(&config) == 0);
     YAPS_REQUIRE(check_overlap(&config) == 0);

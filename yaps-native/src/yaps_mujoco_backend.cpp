@@ -100,12 +100,24 @@ static_assert(sizeof(YapsMassProperties) == 56U &&
 
 // Java passes and receives both enums as a 32-bit int, and repeats these values.
 static_assert(sizeof(YapsStatusCode) == 4U && sizeof(YapsObjectKind) == 4U);
-static_assert(YAPS_STATUS_OK == 0 && YAPS_STATUS_NON_FINITE_INPUT == 2 &&
+static_assert(YAPS_STATUS_OK == 0 && YAPS_STATUS_INVALID_ARGUMENT == 1 &&
+              YAPS_STATUS_NON_FINITE_INPUT == 2 &&
               YAPS_STATUS_CAPACITY_EXCEEDED == 5 && YAPS_STATUS_SOLVER_DIVERGED == 6);
 static_assert(YAPS_OBJECT_BODY == 0 && YAPS_OBJECT_JOINT == 1 && YAPS_OBJECT_ACTUATOR == 2 &&
               YAPS_OBJECT_GEOM == 3);
 static_assert(sizeof(YapsOverlap) == 16U && offsetof(YapsOverlap, geom_id) == 0U &&
               offsetof(YapsOverlap, body_index) == 4U && offsetof(YapsOverlap, depth_m) == 8U);
+static_assert(sizeof(YapsRaycastRequest) == 64U && alignof(YapsRaycastRequest) == 8U &&
+              offsetof(YapsRaycastRequest, origin) == 0U &&
+              offsetof(YapsRaycastRequest, direction) == 24U &&
+              offsetof(YapsRaycastRequest, max_distance_m) == 48U &&
+              offsetof(YapsRaycastRequest, exclude_body_id) == 56U &&
+              offsetof(YapsRaycastRequest, flags) == 60U);
+static_assert(sizeof(YapsRaycastHit) == 40U && alignof(YapsRaycastHit) == 8U &&
+              offsetof(YapsRaycastHit, hit_distance_m) == 0U &&
+              offsetof(YapsRaycastHit, normal) == 8U &&
+              offsetof(YapsRaycastHit, hit_geom_id) == 32U &&
+              offsetof(YapsRaycastHit, hit_body_id) == 36U);
 static_assert(YAPS_LAST_ERROR_CAPACITY == 1024U && YAPS_MAX_WORKER_THREADS == 64U);
 
 bool is_valid_config(const YapsWorldConfig& config) noexcept {
@@ -171,12 +183,72 @@ void set_error(YapsWorld& world, const char* prefix, const char* detail) noexcep
   append_error(world, detail);
 }
 
-#if defined(YAPS_WITH_MUJOCO)
-
 void append_error(YapsWorld& world, uint64_t value) noexcept {
   char digits[24] = {};  // A uint64_t has at most 20 decimal digits.
   std::to_chars(digits, digits + sizeof(digits) - 1U, value);
   append_error(world, digits);
+}
+
+constexpr double MIN_RAY_DIRECTION_LENGTH = 1e-9;
+constexpr YapsRaycastHit RAYCAST_MISS{-1.0, {0.0, 0.0, 0.0}, -1, -1};
+
+/** Largest absolute component. Unlike the length, it cannot overflow. */
+double max_abs3(const double (&v)[3]) noexcept {
+  return std::max({std::abs(v[0]), std::abs(v[1]), std::abs(v[2])});
+}
+
+/** Checks everything about a ray that does not depend on the model. Records an error if it fails. */
+YapsStatusCode check_ray(YapsWorld& world, const YapsRaycastRequest& ray, uint32_t index) noexcept {
+  const auto finite = [](double v) { return std::isfinite(v); };
+  YapsStatusCode status = YAPS_STATUS_INVALID_ARGUMENT;
+  const char* problem = nullptr;
+  if (!std::all_of(ray.origin, ray.origin + 3, finite) ||
+      !std::all_of(ray.direction, ray.direction + 3, finite) || !finite(ray.max_distance_m)) {
+    status = YAPS_STATUS_NON_FINITE_INPUT;
+    problem = " contains NaN or Inf";
+  } else if (max_abs3(ray.direction) <= MIN_RAY_DIRECTION_LENGTH) {
+    problem = " has no direction";
+  } else if (ray.max_distance_m <= 0.0) {
+    problem = " needs a positive max_distance_m";
+  } else if ((ray.flags & YAPS_RAYCAST_GROUPS_MASK) == 0U) {
+    problem = " can hit no geom group";
+  } else if ((ray.flags & ~(YAPS_RAYCAST_GROUPS_MASK | YAPS_RAYCAST_HIT_STATIC)) != 0U) {
+    problem = " has unknown flags";
+  } else {
+    return YAPS_STATUS_OK;
+  }
+  set_error(world, "ray ", "");
+  append_error(world, uint64_t{index});
+  append_error(world, problem);
+  return status;
+}
+
+#if defined(YAPS_WITH_MUJOCO)
+
+/** Casts one ray that has passed check_ray(). */
+YapsRaycastHit cast_ray(const mjModel& model, const mjData& data,
+                        const YapsRaycastRequest& ray) noexcept {
+  static_assert(mjNGROUP == 6, "YAPS_RAYCAST_GROUPS_MASK has one bit per geom group");
+  mjtByte groups[mjNGROUP];
+  for (unsigned group = 0; group < mjNGROUP; ++group) {
+    groups[group] = static_cast<mjtByte>((ray.flags >> group) & 1U);
+  }
+  // mj_ray measures in multiples of the direction vector, so a unit vector gives meters.
+  mjtNum direction[3];
+  mju_scl3(direction, ray.direction, 1.0 / max_abs3(ray.direction));
+  mju_normalize3(direction);
+
+  YapsRaycastHit hit = RAYCAST_MISS;
+  int geom_id = -1;
+  hit.hit_distance_m =
+      mj_ray(&model, &data, ray.origin, direction, groups,
+             (ray.flags & YAPS_RAYCAST_HIT_STATIC) != 0U, ray.exclude_body_id, &geom_id, hit.normal);
+  if (geom_id < 0 || hit.hit_distance_m > ray.max_distance_m) {
+    return RAYCAST_MISS;
+  }
+  hit.hit_geom_id = geom_id;
+  hit.hit_body_id = model.geom_bodyid[geom_id];
+  return hit;
 }
 
 /** Below this body count the automatic setting stays single-threaded. */
@@ -1107,6 +1179,55 @@ YAPS_API YapsStatusCode yaps_world_read_joint_states(
     *out_joint_count = world->scalar_joint_count;
   }
 #endif
+  return YAPS_STATUS_OK;
+}
+
+YAPS_API YapsStatusCode yaps_raycast_batch(
+    YapsWorld* world,
+    const YapsRaycastRequest* requests,
+    uint32_t ray_count,
+    YapsRaycastHit* out_hits) {
+  if (world == nullptr || (ray_count > 0 && (requests == nullptr || out_hits == nullptr))) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->diverged) {
+    set_error(*world, "world is unusable after an earlier solver divergence",
+              "; reload the MJCF to recover");
+    return YAPS_STATUS_SOLVER_DIVERGED;
+  }
+#endif
+  clear_error(*world);
+  for (uint32_t i = 0; i < ray_count; ++i) {
+    const YapsStatusCode status = check_ray(*world, requests[i], i);
+    if (status != YAPS_STATUS_OK) {
+      return status;
+    }
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model != nullptr && world->data != nullptr) {
+    for (uint32_t i = 0; i < ray_count; ++i) {
+      const int body_id = requests[i].exclude_body_id;
+      if (body_id < -1 || body_id >= world->model->nbody) {
+        set_error(*world, "ray ", "");
+        append_error(*world, uint64_t{i});
+        append_error(*world, " excludes a body that does not exist");
+        return YAPS_STATUS_INVALID_ARGUMENT;
+      }
+    }
+    const yaps::native::DeterministicFpuGuard fpu_guard;
+    if (world->kinematics_dirty) {
+      refresh_kinematics(*world);
+    }
+    // Not mj_multiRay for rays with a common origin: it finds the same hits, but prepares every geom
+    // of the model first, and was slower in all sizes measured (1 to 64 rays, 31 to 431 geoms).
+    for (uint32_t i = 0; i < ray_count; ++i) {
+      out_hits[i] = cast_ray(*world->model, *world->data, requests[i]);
+    }
+    return YAPS_STATUS_OK;
+  }
+#endif
+  std::fill_n(out_hits, ray_count, RAYCAST_MISS);
   return YAPS_STATUS_OK;
 }
 

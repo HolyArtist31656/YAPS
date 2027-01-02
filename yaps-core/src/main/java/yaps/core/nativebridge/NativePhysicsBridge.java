@@ -47,9 +47,10 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    * Mirrors {@code YAPS_ABI_VERSION} in {@code yaps_physics_abi.h}. Change both when a struct or a
    * function changes.
    */
-  static final int ABI_VERSION = 2;
+  static final int ABI_VERSION = 3;
 
   private static final int STATUS_OK = 0;
+  private static final int STATUS_INVALID_ARGUMENT = 1;
   private static final int STATUS_NON_FINITE_INPUT = 2;
   private static final int STATUS_CAPACITY_EXCEEDED = 5;
   private static final int STATUS_SOLVER_DIVERGED = 6;
@@ -160,6 +161,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MethodHandle setBodyPoseHandle;
   private final MethodHandle setBodyVelocityHandle;
   private final MethodHandle readBodyStatesHandle;
+  private final MethodHandle raycastBatchHandle;
   private final MethodHandle lastErrorHandle;
   private final MemorySegment worldHandle;
   private MemorySegment commandBuffer;
@@ -203,6 +205,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MethodHandle setBodyPoseHandle,
       final MethodHandle setBodyVelocityHandle,
       final MethodHandle readBodyStatesHandle,
+      final MethodHandle raycastBatchHandle,
       final MethodHandle lastErrorHandle,
       final MemorySegment worldHandle,
       final boolean mujocoEnabled,
@@ -222,6 +225,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     this.setBodyPoseHandle = setBodyPoseHandle;
     this.setBodyVelocityHandle = setBodyVelocityHandle;
     this.readBodyStatesHandle = readBodyStatesHandle;
+    this.raycastBatchHandle = raycastBatchHandle;
     this.lastErrorHandle = lastErrorHandle;
     this.worldHandle = worldHandle;
     this.mujocoEnabled = mujocoEnabled;
@@ -386,6 +390,15 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.ADDRESS,
                   ValueLayout.JAVA_INT,
                   ValueLayout.ADDRESS));
+      final MethodHandle raycastBatchHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_raycast_batch"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS));
       final MethodHandle lastErrorHandle =
           linker.downcallHandle(
               lookup.findOrThrow("yaps_world_last_error"),
@@ -472,6 +485,7 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           setBodyPoseHandle,
           setBodyVelocityHandle,
           readBodyStatesHandle,
+          raycastBatchHandle,
           lastErrorHandle,
           worldHandle,
           mujocoEnabled,
@@ -1044,6 +1058,64 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
         throw runtimeException;
       }
       throw new IllegalStateException("Unexpected error invoking yaps_world_find_overlap", t);
+    }
+  }
+
+  /**
+   * Creates a batch of rays for {@link #castRays}. Its memory is freed when this bridge closes, so
+   * create it once and not in every loop.
+   *
+   * @param rayCount number of rays, at least 1
+   * @return new batch whose rays still have to be placed
+   */
+  public RaycastBatch createRaycastBatch(final int rayCount) {
+    ensureOpen();
+    return new RaycastBatch(arena, rayCount);
+  }
+
+  /**
+   * Casts all rays of a batch with one native call and without heap allocation. Nothing moves.
+   *
+   * <p>The rays see poses set with {@link #setBodyPose} since the last step. Without a loaded
+   * scene, or without MuJoCo, every ray misses.
+   *
+   * @param batch rays to cast, which also receives the results
+   * @throws IllegalArgumentException if a ray was not placed, has a value that is not finite or not
+   *     in range, or excludes a body that does not exist. The batch then keeps its earlier results.
+   * @throws IllegalStateException if the bridge is closed or the solver diverged
+   */
+  public void castRays(final RaycastBatch batch) {
+    ensureOpen();
+    Objects.requireNonNull(batch, "batch");
+    final int status;
+    try {
+      status =
+          (int)
+              raycastBatchHandle.invokeExact(
+                  worldHandle, batch.requestSegment(), batch.rayCount(), batch.hitSegment());
+    } catch (final Throwable t) {
+      throw new IllegalStateException("Unexpected error invoking yaps_raycast_batch", t);
+    }
+    if (status == STATUS_INVALID_ARGUMENT || status == STATUS_NON_FINITE_INPUT) {
+      throw new IllegalArgumentException(
+          "yaps_raycast_batch rejected its input (status " + status + ")" + nativeErrorDetail());
+    }
+    requireOk(status, "yaps_raycast_batch");
+  }
+
+  /**
+   * Returns the MJCF name of a geom, such as one from {@link RaycastBatch#hitGeomId}. This creates
+   * a new string, so do not call it in a control loop.
+   *
+   * @param geomId MuJoCo geom id
+   * @return name, or an empty string if the geom has none or does not exist
+   */
+  public String geomName(final int geomId) {
+    ensureOpen();
+    try {
+      return readName(OBJECT_GEOM, geomId);
+    } catch (final Throwable t) {
+      throw new IllegalStateException("Unexpected error invoking yaps_world_object_name", t);
     }
   }
 
