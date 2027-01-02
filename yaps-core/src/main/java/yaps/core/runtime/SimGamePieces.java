@@ -5,11 +5,13 @@ package yaps.core.runtime;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntFunction;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Translation3d;
 import yaps.core.field.AllianceColor;
 import yaps.core.field.ArenaFieldConfig;
 import yaps.core.field.FieldOrigin;
+import yaps.core.sensors.AdvantageScopePoseBridge.TelemetryPose;
 
 /**
  * The game pieces of a {@link SimWorld}. Get them with {@link SimWorld#getGamePieces}.
@@ -142,16 +144,35 @@ public final class SimGamePieces {
 
   /**
    * Returns the poses of all pieces in play. The rolling of a piece is left out, so all have the
-   * same rotation: zero, or 180 degrees about Z from {@link FieldOrigin#CENTER_RED}.
+   * same rotation: zero, or 180 degrees about Z from {@link FieldOrigin#CENTER_RED}. {@link
+   * #getOrientedPoses} includes it.
    *
    * @param origin origin of the returned poses
    * @return poses in the order of the piece numbers
    */
   public List<Pose3d> getPoses(final FieldOrigin origin) {
+    return activePoses(engine::gamePiecePoseBlueOrigin, origin);
+  }
+
+  /**
+   * Returns the poses of all pieces in play with their rotation, so that you can see them spin and
+   * roll. A piece has no rotation when it is placed or launched.
+   *
+   * <p>Read the quaternion with {@code pose.getRotation().getQuaternion()}. It always has length 1.
+   *
+   * @param origin origin of the returned poses
+   * @return poses in the order of the piece numbers, with the same positions as {@link #getPoses}
+   */
+  public List<Pose3d> getOrientedPoses(final FieldOrigin origin) {
+    return activePoses(engine::orientedGamePiecePoseBlueOrigin, origin);
+  }
+
+  private List<Pose3d> activePoses(
+      final IntFunction<TelemetryPose> bluePose, final FieldOrigin origin) {
     List<Pose3d> poses = new ArrayList<>();
     for (int i = 0; i < engine.gamePieceCount(); i++) {
       if (engine.isGamePieceActive(i)) {
-        poses.add(engine.fromBlueOrigin(engine.gamePiecePoseBlueOrigin(i), origin).toPose3d());
+        poses.add(engine.fromBlueOrigin(bluePose.apply(i), origin).toPose3d());
       }
     }
     return List.copyOf(poses);

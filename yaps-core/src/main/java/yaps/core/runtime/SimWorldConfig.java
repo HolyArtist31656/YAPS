@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.wpilib.units.measure.Distance;
 import org.wpilib.units.measure.Mass;
 import org.wpilib.units.measure.Time;
+import yaps.core.aerodynamics.AerodynamicsMode;
 import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
 import yaps.core.config.RobotSimConfig;
 import yaps.core.config.TankRobotSimConfig;
@@ -58,6 +59,7 @@ public final class SimWorldConfig {
   private int gamePieceCount;
   private @Nullable Distance gamePieceRadius;
   private @Nullable Mass gamePieceMass;
+  private AerodynamicsMode aerodynamics = AerodynamicsMode.LINEAR_MAGNUS;
   private SeasonFieldProvider seasonField = new StandardArenaFieldProvider();
   private @Nullable ArenaFieldConfig field;
   private @Nullable ArenaFieldSpec fieldSpec;
@@ -178,6 +180,18 @@ public final class SimWorldConfig {
     String method = "SimWorldConfig.withGamePieceMass(Mass)";
     requirePositive(method, requireValue(method, mass).in(Kilograms), "kg");
     this.gamePieceMass = mass;
+    return this;
+  }
+
+  /**
+   * Selects how spin bends the flight of the game pieces.
+   *
+   * @param mode the default is {@link AerodynamicsMode#LINEAR_MAGNUS}. Use {@link
+   *     AerodynamicsMode#SATURATING_NATHAN} for shots with more than about 75 rad/s of backspin
+   * @return this config
+   */
+  public SimWorldConfig withAerodynamics(final AerodynamicsMode mode) {
+    this.aerodynamics = requireValue("SimWorldConfig.withAerodynamics(AerodynamicsMode)", mode);
     return this;
   }
 
@@ -444,6 +458,15 @@ public final class SimWorldConfig {
   }
 
   /**
+   * Returns how spin bends the flight of the game pieces.
+   *
+   * @return aerodynamics mode
+   */
+  public AerodynamicsMode getAerodynamics() {
+    return aerodynamics;
+  }
+
+  /**
    * Returns the field pack of the season.
    *
    * @return field pack from {@link #withSeasonField(String)}, or the default one
@@ -561,7 +584,8 @@ public final class SimWorldConfig {
         robotCount,
         gamePieceCount,
         getGamePieceRadius().in(Meters),
-        getGamePieceMass().in(Kilograms));
+        getGamePieceMass().in(Kilograms),
+        aerodynamics);
   }
 
   private Optional<ArenaFieldProvider> arenaProvider() {

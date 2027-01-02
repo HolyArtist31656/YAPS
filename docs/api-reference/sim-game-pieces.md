@@ -28,7 +28,8 @@ Positions, velocities and spins use the origin of [`withFieldOrigin(...)`](field
 ## Look at them
 
 * **`getCount()`** and **`isActive(int)`**: How many there are, and whether one is in play.
-* **`getPoses(FieldOrigin)`** (`List<Pose3d>`): Poses of all pieces in play.
+* **`getPoses(FieldOrigin)`** (`List<Pose3d>`): Poses of all pieces in play, without their rolling.
+* **`getOrientedPoses(FieldOrigin)`** (`List<Pose3d>`): The same positions, with the rotation of each piece. Use it to see balls spin and roll in AdvantageScope. A piece has no rotation when it is placed or launched.
 
 ## Example
 

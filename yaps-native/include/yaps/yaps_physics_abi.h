@@ -402,6 +402,50 @@ YAPS_API YapsStatusCode yaps_world_set_body_velocity(
     double vx_mps, double vy_mps, double vz_mps,
     double wx_rps, double wy_rps, double wz_rps);
 
+/** Number of values behind each geom in MuJoCo's mjModel.geom_fluid. */
+#define YAPS_FLUID_VALUES 12U
+
+/**
+ * Gives a ball a Magnus lift that levels off at high spin, instead of the one MuJoCo calculates.
+ *
+ * MuJoCo's own lift grows with the spin without a limit. This one has the lift coefficient
+ * C_L = max_lift_coefficient * (1 - exp(-lift_slope * S)) with S = radius * spin / airspeed, and the
+ * force 0.5 * density * pi * radius^2 * C_L * airspeed / spin * (spin x velocity). Drag, spin decay
+ * and gravity compensation of the MJCF stay as they are.
+ *
+ * The call sets the Magnus coefficient geom_fluid[5] of the ball to 0. It also moves the added mass,
+ * which is half the mass of the displaced air, from geom_fluid[6..8] to the inertia of the ball.
+ * MuJoCo would turn it into a force of -0.5 * density * volume * (spin x velocity), and push a fast
+ * spinning ball the wrong way.
+ *
+ * It lasts until the next successful load. A second call for the same body replaces the first one.
+ *
+ * @param world                Valid world handle.
+ * @param body_index           0-based dynamic body index. The body needs a free joint, and one sphere
+ *     centered on it as its only geom.
+ * @param max_lift_coefficient Lift coefficient at endless spin, 0 or more.
+ * @param lift_slope           How fast the lift levels off, above 0.
+ * @return YAPS_STATUS_OK on success. YAPS_STATUS_INVALID_ARGUMENT, with a message in
+ *     yaps_world_last_error(), if the body is not such a ball, the MJCF has no air density, or it
+ *     selects the RK4 integrator.
+ */
+YAPS_API YapsStatusCode yaps_world_set_ball_lift(
+    YapsWorld* world, uint32_t body_index, double max_lift_coefficient, double lift_slope);
+
+/**
+ * Reads the fluid coefficients that MuJoCo uses for the first geom of a body, for checks and tests.
+ *
+ * Value 0 switches the ellipsoid model on. Values 1 to 5 are the MJCF fluidcoef: blunt drag, slender
+ * drag, angular drag, Kutta lift and Magnus lift. Values 6 to 11 are the added mass and inertia.
+ *
+ * @param world      Valid world handle.
+ * @param body_index 0-based dynamic body index.
+ * @param out_values Receives YAPS_FLUID_VALUES values.
+ * @return YAPS_STATUS_OK on success, or YAPS_STATUS_INVALID_ARGUMENT without such a body or geom.
+ */
+YAPS_API YapsStatusCode yaps_world_read_fluid_coefficients(
+    const YapsWorld* world, uint32_t body_index, double* out_values);
+
 /**
  * Advances the physics world synchronously by step_seconds using fixed internal substeps.
  *

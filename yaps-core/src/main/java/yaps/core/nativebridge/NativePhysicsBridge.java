@@ -49,6 +49,9 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
    */
   static final int ABI_VERSION = 3;
 
+  /** Mirrors {@code YAPS_FLUID_VALUES} in {@code yaps_physics_abi.h}. */
+  private static final int FLUID_VALUES = 12;
+
   private static final int STATUS_OK = 0;
   private static final int STATUS_INVALID_ARGUMENT = 1;
   private static final int STATUS_NON_FINITE_INPUT = 2;
@@ -162,6 +165,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private final MethodHandle setBodyVelocityHandle;
   private final MethodHandle readBodyStatesHandle;
   private final MethodHandle raycastBatchHandle;
+  private final MethodHandle setBallLiftHandle;
+  private final MethodHandle readFluidCoefficientsHandle;
   private final MethodHandle lastErrorHandle;
   private final MemorySegment worldHandle;
   private MemorySegment commandBuffer;
@@ -206,6 +211,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
       final MethodHandle setBodyVelocityHandle,
       final MethodHandle readBodyStatesHandle,
       final MethodHandle raycastBatchHandle,
+      final MethodHandle setBallLiftHandle,
+      final MethodHandle readFluidCoefficientsHandle,
       final MethodHandle lastErrorHandle,
       final MemorySegment worldHandle,
       final boolean mujocoEnabled,
@@ -226,6 +233,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
     this.setBodyVelocityHandle = setBodyVelocityHandle;
     this.readBodyStatesHandle = readBodyStatesHandle;
     this.raycastBatchHandle = raycastBatchHandle;
+    this.setBallLiftHandle = setBallLiftHandle;
+    this.readFluidCoefficientsHandle = readFluidCoefficientsHandle;
     this.lastErrorHandle = lastErrorHandle;
     this.worldHandle = worldHandle;
     this.mujocoEnabled = mujocoEnabled;
@@ -399,6 +408,23 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
                   ValueLayout.ADDRESS,
                   ValueLayout.JAVA_INT,
                   ValueLayout.ADDRESS));
+      final MethodHandle setBallLiftHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_set_ball_lift"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.JAVA_DOUBLE,
+                  ValueLayout.JAVA_DOUBLE));
+      final MethodHandle readFluidCoefficientsHandle =
+          linker.downcallHandle(
+              lookup.findOrThrow("yaps_world_read_fluid_coefficients"),
+              FunctionDescriptor.of(
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS,
+                  ValueLayout.JAVA_INT,
+                  ValueLayout.ADDRESS));
       final MethodHandle lastErrorHandle =
           linker.downcallHandle(
               lookup.findOrThrow("yaps_world_last_error"),
@@ -486,6 +512,8 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
           setBodyVelocityHandle,
           readBodyStatesHandle,
           raycastBatchHandle,
+          setBallLiftHandle,
+          readFluidCoefficientsHandle,
           lastErrorHandle,
           worldHandle,
           mujocoEnabled,
@@ -1330,6 +1358,59 @@ public final class NativePhysicsBridge implements PhysicsKernelBackend {
   private void ensureOpen() {
     if (closed) {
       throw new IllegalStateException("NativePhysicsBridge has been closed");
+    }
+  }
+
+  /**
+   * Gives a ball a Magnus lift that levels off at high spin, until the next MJCF is loaded. It
+   * replaces the lift of MuJoCo, which grows with the spin without a limit.
+   *
+   * <p>The lift coefficient is {@code maxLiftCoefficient * (1 - exp(-liftSlope * S))} with {@code S
+   * = radius * spin / airspeed}. Drag and spin decay stay as the MJCF sets them. The air that moves
+   * with the ball adds to its inertia.
+   *
+   * @param bodyIndex zero-based dynamic body index of a free body with one centered sphere
+   * @param maxLiftCoefficient lift coefficient at endless spin, zero or more
+   * @param liftSlope how fast the lift levels off, above zero
+   * @throws IllegalStateException if the body is not such a ball, the MJCF has no air density or it
+   *     selects the RK4 integrator
+   */
+  public void setBallLift(
+      final int bodyIndex, final double maxLiftCoefficient, final double liftSlope) {
+    ensureOpen();
+    final int status;
+    try {
+      status =
+          (int)
+              setBallLiftHandle.invokeExact(worldHandle, bodyIndex, maxLiftCoefficient, liftSlope);
+    } catch (final Throwable t) {
+      throw new IllegalStateException("Unexpected error invoking yaps_world_set_ball_lift", t);
+    }
+    requireOk(status, "yaps_world_set_ball_lift");
+  }
+
+  /**
+   * Returns the fluid coefficients that MuJoCo uses for the first geom of a body, its {@code
+   * mjModel.geom_fluid}. This creates an array, so do not call it in a control loop.
+   *
+   * @param bodyIndex zero-based dynamic body index
+   * @return twelve values: the switch of the ellipsoid model, blunt drag, slender drag, angular
+   *     drag, Kutta lift, Magnus lift, three added masses and three added inertias
+   * @throws IllegalStateException if there is no such body, or it has no geom
+   */
+  public double[] fluidCoefficients(final int bodyIndex) {
+    ensureOpen();
+    try (Arena callArena = Arena.ofConfined()) {
+      final MemorySegment out = callArena.allocate(ValueLayout.JAVA_DOUBLE, FLUID_VALUES);
+      final int status;
+      try {
+        status = (int) readFluidCoefficientsHandle.invokeExact(worldHandle, bodyIndex, out);
+      } catch (final Throwable t) {
+        throw new IllegalStateException(
+            "Unexpected error invoking yaps_world_read_fluid_coefficients", t);
+      }
+      requireOk(status, "yaps_world_read_fluid_coefficients");
+      return out.toArray(ValueLayout.JAVA_DOUBLE);
     }
   }
 

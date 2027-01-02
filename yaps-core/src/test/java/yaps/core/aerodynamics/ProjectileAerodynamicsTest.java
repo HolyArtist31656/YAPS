@@ -63,6 +63,72 @@ final class ProjectileAerodynamicsTest {
   }
 
   @Test
+  void liftLevelsOffAtHighSpin() {
+    ProjectileAerodynamicsPreset fuel = ProjectileAerodynamicsPreset.FUEL_SPHERE;
+    ProjectileAerodynamicsModel model = new ProjectileAerodynamicsModel(fuel);
+    AerodynamicVector velocity = new AerodynamicVector(10.0, 0.0, 0.0);
+    double previousLift = 0.0;
+    double previousGain = Double.MAX_VALUE;
+    for (int spin = 50; spin <= 350; spin += 50) {
+      AerodynamicForceResult forces =
+          model.evaluate(velocity, new AerodynamicVector(0.0, -spin, 0.0));
+      double expected = 0.45 * (1.0 - Math.exp(-2.2 * 0.075 * spin / 10.0));
+      assertEquals(expected, forces.liftCoefficient(), 1e-12);
+      double lift = forces.magnusForceNewtons().z();
+      assertEquals(0.5 * 1.225 * Math.PI * 0.075 * 0.075 * 100.0 * expected, lift, 1e-12);
+      double gain = lift - previousLift;
+      assertTrue(gain > 0.0 && gain < previousGain, "lift gain at " + spin + " rad/s: " + gain);
+      previousLift = lift;
+      previousGain = gain;
+    }
+  }
+
+  @Test
+  void moreBackspinRaisesTheApexAndTheRangeOfAFlatShotLessAndLess() {
+    ProjectileAerodynamicsModel model =
+        new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.FUEL_SPHERE);
+    for (double degrees : new double[] {30.0, 45.0, 60.0}) {
+      double[] previous = apexAndRange(model, degrees, 0.0);
+      double previousApexGain = Double.MAX_VALUE;
+      for (int spin = 50; spin <= 350; spin += 50) {
+        double[] now = apexAndRange(model, degrees, spin);
+        String shot = degrees + " degrees, " + spin + " rad/s";
+        double apexGain = now[0] - previous[0];
+        assertTrue(apexGain > 0.0 && apexGain < previousApexGain, "apex at " + shot);
+        // On steep shots the lift points backward, so more spin costs range there.
+        if (degrees == 30.0) {
+          assertTrue(now[1] > previous[1], "range at " + shot);
+        }
+        previous = now;
+        previousApexGain = apexGain;
+      }
+    }
+  }
+
+  /** Returns the apex and the range of a 10 m/s shot that lands at its start height. */
+  private static double[] apexAndRange(
+      final ProjectileAerodynamicsModel model, final double degrees, final double backspin) {
+    double angle = Math.toRadians(degrees);
+    var state =
+        new ProjectileAerodynamicsModel.ProjectileFlightState(
+            AerodynamicVector.ZERO,
+            new AerodynamicVector(10.0 * Math.cos(angle), 0.0, 10.0 * Math.sin(angle)),
+            new AerodynamicVector(0.0, -backspin, 0.0));
+    double apex = 0.0;
+    while (true) {
+      var next = model.stepRk4(state, 0.001);
+      AerodynamicVector position = next.positionMeters();
+      apex = Math.max(apex, position.z());
+      if (position.z() <= 0.0) {
+        AerodynamicVector last = state.positionMeters();
+        double f = last.z() / (last.z() - position.z());
+        return new double[] {apex, last.x() + f * (position.x() - last.x())};
+      }
+      state = next;
+    }
+  }
+
+  @Test
   void rk4TrajectoryConvergesUnderStepSizeHalving() {
     ProjectileAerodynamicsModel model =
         new ProjectileAerodynamicsModel(ProjectileAerodynamicsPreset.LIGHTWEIGHT_HOLLOW_SPHERE);

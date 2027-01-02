@@ -5,6 +5,7 @@ package yaps.core.runtime;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.TreeSet;
 import java.util.function.DoubleConsumer;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
+import yaps.core.aerodynamics.AerodynamicsMode;
 import yaps.core.aerodynamics.ProjectileAerodynamicsModel;
 import yaps.core.aerodynamics.ProjectileAerodynamicsPreset;
 import yaps.core.bus.DeterministicCanBus;
@@ -173,6 +175,10 @@ public final class YapsWorld implements AutoCloseable {
   private final double gamePieceRadiusMeters;
   private final boolean[] gpActive;
   private final double[] gpX, gpY, gpZ, gpVx, gpVy, gpVz;
+
+  /** W, X, Y and Z of the rotation of every game piece, one after the other. */
+  private final double[] gpQuaternion;
+
   private final List<AdvantageScopePoseBridge.TelemetryPose> flexPanels = new ArrayList<>();
   private double[] flexRestX = new double[0],
       flexRestY = new double[0],
@@ -228,6 +234,11 @@ public final class YapsWorld implements AutoCloseable {
     this.gamePieceBody = new int[gamePieceCount];
     for (int i = 0; i < gamePieceCount; i++) {
       this.gamePieceBody[i] = indexOrDefault(bodyIndexByName, "fuel_" + i, robotCount + i);
+      if (nativeBridge != null && setup.aerodynamics() == AerodynamicsMode.SATURATING_NATHAN) {
+        ProjectileAerodynamicsPreset ball = ProjectileAerodynamicsPreset.FUEL_SPHERE;
+        nativeBridge.setBallLift(
+            gamePieceBody[i], ball.maxLiftCoefficient(), ball.liftSaturationSlope());
+      }
     }
     int[] mechanismBody =
         robotModel != null ? findMechanismBodies(bodies, robotBody[0]) : new int[0];
@@ -258,6 +269,8 @@ public final class YapsWorld implements AutoCloseable {
     this.gpX = new double[gamePieceCount];
     this.gpY = new double[gamePieceCount];
     this.gpZ = new double[gamePieceCount];
+    this.gpQuaternion = new double[4 * gamePieceCount];
+    IntStream.range(0, gamePieceCount).forEach(this::resetGamePieceRotation);
     this.gpVx = new double[gamePieceCount];
     this.gpVy = new double[gamePieceCount];
     this.gpVz = new double[gamePieceCount];
@@ -552,7 +565,8 @@ public final class YapsWorld implements AutoCloseable {
         robotCount,
         gamePieceCount,
         gamePieceRadiusMeters,
-        gamePieceMassKilograms);
+        gamePieceMassKilograms,
+        AerodynamicsMode.LINEAR_MAGNUS);
   }
 
   static List<SeasonFieldManifest.FieldObstacle> toFieldObstacles(final List<ArenaObstacle> boxes) {
@@ -1131,6 +1145,7 @@ public final class YapsWorld implements AutoCloseable {
         gpX[i] = bodyState[0];
         gpY[i] = bodyState[1];
         gpZ[i] = bodyState[2];
+        System.arraycopy(bodyState, 3, gpQuaternion, 4 * i, 4);
       }
       flexPanels.clear();
       int fN = flexPanelBody.length;
@@ -1790,6 +1805,7 @@ public final class YapsWorld implements AutoCloseable {
     gpX[index] = x;
     gpY[index] = y;
     gpZ[index] = z;
+    resetGamePieceRotation(index);
     if (zeroVelocity) {
       gpVx[index] = 0;
       gpVy[index] = 0;
@@ -1872,6 +1888,7 @@ public final class YapsWorld implements AutoCloseable {
     gpX[index] = px;
     gpY[index] = py;
     gpZ[index] = pz;
+    resetGamePieceRotation(index);
     gpVx[index] = 0;
     gpVy[index] = 0;
     gpVz[index] = 0;
@@ -1888,6 +1905,32 @@ public final class YapsWorld implements AutoCloseable {
   public AdvantageScopePoseBridge.TelemetryPose gamePiecePoseBlueOrigin(final int index) {
     return new AdvantageScopePoseBridge.TelemetryPose(
         gpX[index], gpY[index], gpZ[index], 1, 0, 0, 0);
+  }
+
+  /** Returns the latest position and rotation of a game piece from the Blue origin. */
+  AdvantageScopePoseBridge.TelemetryPose orientedGamePiecePoseBlueOrigin(final int index) {
+    int q = 4 * index;
+    return new AdvantageScopePoseBridge.TelemetryPose(
+        gpX[index],
+        gpY[index],
+        gpZ[index],
+        gpQuaternion[q],
+        gpQuaternion[q + 1],
+        gpQuaternion[q + 2],
+        gpQuaternion[q + 3]);
+  }
+
+  /**
+   * Returns {@link NativePhysicsBridge#fluidCoefficients} of a game piece in a world with MuJoCo.
+   */
+  double[] gamePieceFluidCoefficients(final int index) {
+    return Objects.requireNonNull(nativeBridge).fluidCoefficients(gamePieceBody[index]);
+  }
+
+  /** A piece that is placed, launched or parked starts without rotation. */
+  private void resetGamePieceRotation(final int index) {
+    Arrays.fill(gpQuaternion, 4 * index, 4 * index + 4, 0.0);
+    gpQuaternion[4 * index] = 1.0;
   }
 
   /**

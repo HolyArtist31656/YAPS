@@ -375,6 +375,24 @@ static int check_raycast_arguments(const YapsWorldConfig* config) {
   return 0;
 }
 
+/* Input checks that are the same with and without MuJoCo. */
+static int check_ball_lift_arguments(const YapsWorldConfig* config) {
+  double values[YAPS_FLUID_VALUES];
+  YapsWorld* world = NULL;
+  YAPS_REQUIRE(yaps_world_create(config, &world) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_load_mjcf(world, TWO_FREE_SPHERES_MJCF) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(NULL, 0U, 0.45, 2.2) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 0U, NAN, 2.2) == YAPS_STATUS_NON_FINITE_INPUT);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 0U, 0.45, INFINITY) == YAPS_STATUS_NON_FINITE_INPUT);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 0U, -0.1, 2.2) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 0U, 0.45, 0.0) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "lift slope") != NULL);
+  YAPS_REQUIRE(yaps_world_read_fluid_coefficients(NULL, 0U, values) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_world_read_fluid_coefficients(world, 0U, NULL) == YAPS_STATUS_INVALID_ARGUMENT);
+  yaps_world_destroy(world);
+  return 0;
+}
+
 static int check_raycast_hits(const YapsWorldConfig* config) {
   /* The wall's near face is at x = 2.9. The box around the origin is 0.4 m wide. */
   static const char SCENE[] =
@@ -422,6 +440,85 @@ static int check_raycast_hits(const YapsWorldConfig* config) {
   YAPS_REQUIRE(yaps_raycast_batch(world, &bad, 1U, hits) == YAPS_STATUS_INVALID_ARGUMENT);
   YAPS_REQUIRE(strstr(yaps_world_last_error(world), "ray 0") != NULL);
 
+  yaps_world_destroy(world);
+  return 0;
+}
+
+#define BALL_SCENE(OPTIONS)                                                                  \
+  "<mujoco><option gravity='0 0 0' density='1.225' " OPTIONS "/><worldbody>"                 \
+  "<body name='ball'><freejoint/><geom type='sphere' size='0.075' mass='0.2'"                \
+  " fluidshape='ellipsoid' fluidcoef='0.2 0.2 0.06 0.1 0.8'/></body>"                        \
+  "<body name='box' pos='3 0 0'><freejoint/><geom type='box' size='1 1 1' mass='1'/></body>" \
+  "<body name='offset' pos='9 0 0'><freejoint/>"                                             \
+  "<geom type='sphere' size='0.1' pos='0.1 0 0' mass='1'/></body>"                           \
+  "</worldbody></mujoco>"
+
+static int check_ball_lift(const YapsWorldConfig* arena) {
+  YapsWorldConfig config = *arena;
+  YapsBodyState states[4];
+  double fluid[YAPS_FLUID_VALUES];
+  uint32_t count = 0;
+  YapsWorld* world = NULL;
+  config.gravity_z_meters_per_sec_sq = 0.0;
+  YAPS_REQUIRE(yaps_world_create(&config, &world) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 0U, 0.45, 2.2) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_world_load_mjcf(world, BALL_SCENE("")) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_read_fluid_coefficients(world, 0U, fluid) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(fluid[5] == 0.8 && fluid[6] > 0.0);
+
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 1U, 0.45, 2.2) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 2U, 0.45, 2.2) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "one sphere") != NULL);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 3U, 0.45, 2.2) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, UINT32_MAX, 0.45, 2.2) ==
+               YAPS_STATUS_INVALID_ARGUMENT);
+
+  /* Only the Magnus lift and the added mass change. The second call replaces the first. */
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 0U, 9.0, 2.2) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 0U, 0.45, 2.2) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_read_fluid_coefficients(world, 0U, fluid) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(fluid[0] == 1.0 && fluid[1] == 0.2 && fluid[2] == 0.2 && fluid[3] == 0.06);
+  YAPS_REQUIRE(fluid[4] == 0.1);
+  for (int i = 5; i <= 8; ++i) {
+    YAPS_REQUIRE(fluid[i] == 0.0);
+  }
+
+  /* One step of a ball that is turned, so that its body axes are not the world axes. */
+  {
+    const double lift = 0.5 * 1.225 * 3.14159265358979323846 * 0.075 * 0.075 * 100.0 * 0.45 *
+                        (1.0 - exp(-2.2 * 0.075 * 300.0 / 10.0));
+    const double added_mass =
+        0.5 * 1.225 * (4.0 / 3.0) * 3.14159265358979323846 * 0.075 * 0.075 * 0.075;
+    YAPS_REQUIRE(yaps_world_set_body_pose(world, 0U, 0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 0.5, 1U) ==
+                 YAPS_STATUS_OK);
+    YAPS_REQUIRE(yaps_world_set_body_velocity(world, 0U, 10.0, 0.0, 0.0, 0.0, -300.0, 0.0) ==
+                 YAPS_STATUS_OK);
+    YAPS_REQUIRE(yaps_world_step(world, config.substep_seconds, NULL, 0U, states, 4U, &count, NULL,
+                                 0U, NULL) == YAPS_STATUS_OK);
+    YAPS_REQUIRE(fabs(states[0].linear_velocity_z_mps * (0.2 + added_mass) /
+                          config.substep_seconds - lift) < 1e-9);
+    YAPS_REQUIRE(fabs(states[0].linear_velocity_y_mps) < 1e-12);
+  }
+
+  YAPS_REQUIRE(yaps_world_load_mjcf(world, BALL_SCENE("")) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_read_fluid_coefficients(world, 0U, fluid) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(fluid[5] == 0.8); /* A load starts over, with 0.8 - 0.5 of MuJoCo's own lift. */
+  YAPS_REQUIRE(yaps_world_set_body_velocity(world, 0U, 10.0, 0.0, 0.0, 0.0, -300.0, 0.0) ==
+               YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_step(world, config.substep_seconds, NULL, 0U, states, 4U, &count, NULL, 0U,
+                               NULL) == YAPS_STATUS_OK);
+  {
+    const double volume = (4.0 / 3.0) * 3.14159265358979323846 * 0.075 * 0.075 * 0.075;
+    const double lift = 0.3 * 1.225 * volume * 3000.0;
+    YAPS_REQUIRE(fabs(states[0].linear_velocity_z_mps * 0.2 / config.substep_seconds - lift) <
+                 0.01 * lift);
+  }
+  YAPS_REQUIRE(yaps_world_load_mjcf(world, BALL_SCENE("integrator='RK4'")) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 0U, 0.45, 2.2) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "RK4") != NULL);
+  YAPS_REQUIRE(yaps_world_load_mjcf(world, TWO_FREE_SPHERES_MJCF) == YAPS_STATUS_OK);
+  YAPS_REQUIRE(yaps_world_set_ball_lift(world, 0U, 0.45, 2.2) == YAPS_STATUS_INVALID_ARGUMENT);
+  YAPS_REQUIRE(strstr(yaps_world_last_error(world), "air density") != NULL);
   yaps_world_destroy(world);
   return 0;
 }
@@ -481,6 +578,10 @@ int main(void) {
   YAPS_REQUIRE(check_raycast_arguments(&config) == 0);
   if (yaps_backend_is_mujoco_enabled() != 0) {
     YAPS_REQUIRE(check_raycast_hits(&config) == 0);
+  }
+  YAPS_REQUIRE(check_ball_lift_arguments(&config) == 0);
+  if (yaps_backend_is_mujoco_enabled() != 0) {
+    YAPS_REQUIRE(check_ball_lift(&config) == 0);
     YAPS_REQUIRE(check_mujoco_failure_reporting(&config) == 0);
     YAPS_REQUIRE(check_robot_attachment(&config) == 0);
     YAPS_REQUIRE(check_overlap(&config) == 0);

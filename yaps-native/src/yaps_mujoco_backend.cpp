@@ -13,6 +13,7 @@
 #include <new>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "yaps_fpu_guard.hpp"
 
@@ -118,6 +119,7 @@ static_assert(sizeof(YapsRaycastHit) == 40U && alignof(YapsRaycastHit) == 8U &&
               offsetof(YapsRaycastHit, normal) == 8U &&
               offsetof(YapsRaycastHit, hit_geom_id) == 32U &&
               offsetof(YapsRaycastHit, hit_body_id) == 36U);
+static_assert(YAPS_FLUID_VALUES == 12U);
 static_assert(YAPS_LAST_ERROR_CAPACITY == 1024U && YAPS_MAX_WORKER_THREADS == 64U);
 
 bool is_valid_config(const YapsWorldConfig& config) noexcept {
@@ -127,6 +129,23 @@ bool is_valid_config(const YapsWorldConfig& config) noexcept {
          config.substep_seconds <= MAX_SUBSTEP_SECONDS &&
          config.max_bodies > 0;
 }
+
+#if defined(YAPS_WITH_MUJOCO)
+static_assert(mjNFLUID == YAPS_FLUID_VALUES);
+
+/** First index of the Magnus coefficient and of the three added masses in a geom's fluid values. */
+constexpr std::size_t FLUID_MAGNUS = 5U;
+constexpr std::size_t FLUID_ADDED_MASS = 6U;
+
+/** A ball whose Magnus lift comes from apply_ball_lift() instead of MuJoCo. */
+struct BallLift {
+  std::size_t body;
+  std::size_t dof;
+  double radius_m;
+  double max_lift_coefficient;
+  double lift_slope;
+};
+#endif
 
 }  // namespace
 
@@ -142,6 +161,7 @@ struct YapsWorld {
   bool diverged{false};
   /** True when qpos or qvel changed after the derived body kinematics were last computed. */
   bool kinematics_dirty{false};
+  std::vector<BallLift> ball_lifts;
 #endif
   char last_error[YAPS_LAST_ERROR_CAPACITY]{};
 
@@ -349,6 +369,54 @@ bool latch_divergence(YapsWorld& world) noexcept {
   return true;
 }
 
+/** Returns why a body cannot get its own lift, or null if it can. */
+const char* find_ball_problem(const mjModel& model, uint32_t body_index) noexcept {
+  if (find_free_joint(model, body_index) < 0) {
+    return "a ball with its own lift needs a free joint";
+  }
+  const std::size_t body = body_index + 1U;
+  const int geom = model.body_geomadr[body];
+  if (model.body_geomnum[body] != 1 || model.geom_type[geom] != mjGEOM_SPHERE ||
+      mju_norm3(model.geom_pos + static_cast<std::size_t>(geom) * 3U) > 1e-9) {
+    return "a ball with its own lift needs one sphere centered on its body as its only geom";
+  }
+  if (model.opt.density <= 0.0) {
+    return "a ball with its own lift needs an air density above 0 in the MJCF";
+  }
+  if (model.opt.integrator == mjINT_RK4) {
+    return "a ball with its own lift does not work with the RK4 integrator";
+  }
+  return nullptr;
+}
+
+/**
+ * Applies the lift of every registered ball at the current velocities, between mj_step1() and
+ * mj_step2(). Adds to qfrc_applied, which yaps_world_step() clears once per substep.
+ */
+void apply_ball_lift(const mjModel& model, mjData& data, const std::vector<BallLift>& balls) noexcept {
+  constexpr double MIN_MAGNITUDE = 1e-9;  // As in ProjectileAerodynamicsModel.java.
+  for (const BallLift& ball : balls) {
+    mjtNum airspeed[3];
+    mjtNum spin[3];
+    mju_sub3(airspeed, data.qvel + ball.dof, model.opt.wind);
+    // A free joint has its spin in body axes, and its force and velocity in world axes.
+    mju_mulMatVec3(spin, data.xmat + ball.body * 9U, data.qvel + ball.dof + 3U);
+    const double speed = mju_norm3(airspeed);
+    const double spin_rate = mju_norm3(spin);
+    if (speed <= MIN_MAGNITUDE || spin_rate <= MIN_MAGNITUDE) {
+      continue;
+    }
+    const double spin_ratio = ball.radius_m * spin_rate / speed;
+    const double lift = ball.max_lift_coefficient * -std::expm1(-ball.lift_slope * spin_ratio);
+    const double area = mjPI * ball.radius_m * ball.radius_m;
+    mjtNum direction[3];
+    mju_cross(direction, spin, airspeed);
+    // The sphere is centered on the body, so the force has no torque.
+    mju_addToScl3(data.qfrc_applied + ball.dof, direction,
+                  0.5 * model.opt.density * area * lift * speed / spin_rate);
+  }
+}
+
 /** Highest iteration count over constraint islands; slot 0 holds a solve without islands. */
 uint32_t max_solver_iterations(const mjData& data) noexcept {
   const int islands = std::clamp(data.nisland, 1, static_cast<int>(mjNISLAND));
@@ -507,6 +575,7 @@ YapsStatusCode install_spec(YapsWorld& world, mjSpec* spec) {
   world.scalar_joint_count = count_scalar_joints(*compiled_model);
   world.diverged = false;
   world.kinematics_dirty = false;
+  world.ball_lifts.clear();
   world.total_substeps = 0;
   world.simulated_time_seconds = 0.0;
   return YAPS_STATUS_OK;
@@ -985,6 +1054,80 @@ YAPS_API YapsStatusCode yaps_world_set_body_velocity(
   return YAPS_STATUS_OK;
 }
 
+YAPS_API YapsStatusCode yaps_world_set_ball_lift(
+    YapsWorld* world, uint32_t body_index, double max_lift_coefficient, double lift_slope) {
+  if (world == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  clear_error(*world);
+  if (!std::isfinite(max_lift_coefficient) || !std::isfinite(lift_slope)) {
+    return YAPS_STATUS_NON_FINITE_INPUT;
+  }
+  if (max_lift_coefficient < 0.0 || lift_slope <= 0.0) {
+    set_error(*world, "a lift coefficient below 0, or a lift slope that is not above 0", "");
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  mjModel& model = *world->model;
+  if (const char* problem = find_ball_problem(model, body_index); problem != nullptr) {
+    set_error(*world, problem, "");
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const std::size_t body = body_index + 1U;
+  const auto geom = static_cast<std::size_t>(model.body_geomadr[body]);
+  const auto dof = static_cast<std::size_t>(model.jnt_dofadr[model.body_jntadr[body]]);
+  const BallLift lift{body, dof, model.geom_size[geom * 3U], max_lift_coefficient, lift_slope};
+  std::vector<BallLift>& balls = world->ball_lifts;
+  const auto existing = std::find_if(
+      balls.begin(), balls.end(), [body](const BallLift& ball) { return ball.body == body; });
+  if (existing != balls.end()) {
+    *existing = lift;
+  } else {
+    try {
+      balls.push_back(lift);
+    } catch (const std::bad_alloc&) {
+      return YAPS_STATUS_OUT_OF_MEMORY;
+    }
+    // The air that moves with the ball. It resists acceleration, but it has no weight.
+    const double added_mass =
+        0.5 * model.opt.density * (4.0 / 3.0) * mjPI * lift.radius_m * lift.radius_m * lift.radius_m;
+    for (std::size_t axis = 0; axis < 3U; ++axis) {
+      model.dof_armature[dof + axis] += added_mass;
+      // MuJoCo reads the inertia of a body without children from here instead.
+      model.dof_M0[dof + axis] += added_mass;
+    }
+  }
+  mjtNum* fluid = model.geom_fluid + geom * mjNFLUID;
+  fluid[FLUID_MAGNUS] = 0.0;
+  mju_zero3(fluid + FLUID_ADDED_MASS);
+#else
+  (void)body_index;
+#endif
+  return YAPS_STATUS_OK;
+}
+
+YAPS_API YapsStatusCode yaps_world_read_fluid_coefficients(
+    const YapsWorld* world, uint32_t body_index, double* out_values) {
+  if (world == nullptr || out_values == nullptr) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+#if defined(YAPS_WITH_MUJOCO)
+  if (world->model == nullptr || body_index >= dynamic_body_count(*world->model) ||
+      world->model->body_geomnum[body_index + 1U] < 1) {
+    return YAPS_STATUS_INVALID_ARGUMENT;
+  }
+  const auto geom = static_cast<std::size_t>(world->model->body_geomadr[body_index + 1U]);
+  std::copy_n(world->model->geom_fluid + geom * mjNFLUID, YAPS_FLUID_VALUES, out_values);
+  return YAPS_STATUS_OK;
+#else
+  (void)body_index;
+  return YAPS_STATUS_INVALID_ARGUMENT;
+#endif
+}
+
 YAPS_API YapsStatusCode yaps_world_step(
     YapsWorld* world,
     double step_seconds,
@@ -1063,7 +1206,15 @@ YAPS_API YapsStatusCode yaps_world_step(
     }
 
     for (uint64_t s = 0; s < effective_substeps; ++s) {
-      mj_step(world->model, world->data);
+      // The only place that clears it. Every force below adds to it.
+      mju_zero(world->data->qfrc_applied, static_cast<int>(world->model->nv));
+      if (world->ball_lifts.empty()) {
+        mj_step(world->model, world->data);
+      } else {
+        mj_step1(world->model, world->data);
+        apply_ball_lift(*world->model, *world->data, world->ball_lifts);
+        mj_step2(world->model, world->data);
+      }
       world->total_substeps += 1;
       // Check every substep: by default MuJoCo resets the world on a bad state and carries on.
       if (latch_divergence(*world)) {
