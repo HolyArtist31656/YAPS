@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
  * (up to 2.3% in stall current), so the comparison against them has a 2.5% band. The model's own
  * equations are checked exactly.
  */
-final class KrakenX60DynoCharacterizationTest {
+final class KrakenDynoCharacterizationTest {
 
   private static final double BUS_VOLTS = 12.0;
   private static final double DT_SECONDS = 0.001;
