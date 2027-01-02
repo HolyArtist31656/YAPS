@@ -38,6 +38,17 @@ world
 
 In tests with real balls, the lift levels off at high spin. In MuJoCo, it keeps growing. Up to about `75 rad/s`, the difference in range stays within 2% at `10 m/s`. Above that, simulated balls fly too far.
 
+If your shooter gives the ball more spin than that, let the lift level off:
+
+```java
+SimWorldConfig worldConfig =
+    new SimWorldConfig(robotConfig)
+        .withGamePieceCount(24)
+        .withAerodynamics(AerodynamicsMode.SATURATING_NATHAN);
+```
+
+More backspin then always makes the ball rise higher, but each extra rad/s adds less. It does not always add range. On steep shots, the lift also pushes the ball back. The strength of the lift is a general value for foam balls. Nobody has measured it for FUEL yet.
+
 For aiming calculations with high spin, use [`ProjectileAerodynamicsModel`](../../api-reference/standalone-models.md#ball-flight-models). It includes the leveling off, and runs without a world.
 
 ## Balls bounce and roll

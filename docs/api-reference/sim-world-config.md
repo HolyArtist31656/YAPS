@@ -20,6 +20,7 @@ Everything around your robot.
 * **`withRobotCount(int)`**: `1` to `6`. Robot `0` is yours. Default `1`.
 * **`withGamePieceCount(int)`**: Number of game pieces. All of them start off the field. Default `0`.
 * **`withGamePieceRadius(Distance)`** and **`withGamePieceMass(Mass)`**: By default, the game piece of the season field, or else a 2026 FUEL.
+* **`withAerodynamics(AerodynamicsMode)`**: How [spin bends the flight](../documentation/understanding/ball-flight-and-contact.md#spin-bends-the-path). `LINEAR_MAGNUS` fits shots with up to about `75 rad/s` of backspin. `SATURATING_NATHAN` also fits faster spin. Default `LINEAR_MAGNUS`.
 
 ## Field
 
@@ -60,7 +61,7 @@ A [custom robot](robot-model.md) works on every field, with game pieces and `wit
 
 ## Getters
 
-`getRobotConfig()`, `getRobotCount()`, `getGamePieceCount()`, `getGamePieceRadius()`, `getGamePieceMass()`, `getSeasonField()`, `getFieldObstacles()`, `getFieldOrigin()`, `getGamePiecePeriod()`, `isHeadless()`, `isNativeRequired()` and `isDeterminismLocked()` return the values.
+`getRobotConfig()`, `getRobotCount()`, `getGamePieceCount()`, `getGamePieceRadius()`, `getGamePieceMass()`, `getAerodynamics()`, `getSeasonField()`, `getFieldObstacles()`, `getFieldOrigin()`, `getGamePiecePeriod()`, `isHeadless()`, `isNativeRequired()` and `isDeterminismLocked()` return the values.
 
 `getFieldConfig()`, `getTelemetryName()`, `getTelemetryVerbosity()` and `getTelemetrySink()` return an `Optional`.
 

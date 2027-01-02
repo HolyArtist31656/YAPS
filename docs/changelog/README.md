@@ -13,6 +13,8 @@ What changed in YAPS, newest first. Numbers like `v0.9.6` are development milest
 * `FieldPartMjcf` writes bars, boxes and hinged parts, such as a door, for the MJCF of your own field pack. See [FieldPartMjcf](../api-reference/field-part-mjcf.md).
 * `./gradlew runTeaserScenarios` simulates four showcase scenes in MuJoCo without a window, and `TeaserCaptureWriter` saves them for an offline renderer. See [Build from source](../documentation/contributing/build-from-source.md#capture-the-showcase-scenes).
 * YAPS stops with a clear message if the JAR and the native library belong to different versions. Before, it did not notice.
+* `SimWorldConfig.withAerodynamics(AerodynamicsMode.SATURATING_NATHAN)` lets the lift of a spinning ball level off, for shooters with more than about 75 rad/s of backspin. The default does not change. See [Ball flight](../documentation/understanding/ball-flight-and-contact.md#spin-bends-the-path).
+* `SimGamePieces.getOrientedPoses(...)` returns the game pieces with their rotation. `getPoses(...)` still leaves it out.
 
 ## 0.12.0
 

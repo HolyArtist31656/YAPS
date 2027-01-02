@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import yaps.core.aerodynamics.AerodynamicsMode;
 import yaps.core.bus.CanBusProfile;
 import yaps.core.config.RobotSimulationConfig;
 import yaps.core.drivetrain.TankDriveLayout;
@@ -35,6 +36,7 @@ import yaps.spi.SeasonFieldProvider;
  * @param gamePieceCount number of game pieces
  * @param gamePieceRadiusMeters game piece radius
  * @param gamePieceMassKilograms nominal game piece mass
+ * @param aerodynamics how spin bends the flight of the game pieces
  */
 @SuppressWarnings("deprecation") // The engine still uses RobotSimulationConfig.
 record WorldSetup(
@@ -49,7 +51,8 @@ record WorldSetup(
     int robotCount,
     int gamePieceCount,
     double gamePieceRadiusMeters,
-    double gamePieceMassKilograms) {
+    double gamePieceMassKilograms,
+    AerodynamicsMode aerodynamics) {
 
   /** Bodies a world always has room for, in addition to its robots and game pieces. */
   private static final int SPARE_BODIES = 48;
@@ -74,7 +77,8 @@ record WorldSetup(
       final int robotCount,
       final int gamePieceCount,
       final double gamePieceRadiusMeters,
-      final double gamePieceMassKilograms) {
+      final double gamePieceMassKilograms,
+      final AerodynamicsMode aerodynamics) {
     if (tank != null && tank.centerDropMeters() >= robot.wheelRadiusMeters()) {
       throw new RobotSimConfigurationException(
           "TankRobotSimConfig.withCenterDrop(Distance)",
@@ -113,7 +117,8 @@ record WorldSetup(
         robotCount,
         gamePieceCount,
         gamePieceRadiusMeters,
-        gamePieceMassKilograms);
+        gamePieceMassKilograms,
+        aerodynamics);
   }
 
   /** Returns the MJCF of the arena with the first {@code builtInRobots} robots in it. */
