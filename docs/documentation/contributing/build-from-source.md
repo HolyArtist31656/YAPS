@@ -84,6 +84,22 @@ Run the [example robot](https://github.com/Yet-Another-Software-Suite/YAPS/tree/
 {% endstep %}
 {% endstepper %}
 
+## Capture the showcase scenes
+
+```sh
+./gradlew runTeaserScenarios
+```
+
+This simulates a climb, a volley of balls, a collision of two robots and an intake that shoots. It opens no window and needs the native library from above. Each scene gets a folder in `build/teaser-captures` with three files:
+
+| File | Content |
+| --- | --- |
+| `scene.xml` | The MJCF that MuJoCo simulated. |
+| `states.bin` | Time and `qpos` of every frame, as little-endian `float64` values after a header of 32 bytes. |
+| `telemetry.jsonl` | One JSON object per frame with measured values and events such as `impact_peak`. |
+
+To render a frame, load `scene.xml` in MuJoCo, copy the values to `qpos` and call `mj_forward`. The Javadoc of `TeaserCaptureWriter` describes every byte of the header.
+
 ## Open a pull request
 
 Push your branch to a fork and open a pull request against `main`. CI runs the same checks on Linux, and builds the native library on Windows and macOS too.
