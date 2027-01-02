@@ -109,6 +109,16 @@ public final class ArchitectureGovernanceTest {
           .dependOnClassesThat()
           .haveNameMatching("org\\.wpilib\\..*JNI.*");
 
+  /** Captures run on build machines without any WPILib library. */
+  @ArchTest
+  static final ArchRule TEASER_CAPTURE_MUST_NOT_USE_WPILIB =
+      noClasses()
+          .that()
+          .resideInAPackage("yaps.core.teaser..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("org.wpilib..");
+
   /** Deterministic physics packages must not read wall-clock nanoTime or unseeded Math.random. */
   @ArchTest
   static final ArchRule PHYSICS_CORE_MUST_NOT_CALL_WALL_CLOCK_OR_UNSEEDED_RANDOM =
